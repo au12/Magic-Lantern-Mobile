@@ -1,0 +1,14 @@
+# Roadmap
+
+## Ideas
+
+- A list of phones and readers that work, from people's reports.
+- Newer Filmback and Magic Lantern without a new app. It would need the internet permission, which the app doesn't have.
+- More cameras. Each needs a Magic Lantern build and somebody who has the camera.
+- The language of the phone.
+
+## Not planned
+
+- Formatting cards. The camera does it best, and an app that can't format can't do it by accident.
+- The phone's own card slot. Android doesn't let any app reach it.
+- iPhone. Its apps can't speak to a card reader directly.

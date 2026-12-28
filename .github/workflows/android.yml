@@ -1,0 +1,71 @@
+name: Android app
+
+# Called by build.yml for a release, or started by hand to try a build. Never on a push or pull request.
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test, build and sign the APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+      - name: Walk through the app, and lint
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug -Proborazzi.test.record=true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: app/build/pictures
+          retention-days: 7
+      - name: Signing key
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No ANDROID_KEYSTORE_* secrets: the APK is signed with a throwaway key and can't update an installed copy."
+          fi
+      - name: Build
+        run: |
+          v="$(tr -d '[:space:]' < VERSION)"
+          ./gradlew --no-daemon :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "Magic-Lantern-Mobile-$v.apk"
+          ls -la Magic-Lantern-Mobile-*.apk
+          certs="$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "Magic-Lantern-Mobile-$v.apk")"
+          echo "$certs" | grep -i "SHA-256" | head -1
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && echo "$certs" | grep -q "CN=Android Debug"; then
+            echo "::error::The signing secrets are set but the APK came out signed with the throwaway key."; exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Magic-Lantern-Mobile-android
+          path: Magic-Lantern-Mobile-*.apk
+          retention-days: 30
