@@ -12,7 +12,7 @@ import java.io.OutputStream
 object Gallery {
     const val ALBUM = "Camera card"
 
-    /** True if it is in the gallery. Older Androids don't take new raws there: those go to the downloads. */
+    /** True if it is in the gallery. Newer Androids refuse a CR3 there, because they don't know it: those go to the downloads. */
     fun save(context: Context, name: String, time: Long, write: (OutputStream) -> Unit): Boolean {
         val (type, home) = when (name.substringAfterLast('.').lowercase()) {
             "jpg", "jpeg" -> "image/jpeg" to 0

@@ -56,14 +56,16 @@ val Day = Paint(Color(0xFFE9F0ED), Color(0xFFFFFFFF), Color(0xFFCFDAD6), Color(0
 val LocalPaint = staticCompositionLocalOf { Night }
 /** False when the phone is told to hold still, and for pictures. */
 val LocalMotion = staticCompositionLocalOf { true }
+/** For the pictures of the pages: the confetti in the air. */
+val LocalPose = staticCompositionLocalOf { false }
 val paint: Paint @Composable get() = LocalPaint.current
 
 val Barlow = FontFamily(Font(R.font.barlow_medium, FontWeight.Medium), Font(R.font.barlow_semibold, FontWeight.SemiBold), Font(R.font.barlow_bold, FontWeight.Bold))
 val Narrow = FontFamily(Font(R.font.barlowcond_bold, FontWeight.Bold))
 
-@Composable fun Room(dark: Boolean = isSystemInDarkTheme(), motion: Boolean = true, content: @Composable () -> Unit) {
+@Composable fun Room(dark: Boolean = isSystemInDarkTheme(), motion: Boolean = true, pose: Boolean = false, content: @Composable () -> Unit) {
     val p = if (dark) Night else Day
-    CompositionLocalProvider(LocalPaint provides p, LocalMotion provides motion, LocalTextStyle provides TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, color = p.ink, fontSize = 16.sp, lineHeight = 22.sp)) { content() }
+    CompositionLocalProvider(LocalPaint provides p, LocalMotion provides motion, LocalPose provides pose, LocalTextStyle provides TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, color = p.ink, fontSize = 16.sp, lineHeight = 22.sp)) { content() }
 }
 
 @Composable fun Title(text: String, modifier: Modifier = Modifier, size: Int = 30, middle: Boolean = false) =

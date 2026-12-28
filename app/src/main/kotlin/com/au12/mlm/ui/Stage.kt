@@ -45,6 +45,7 @@ enum class Show { PLUG, INSERT, CARD, BYE }
 @Composable fun Stage(show: Show, mood: Mood, label: String, progress: Float?, modifier: Modifier = Modifier, words: String = "") {
     val p = paint
     val motion = LocalMotion.current
+    val pose = LocalPose.current
     val measurer = rememberTextMeasurer()
     // one clock for everything that goes on and on, in seconds
     var t by remember { mutableFloatStateOf(1.2f) }
@@ -57,9 +58,9 @@ enum class Show { PLUG, INSERT, CARD, BYE }
     }
     val hop = remember { Animatable(0f) }
     val turn = remember { Animatable(0f) }
-    val paper = remember { Animatable(if (motion) 1f else if (mood == Mood.PROUD) 0.35f else 1f) }
+    val paper = remember { Animatable(1f) }
     LaunchedEffect(mood) {
-        if (!motion) { paper.snapTo(if (mood == Mood.PROUD) 0.3f else 1f); return@LaunchedEffect }
+        if (!motion) { paper.snapTo(if (pose && mood == Mood.PROUD) 0.3f else 1f); return@LaunchedEffect }
         if (mood == Mood.PROUD) {
             launch { paper.snapTo(0f); paper.animateTo(1f, tween(2600, easing = LinearEasing)) }
             repeat(2) { hop.animateTo(1f, tween(190, easing = FastOutSlowInEasing)); hop.animateTo(0f, tween(170, easing = FastOutLinearInEasing)) }

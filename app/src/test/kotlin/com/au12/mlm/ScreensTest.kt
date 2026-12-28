@@ -57,7 +57,7 @@ class ScreensTest(private val look: String) {
         when (look) { "small" -> RuntimeEnvironment.setQualifiers("w320dp-h560dp-xhdpi"); "wide" -> RuntimeEnvironment.setQualifiers("w1100dp-h720dp-mdpi") }
         rule.setContent {
             val s by app.bench.ui.collectAsState()
-            Room(dark, false) { Everything(fake.value ?: s.copy(possible = look != "small"), app.bench) }
+            Room(dark, false, true) { Everything(fake.value ?: s.copy(possible = look != "small"), app.bench) }
         }
         settle()
         val none = look == "small" // a phone without USB can still practice

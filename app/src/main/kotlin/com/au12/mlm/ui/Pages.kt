@@ -270,7 +270,7 @@ private val thumbs = LruCache<String, Bitmap>(240)
                 val take = if (picked.isEmpty()) new else all.filter { it.path in picked }
                 if (take.isEmpty()) Body("All of them are on the phone.", color = paint.good)
                 else Big(if (picked.isEmpty()) (if (new.size == all.size) "Copy all ${all.size} to the phone" else "Copy the ${new.size} new ones") else "Copy ${count(take.size, "photo")}", Modifier.fillMaxWidth()) { a.copy(take.map { it.path }); picked = emptySet() }
-                Small("${size(take.sumOf { it.size })}. They stay on the card too.", Modifier.padding(top = 6.dp))
+                if (take.isNotEmpty()) Small("${size(take.sumOf { it.size })}. They stay on the card too.", Modifier.padding(top = 6.dp))
             }
         }
     }

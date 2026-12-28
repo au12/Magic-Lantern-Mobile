@@ -53,7 +53,7 @@ try:
     tap("Photos"); see("Copy all 24"); time.sleep(3); shot("2-photos")
     tap("Copy all 24"); see("All of them are on the phone"); shot("3-copied")
     n = adb("shell", "ls", "/sdcard/DCIM/Camera\\ card"); print(n); m = adb("shell", "ls", "/sdcard/Download/Camera\\ card"); print("downloads:", m)
-    if len(n.split()) < 24: n += m # Android 10 takes no new raws into the gallery
+    if len(n.split()) < 24: n += m # Android 15 takes no CR3 into the gallery
     assert len(n.split()) == 24, n
     tap("Back"); tap("Fix issues"); time.sleep(1); shot("4-fix"); tap("Fix it now")
     see("All fixed"); shot("5-confetti"); time.sleep(3); shot("6-fixed")
