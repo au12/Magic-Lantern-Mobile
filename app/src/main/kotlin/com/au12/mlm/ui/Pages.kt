@@ -104,7 +104,7 @@ private fun words(s: UiState, a: Actions, open: (Page) -> Unit): Words {
     return when {
         b != null -> Words(b.title, b.step.ifEmpty { "One moment" })
         s.released -> Words("Take the card out", "It is ready for the camera.", null, second = "Look at it again", press2 = { a.look() })
-        !s.possible -> Words("No USB on this phone", "This phone can't talk to a card reader. Another phone or a tablet can.", "Try a practice card", { a.practice(true) })
+        !s.possible && !s.practice -> Words("No USB on this phone", "This phone can't talk to a card reader. Another phone or a tablet can.", "Try a practice card", { a.practice(true) })
         s.reader == ReaderState.NONE -> Words("Plug in your card reader", "Leave the card out for now. A USB reader is needed: the phone's own card slot can't be used for this.", null, second = "Try it with a practice card", press2 = { a.practice(true) })
         s.reader == ReaderState.ASKING -> Words("May the app use the reader?", "Tap OK in Android's question. It keeps Android away from your card.", null, second = "No question to be seen?", press2 = { a.allowReader() })
         s.reader == ReaderState.REFUSED -> Words("The reader is not allowed yet", "The app needs it to reach your card.", "Allow the reader", { a.allowReader() })

@@ -57,14 +57,15 @@ class ScreensTest(private val look: String) {
         when (look) { "small" -> RuntimeEnvironment.setQualifiers("w320dp-h560dp-xhdpi"); "wide" -> RuntimeEnvironment.setQualifiers("w1100dp-h720dp-mdpi") }
         rule.setContent {
             val s by app.bench.ui.collectAsState()
-            Room(dark, false) { Everything(fake.value ?: s.copy(possible = true), app.bench) }
+            Room(dark, false) { Everything(fake.value ?: s.copy(possible = look != "small"), app.bench) }
         }
         settle()
-        see("Plug in your card reader"); shot("01-reader")
+        val none = look == "small" // a phone without USB can still practice
+        see(if (none) "No USB on this phone" else "Plug in your card reader"); shot("01-reader")
         fake.value = UiState(reader = ReaderState.EMPTY, readerName = "Reader"); shot("02-card")
         fake.value = UiState(reader = ReaderState.CARD, busy = Busy("Looking at the card", "Reading the folders", 0.4f)); shot("03-looking")
         fake.value = null
-        tap("Try it with a practice card")
+        tap(if (none) "Try a practice card" else "Try it with a practice card")
         assertNull(app.bench.ui.value.trouble)
         see("to fix"); shot("04-found")
         tap("Fix issues"); shot("05-fix")
@@ -98,6 +99,6 @@ class ScreensTest(private val look: String) {
         fake.value = null; rule.waitForIdle()
         app.bench.fix(); settle(); app.bench.starts(false); settle(); see("is asleep"); shot("19-asleep")
         tap("Wake it up"); see("This card is fine")
-        app.bench.eject(); settle(); see("Plug in your card reader")
+        app.bench.eject(); settle(); see(if (none) "No USB on this phone" else "Plug in your card reader")
     }
 }

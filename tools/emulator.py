@@ -35,7 +35,7 @@ def see(text, seconds=60):
         time.sleep(0.5)
     x = screen(); shot("failed"); open(f"{out}/failed.xml", "w").write(x)
     print("ON THE SCREEN:", [t for t in re.findall(r'text="([^"]+)"', x)])
-    print(adb("logcat", "-d", "-t", "4000", "*:W")[-6000:])
+    print(adb("logcat", "-d", "-t", "4000", "*:E")[-2500:])
     raise SystemExit(f"'{text}' never showed")
 def tap(text, seconds=60):
     see(text, seconds); time.sleep(0.6)
@@ -43,11 +43,12 @@ def tap(text, seconds=60):
 def swipe(): adb("shell", "input", "swipe", "500", "1700", "500", "500", "300"); time.sleep(1)
 try:
     print(adb("install", "-r", apk))
-    adb("logcat", "-c")
+    adb("logcat", "-c"); adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+    for _ in range(60): # its launcher is slow to come
+        if "isn't responding" not in screen(): break
+        adb("shell", "input", "keyevent", "4"); time.sleep(2)
     print(adb("shell", "am", "start", "-W", "-n", f"{APP}/com.au12.mlm.MainActivity"))
-    x = screen()
-    if find("Try a practice card", x): tap("Try a practice card") # an emulator has no USB
-    else: tap("Try it with a practice card")
+    tap("Try") # it says something else on a phone without USB
     see("3 things to fix"); time.sleep(1); shot("1-found")
     tap("Photos"); see("Copy all 24"); time.sleep(3); shot("2-photos")
     tap("Copy all 24"); see("All of them are on the phone"); shot("3-copied")
@@ -59,7 +60,7 @@ try:
     tap("More"); see("Check it again"); shot("8-more"); swipe(); tap("Send this app"); tap("Share the report"); time.sleep(4); shot("9-share")
     adb("shell", "input", "keyevent", "4"); time.sleep(1)
     adb("shell", "am", "start", "-n", f"{APP}/com.au12.mlm.MainActivity"); tap("Back"); tap("Back")
-    tap("Done practicing"); see("card reader" if False else "N" if find("No USB", screen()) else "Plug in")
+    tap("Done practicing"); see("Try")
     crash = adb("logcat", "-d", "-b", "crash"); print(crash)
     assert APP not in crash
     print("ok")
