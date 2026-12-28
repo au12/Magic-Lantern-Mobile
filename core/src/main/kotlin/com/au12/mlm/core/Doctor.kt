@@ -46,6 +46,7 @@ class Doctor(private val v: Volume, private val step: (String) -> Unit = {}) {
         mendShort()
         if (v is ExFat) syncMap(v)
         step("Looking for lost files")
+        squatters()
         lost()
         mendCrossed()
         mendLonger()
@@ -120,6 +121,10 @@ class Doctor(private val v: Volume, private val step: (String) -> Unit = {}) {
             var fresh = l
             if (l.troubles.isNotEmpty()) { mendFolder(d, l.troubles); fresh = v.list(d) }
             for (n in fresh.nodes) {
+                if (!n.dir && n.size == 0L && n.first != 0) { // what it leads to is looked at with everything else that no folder knows
+                    n.first = 0; n.contiguous = false; v.update(n)
+                    once("nothing", Weight.HARMS, "An empty file claims a place on the card", "Take the claim away", n.path)
+                }
                 val id = claim(n)
                 if (n.dir) { if (id !in crossed && chains[id].isNotEmpty() && depth(n) < 24) todo += n }
                 else { files++; if (Photos.isPhoto(n.name)) photos++ }
@@ -204,8 +209,28 @@ class Doctor(private val v: Volume, private val step: (String) -> Unit = {}) {
     private fun mendLonger() {
         for (id in longer) {
             val n = nodes[id] ?: continue
+            if (chains[id].isEmpty()) continue
             v.link(chains[id].last(), END)
             once("chain", Weight.STOPS, CHAIN, CHAIN_FIX, n.path)
+        }
+    }
+
+    /** A small file that points at a whole photo which has no entry of its own: the photo keeps the place. */
+    private fun squatters() {
+        val busy = crossed.flatMapTo(HashSet()) { id -> chains[id].map { owner[it] } }
+        for ((id, n) in nodes.withIndex()) {
+            if (n == null || n.dir || n.first == 0 || Photos.isPhoto(n.name) || id in crossed || id in busy || !v.valid(n.first)) continue
+            val h = try { v.dev.read(v.lba(n.first)) } catch (e: CardError) { continue }
+            if (!Photos.headFits("a.cr3", h) && !Photos.headFits("a.cr2", h)) continue
+            var k = 0
+            while (n.first + k <= v.last && owner[n.first + k].let { it == 0 || it == id }) k++
+            val row = IntArray(k) { n.first + it }
+            val m = Photos.measure(v.source(Node("", false, n.first, k.toLong() * v.clusterBytes, Long.MAX_VALUE, false, null, 0, 0), row), k.toLong() * v.clusterBytes) ?: continue
+            if (m.size <= n.size) continue
+            for (c in chains[id]) if (owner[c] == id) owner[c] = 0
+            chains[id] = IntArray(0); n.first = 0; n.size = 0; n.valid = 0; n.contiguous = false
+            v.update(n)
+            once("squatter", Weight.HARMS, "Another file has taken a photo's place in the list", "Give the photo its place back", n.path)
         }
     }
 

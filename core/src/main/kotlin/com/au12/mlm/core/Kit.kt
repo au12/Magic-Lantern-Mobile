@@ -39,7 +39,20 @@ class Kit(val id: String, val name: String, val camera: String, val files: Map<S
     /** Puts everything on the card that isn't there or isn't right. */
     fun install(v: Volume, state: State = compare(v)) {
         for (p in state.stray) v.find(p)?.let { v.drop(it) }
-        for (p in state.missing + state.other) v.write(p, files.getValue(p))
+        for (p in state.missing + state.other) { clear(v, p); v.write(p, files.getValue(p)) }
+    }
+
+    /** A file where a folder has to be, or the other way round, steps aside under another name. */
+    private fun clear(v: Volume, path: String) {
+        val parts = path.split('/').filter { it.isNotEmpty() }
+        for (k in 1..parts.size) {
+            val n = v.find(parts.take(k).joinToString("/")) ?: return
+            if (n.dir == (k < parts.size)) continue
+            val dir = n.parent!!; val c = v.chain(n).clusters
+            v.drop(n, false)
+            if (c.isNotEmpty()) v.attach(dir, (0..99).map { "OLD%02d".format(it) }.first { x -> v.list(dir).nodes.none { it.name.equals(x, true) } }, n.dir, c, n.size)
+            return
+        }
     }
 
     private fun isKnown(name: String, b: ByteArray) = "${cksum(b)} ${b.size} $name" in known

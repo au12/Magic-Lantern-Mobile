@@ -89,7 +89,9 @@ class DamageTest {
         val kinds = common + if (blank.startsWith("exfat")) exfat else fat32
         val r = Random(blank.hashCode().toLong() + (System.getProperty("mlm.seed") ?: "0").toLong())
         val bad = ArrayList<String>()
-        var lostAll = 0
+        // where each photo lies: one that the damage itself has written over can't come back
+        val places = Opening(Overlay(base)).volume!!.let { v -> files(v).filter { Photos.isPhoto(it.name) }.associate { n -> Rig.hash(v.bytes(n)) to v.chain(n).clusters.flatMap { c -> (0 until v.clusterSectors).map { v.lba(c) + it } } } }
+        var lostAll = 0; var overwritten = 0
         val rounds = if (many) (0 until Rig.rounds).map { List(2 + r.nextInt(3)) { r.pick(kinds) } } else kinds.flatMap { k -> List(3) { listOf(k) } }
         for ((i, ks) in rounds.withIndex()) {
             val name = "$blank #$i " + ks.joinToString(" + ") { it.name }
@@ -106,14 +108,15 @@ class DamageTest {
                 val again = Checkup(card, kit)
                 if (!again.healthy) bad += "$name: first ${c.findings.map { it.id + "(" + it.detail + ")" }} still ${again.findings.map { it.id + "(" + it.detail + ")" }}"
                 val now = Rig.photos(card)
-                val lost = was.keys - now.keys
+                val (dead, lost) = (was.keys - now.keys).partition { h -> places[h]!!.any { !base.read(it).contentEquals(damaged.read(it)) } }
+                overwritten += dead.size
                 lostAll += lost.size
                 if (lost.size > ks.sumOf { it.mayLose }) bad += "$name: lost ${lost.size}: ${lost.map { was[it] }.take(4)} | ${c.findings.map { it.id }}"
                 if (i % 5 == 0) { Journal.read(f)!!.undo(card); for (s in damaged.used + card.used) if (!damaged.read(s).contentEquals(card.read(s))) { bad += "$name: undo differs at $s"; break } }
                 f.delete()
             } catch (e: Exception) { bad += "$name: $e ${e.stackTrace.filter { it.className.contains("mlm") }.take(4)}" }
         }
-        println("$blank, ${if (many) "several at once" else "one by one"}: ${rounds.size} cards, ${bad.size} bad, $lostAll photos lost of ${rounds.size * was.size}")
+        println("$blank, ${if (many) "several at once" else "one by one"}: ${rounds.size} cards, ${bad.size} bad, $lostAll photos lost and $overwritten written over by the damage, of ${rounds.size * was.size}")
         for (b in bad.take(25)) println("  $b")
         assertEquals(0, bad.size)
     }

@@ -33,7 +33,9 @@ def see(text, seconds=60):
             q = find(close, x)
             if q and "isn't responding" in x and APP not in x: adb("shell", "input", "tap", *map(str, q))
         time.sleep(0.5)
-    shot("failed"); open(f"{out}/failed.xml", "w").write(screen())
+    x = screen(); shot("failed"); open(f"{out}/failed.xml", "w").write(x)
+    print("ON THE SCREEN:", [t for t in re.findall(r'text="([^"]+)"', x)])
+    print(adb("logcat", "-d", "-t", "4000", "*:W")[-6000:])
     raise SystemExit(f"'{text}' never showed")
 def tap(text, seconds=60):
     see(text, seconds); time.sleep(0.6)

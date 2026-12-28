@@ -47,3 +47,25 @@ jobs:
           name: emulator-${{ matrix.api }}
           path: out
           retention-days: 7
+
+  publish:
+    name: Put the pictures on the branch "emulator"
+    needs: emulator
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: shots
+      - run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout -q --orphan emulator
+          git rm -rfq .
+          rm -rf pictures; mv shots pictures
+          git add pictures
+          git commit -qm "The app on an emulator, from ${GITHUB_SHA::7}"
+          git push -qf origin emulator
