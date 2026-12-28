@@ -21,7 +21,7 @@ Shows what is wrong in plain words and what will be done about each. Red stops t
 
 ## Photos
 
-Everything on the card, newest first. The button copies all that aren't on the phone yet; tap photos to pick some. They go to the album *Camera card*, raws as they are.
+Everything on the card, newest first. The button copies all that aren't on the phone yet; tap photos to pick some. They go to the album *Camera card*, raws as they are. Older Androids don't take new raws into the gallery; those go to the downloads, into a folder of the same name.
 
 **Search for deleted photos** reads the whole card and looks for what no folder knows. 128 GB take half an hour or more, depending on the reader. Use it before new photos are taken on the card.
 

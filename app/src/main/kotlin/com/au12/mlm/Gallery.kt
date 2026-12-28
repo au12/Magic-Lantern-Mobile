@@ -12,7 +12,8 @@ import java.io.OutputStream
 object Gallery {
     const val ALBUM = "Camera card"
 
-    fun save(context: Context, name: String, time: Long, write: (OutputStream) -> Unit) {
+    /** True if it is in the gallery. Older Androids don't take new raws there: those go to the downloads. */
+    fun save(context: Context, name: String, time: Long, write: (OutputStream) -> Unit): Boolean {
         val (type, home) = when (name.substringAfterLast('.').lowercase()) {
             "jpg", "jpeg" -> "image/jpeg" to 0
             "cr3" -> "image/x-canon-cr3" to 0
@@ -37,10 +38,12 @@ object Gallery {
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             })
         } catch (_: IllegalArgumentException) { null } catch (_: IllegalStateException) { null }
-        val uri = make(home) ?: make(2) ?: throw IOException("The phone doesn't take the photo")
+        val first = if (home == 2) null else make(home)
+        val uri = first ?: make(2) ?: throw IOException("The phone doesn't take the photo")
         try {
             (r.openOutputStream(uri) ?: throw IOException("The phone doesn't take the photo")).use(write)
             r.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            return first != null
         } catch (e: IOException) { r.delete(uri, null, null); throw e }
     }
 }

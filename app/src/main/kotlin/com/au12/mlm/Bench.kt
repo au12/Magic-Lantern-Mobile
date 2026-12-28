@@ -397,7 +397,7 @@ card?.flush(); checkup = null; now = null
         val all = (s.photos.orEmpty() + s.rescued.orEmpty()).filter { it.path in paths }
         if (all.isEmpty()) return
         job("Copying to the phone") {
-            val total = all.sumOf { it.size }.toFloat(); var done = 0L; var worn = 0; var n = 0
+            val total = all.sumOf { it.size }.toFloat(); var done = 0L; var worn = 0; var n = 0; var down = 0
             val v = now
             for (p in all) {
                 if (stopped) break
@@ -406,7 +406,7 @@ card?.flush(); checkup = null; now = null
                 v?.soft = true; v?.bad?.clear()
                 try {
                     val (src, size) = source(p.path) ?: continue
-                    Gallery.save(context, p.name, p.time) { out ->
+                    val shown = Gallery.save(context, p.name, p.time) { out ->
                         var a = 0L
                         while (a < size) {
                             if (stopped) throw Stopped()
@@ -415,13 +415,15 @@ card?.flush(); checkup = null; now = null
                             out.write(b); a += b.size; done += b.size; progress(done / total)
                         }
                     }
+                    if (!shown) down++
                     if (v != null && v.bad.isNotEmpty()) { worn++; log("photo", "${p.name}: ${v.bad.size} sectors can't be read") }
                     n++
                     copied.appendText(key(p) + "\n")
                     state.update { st -> st.copy(photos = st.photos?.map { if (it.path == p.path) it.copy(copied = true) else it }, rescued = st.rescued?.map { if (it.path == p.path) it.copy(copied = true) else it }) }
                 } catch (_: Stopped) { break } finally { v?.soft = false }
             }
-            val where = "You find ${if (n == 1) "it" else "them"} in your gallery, in the album \"${Gallery.ALBUM}\""
+            val place = "“${Gallery.ALBUM}”"
+            val where = when (down) { 0 -> "In the gallery, album $place"; n -> "In the downloads, folder $place"; else -> "In the gallery, album $place, and $down raws in the downloads, folder $place" }
             state.update { it.copy(message = (if (n == 1) "1 photo is on the phone. " else "$n photos are on the phone. ") + where + if (worn > 0) ". Parts of $worn of them can't be read on the card" else "") }
         }
     }
