@@ -214,6 +214,7 @@ class ScreensTest(private val look: String) {
         look("71-lantern", "LANTERN", at); tap("Take it off the card"); shot("72-uninstall")
         val none = UiState(packs = lib)
         look("80-arrival", "HOME", none.copy(arrival = Arrival(six.name, Arrival.Kind.BUILD, six, 14)), "Keep it in the library"); look("81-arrival-have", "LIBRARY", at.copy(arrival = Arrival(six.name, Arrival.Kind.BUILD, six, 14, have = true)), "Already in the library")
+        look("86-news", "HOME", none.copy(news = true), "New in version 1.0")
         look("82-arrival-unknown", "MORE", none.copy(arrival = Arrival("autobuild-latest", Arrival.Kind.BUILD, null, 14)), "For which camera"); look("83-arrival-bundle", "HOME", none.copy(arrival = Arrival("Night sky", Arrival.Kind.BUNDLE, modules = 14, camera = "6D", build = "2025-06-20")))
         look("84-arrival-module", "HOME", at.copy(arrival = Arrival("dual_iso", Arrival.Kind.MODULE)), "On the card in the reader"); look("85-arrival-no", "HOME", none.copy(arrival = Arrival("holiday.zip", Arrival.Kind.NO, why = "There is no ML folder in that zip, so Magic Lantern couldn't run from it")), "can't be used")
         // the knowledge base

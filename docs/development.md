@@ -6,12 +6,12 @@
   - `Blocks.kt`: sectors, and `Overlay`, where all changes happen first.
   - `Volume.kt`, `ExFat.kt`, `Fat32.kt`: files, folders and chains.
   - `Opening.kt`: the start of a card. `Doctor.kt`: the rest of the repairs. `Photos.kt`: is this a whole photo, and what is in it?
-  - `Kit.kt`: what goes on a card, and modules. `Flags.kt`: Magic Lantern's mark.
+  - `Cameras.kt`: the cameras, their firmware and cards. `Library.kt`: builds and bundles. `Kit.kt`: what goes on a card, and modules. `OnCard.kt`: install, replace, take off, with the list on the card. `Start.kt`: why it doesn't start. `Learn.kt`: the texts to read. `Flags.kt`: Magic Lantern's mark.
   - `Checkup.kt`: all of it in the right order, with the proof that no photo is touched. `Commit.kt`: the one way onto a card.
   - `Trace.kt`: the log, and `Watched`, which gives up on a card that fails again and again.
   - `Reader.kt`: the USB card reader. `Practice.kt`: the practice card.
   - `src/fake`: a card reader as a program, for the tests.
-- `app/`: Android. `Bench.kt` does the work, one thing after the other, and `State.kt` is all that a page can know. `ui/Stage.kt` draws the phone, the reader and the card, `ui/Look.kt` has colors, buttons and signs, `ui/Pages.kt` the pages.
+- `app/`: Android. `Bench.kt` does the work, one thing after the other, and `State.kt` is all that a page can know. `ui/Stage.kt` draws the lantern, the card and the reader, `ui/Look.kt` has colors, buttons and signs, `ui/Frame.kt` the four tabs and the way between pages. The other files have a page or two each.
 - `kits/`: the packages for the cards. `tools/icon.py` draws the icon, `tools/blank-cards.py` makes the freshly formatted cards, `tools/pictures.sh` takes the pictures. `tools/mac-rescue.pl` copies photos off a card on a Mac, without the app.
 
 ## Build and test
@@ -35,7 +35,7 @@ A command that gets no answer for 6 seconds is tried once more, then the reader 
 
 ## A new camera
 
-Add it to `Camera` in `State.kt` with a zip in `kits/`. A kit is a zip with a `card/` folder that is laid out as the card should be, or one with `autoexec.bin` at the top.
+A line in `Cameras.kt`: its id as Magic Lantern writes it, the firmware its builds are made for, the kind of card, and what it writes into its photos in each region. `LibraryTest.cameras` looks for doubles. For a package inside the app, add a zip in `kits/` and a line in `Bench.BUILT_IN`. A kit is a zip with a `card/` folder that is laid out as the card should be, or one with `autoexec.bin` at the top.
 
 ## Release
 

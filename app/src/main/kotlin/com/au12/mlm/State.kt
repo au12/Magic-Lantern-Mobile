@@ -140,6 +140,8 @@ data class UiState(
     val resting: Set<String> = emptySet(),
     /** The bundle or build that was just made, to open it. */
     val made: String? = null,
+    /** This is a new version for somebody who had an older one. */
+    val news: Boolean = false,
     /** The library works on something. */
     val shelving: String? = null,
     val depth: Depth = Depth.QUICK,
@@ -227,6 +229,7 @@ interface Actions {
     /** Keeps what arrived. [c]: for which camera, if the file doesn't say. [into] as in [file], for a module. */
     fun keep(c: CameraModel? = null, into: String? = null) {}
     fun discard() {}
+    fun newsSeen() {}
     /** A bundle of one's own, from a build or from another bundle. */
     fun bundle(from: String, name: String) {}
     fun rename(id: String, name: String) {}

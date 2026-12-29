@@ -84,6 +84,8 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
     var orphans = 0; private set
     /** The files as they were found: where each lies on the card. */
     val before = ArrayList<Pair<Node, IntArray>>()
+    /** Where the files and folders begin that are in a folder now. */
+    val placed = java.util.BitSet()
     /** First clusters of files that got a place of their own, because another file claimed theirs too. */
     val moved = HashSet<Int>()
 
@@ -113,6 +115,7 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
         walk(v.root)
         grow()
         if (x != null && guessed) x.enterMap() // not before the main folder is in order, or it goes with the junk around it
+        for ((i, n) in nodes.withIndex()) if (n != null) chains[i].firstOrNull()?.let { if (it > 0) placed.set(it) }
         for ((i, n) in nodes.withIndex()) if (n != null && !n.dir) before += n to chains[i]
         if (v.unread.isNotEmpty()) { incomplete = true; return }
         if (!again) { trace.say("OK", "$files files in ${folders.size} folders, $photos of them photos"); trace.step("Following every file") }

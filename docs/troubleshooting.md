@@ -16,6 +16,10 @@
 
 **"Formatted by Android".** A phone has formatted it as its own storage, scrambled. Only that phone could read what it has written since. Search it for older photos, then format it in the camera.
 
+**The card is fine, but Magic Lantern doesn't start.** Under *More*, *It doesn't start*. The app looks for the reason.
+
+**A zip isn't taken.** The app says why. Most often the download was cut short, or it is the source code instead of a build.
+
 **The card is fine, and the camera still doesn't see it.** Under *More*, *The camera doesn't see the card*:
 
 1. Camera off, battery out for ten seconds.

@@ -21,19 +21,21 @@ import com.au12.mlm.core.Weight
     val w = s.wish
     val set = { x: com.au12.mlm.core.Wish -> a.wish(x) }
     val warn = warnings(s)
-    Sub(if (c.fresh) "Installation" else "Review", way::back, foot = {
+    val put = w.install && s.pack != null && s.pick != NONE && c.refused == null && (c.fresh || s.pick != null) && parts[Part.INSTALL].orEmpty().any { it.id != "ml-own" } && s.camera != null
+    // nothing is wrong, and somebody has chosen what to put on it
+    val only = c.fresh || (put && parts[Part.FILES] == null && parts[Part.RESTORE] == null)
+    Sub(if (only) "Installation" else "Review", way::back, foot = {
         when {
             s.disk?.locked == true -> Body("The card is locked. Take it out, move the small switch on its left side up, and put it in again.", color = paint.care)
             planning -> Big("Updating the plan", Modifier.fillMaxWidth(), enabled = false) {}
             c.plan.sectors == 0 || !c.fixable -> Big("Nothing to write", Modifier.fillMaxWidth(), enabled = false) {}
             else -> {
                 Small("${count(c.plan.sectors, "sector")}, ${size(c.plan.sectors * 512L)}, none of them a photo's. The old content is saved on the phone, and can be put back.", Modifier.padding(bottom = 10.dp))
-                Big(if (warn.any { !it.stop }) "Write it all the same" else if (c.fresh) "Install" else "Write the changes", Modifier.fillMaxWidth()) { way.tab(Tab.CARD); a.fix() }
+                Big(if (warn.any { !it.stop }) "Write it all the same" else if (only) "Install" else "Write the changes", Modifier.fillMaxWidth()) { way.tab(Tab.CARD); a.fix() }
             }
         }
     }) {
-        val put = w.install && s.pack != null && s.pick != NONE && c.refused == null && (c.fresh || s.pick != null) && parts[Part.INSTALL].orEmpty().any { it.id != "ml-own" } && s.camera != null
-        Body(if (put && c.fresh) "Nothing has been written yet." else "Nothing has been written yet. Choose what is to be done.", Modifier.padding(bottom = 12.dp))
+        Body(if (only) "Nothing has been written yet." else "Nothing has been written yet. Choose what is to be done.", Modifier.padding(bottom = 12.dp))
         warn.forEach { Care(it.title, it.text, it.stop) }
         if (put) {
             Group("What happens now")
@@ -50,7 +52,7 @@ import com.au12.mlm.core.Weight
             Small("These repairs depend on each other, so they are done together, and before anything else.", Modifier.padding(4.dp, 8.dp))
         }
         val lost = c.lost > 0 || parts[Part.RESTORE] != null
-        if (lost || c.spare > 0 || c.leftovers > 0 || c.unseen > 0 || c.older > 0) {
+        if ((!only || s.pick == null) && (lost || c.spare > 0 || c.leftovers > 0 || c.unseen > 0 || c.older > 0)) {
             Group("On the card")
             Sheet {
                 var first = true
@@ -96,7 +98,7 @@ import com.au12.mlm.core.Weight
 }
 
 /** One of the things that are about to happen. */
-@Composable private fun Now(sign: Sign, title: String, text: String) = Row(Modifier.fillMaxWidth().padding(16.dp, 11.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+@Composable internal fun Now(sign: Sign, title: String, text: String) = Row(Modifier.fillMaxWidth().padding(16.dp, 11.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
     SignIcon(sign, amber(), 22); Column(Modifier.padding(start = 22.dp)) { Strong(title); Small(text) }
 }
 

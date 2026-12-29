@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")/.."
 ./gradlew -q :app:testDebugUnitTest --tests '*ScreensTest*' -Proborazzi.test.record=true
-for p in dark/03-connected dark/07-searching dark/10-review dark/12-photos dark/13-verified dark/14-modules light/04-options light/05-found; do
+for p in dark/10-review dark/14-modules dark/15-fine dark/30-learn dark/32-topic-first dark/41-install light/51-library light/76-start-bad; do
     cp "app/build/pictures/$p.png" "docs/screenshots/mobile-$(echo "$p" | tr / -).png"
 done
-cp app/build/pictures/wide/05-found.png docs/screenshots/tablet-05-found.png
+cp app/build/pictures/wide/15-fine.png docs/screenshots/tablet-15-fine.png

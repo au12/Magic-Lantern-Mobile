@@ -44,6 +44,8 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
     var leftovers = 0; private set
     /** Photos that lie in the free space: deleted, or left from before the card was formatted. */
     var older = 0; private set
+    /** Where the files and folders begin that are in a folder now, before anything is changed. */
+    var placed = BitSet(); private set
     private var before: List<Pair<Node, IntArray>> = emptyList()
     private var guard = BitSet()
 
@@ -105,6 +107,7 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
         if (d.incomplete) return leave(v, v.unread)
         // neither the lists nor a single photo bear out where the app takes the files to be
         if (d.strange || (!d.known && !opening.agrees())) { strange = true; return leave(v, emptyList()) }
+        placed = d.placed
         before = d.before.filter { it.second.firstOrNull() !in d.moved }
         guard = d.guard
         findings += d.findings

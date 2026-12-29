@@ -1,28 +1,28 @@
 <p align="center"><img src="icon.png" width="128" alt=""></p>
 <h1 align="center">Magic Lantern Mobile</h1>
-<p align="center">Checks, repairs and sets up Magic Lantern cards from an Android phone.<br>No computer, no formatting, no photo lost.</p>
+<p align="center">Installs and manages Magic Lantern on your camera's card, from an Android phone.<br>No computer, no formatting, no photo touched.</p>
 
 <p align="center">
-<img src="docs/screenshots/mobile-dark-03-connected.png" width="24%" alt="A card is connected. Nothing has been read or changed yet">
-<img src="docs/screenshots/mobile-dark-07-searching.png" width="24%" alt="Every step in a live log">
-<img src="docs/screenshots/mobile-dark-10-review.png" width="24%" alt="What would be changed, with a switch for each part">
-<img src="docs/screenshots/mobile-dark-13-verified.png" width="24%" alt="Repaired and verified">
+<img src="docs/screenshots/mobile-dark-15-fine.png" width="24%" alt="Magic Lantern is ready: the card in the light of a lantern">
+<img src="docs/screenshots/mobile-dark-41-install.png" width="24%" alt="What happens now: files, boot flag, photos untouched">
+<img src="docs/screenshots/mobile-dark-14-modules.png" width="24%" alt="Modules in plain words, each with a switch">
+<img src="docs/screenshots/mobile-dark-30-learn.png" width="24%" alt="Learn: what Magic Lantern is and how to use it">
 </p>
 
-A card that has been in a phone can come back to the camera unreadable. This app talks to the card reader itself, so that Android leaves the card alone. It shows what is wrong, and repairs what you choose.
+[Magic Lantern](https://magiclantern.fm) gives Canon cameras what Canon left out: focus peaking, raw histograms, time lapses, raw video and more. It starts from the memory card. This app puts it there, keeps it in order, and explains what is going on, also to somebody who has never heard of it.
 
-> **This is a test version.** It has repaired thousands of damaged card images, also after Android's own repair and format programs had been at them. No repair of a real card has been reported yet. Copy your photos to the phone first; the app offers it.
+> **What has been tried:** every step runs in tests with pretend card readers, thousands of damaged card images, and on Android 10 and 15 in an emulator. The same files run in a real EOS R, from a card made on a Mac. Installing from this app has not been reported on any real camera yet. [Tell me](https://github.com/au12/Magic-Lantern-Mobile/issues) how it went, and copy your photos to the phone first; the app offers it.
 
 ## What it does
 
-- **Repairs what a phone did to the card.** The start of the card, its map and folders, photos that were cut short or that no folder knows any more, the boot flag, missing or damaged files. [How it repairs](docs/repair.md)
-- **Does nothing by itself.** Checking only reads. You see what was found and what would be written, and choose.
-- **Shows what it is doing** in a live log, down to the command that the reader is working on.
-- **Never touches a photo.** It proves that before it writes, keeps the old state on the phone, reads back what it wrote, and can undo it. If the cable comes out in the middle, it finishes the job afterwards. [Safety](docs/safety.md)
-- **Sets up a card** with Magic Lantern and [Filmback](https://github.com/au12/Filmback-EOSR) for the EOS R, or with [Filmback for the first EOS 5D](https://github.com/au12/Filmback-5DC). Both are inside the app, so it works without a connection. Your own zip works too.
-- **Modules** on, off, added and removed, with a check whether they fit.
-- **Copies photos** to the phone's gallery, and searches a card for deleted ones.
-- **Prepares an EOS R** that has never run Magic Lantern: checks its firmware, turns on its start-up switch.
+- **Installs Magic Lantern** for [21 Canon cameras](docs/cameras.md), and for more with your own zip. For the EOS R, Magic Lantern and [Filmback](https://github.com/au12/Filmback-EOSR) are inside the app, for the first EOS 5D [its own Filmback](https://github.com/au12/Filmback-5DC). For the others it opens the Magic Lantern team's download page in your browser, takes the zip from there, and checks that it is whole and made for your camera and its firmware.
+- **Keeps a library.** Every build you add stays on the phone. Make bundles with your choice of modules, scripts and films, switch between them, and share them with a friend as one file.
+- **Manages the card:** modules on, off, added and removed; replace a build, go back to an older one, or take Magic Lantern off; save its settings and put them back.
+- **Finds out why it doesn't start.** The app goes through everything a camera needs, one by one, puts right what it can, reads Magic Lantern's crash logs, and can switch all modules off for a try.
+- **Explains it.** *Learn* has what Magic Lantern is, first steps in the camera, what each module does, and what to do when it hangs. It works without a connection.
+- **Repairs cards,** if you ever need it: also what Android does to a camera card. [How it repairs](docs/repair.md)
+- **Copies photos** to the phone, and searches a card for deleted ones.
+- **Never touches a photo.** It proves that before it writes, shows the plan first, reads back what it wrote, and can undo it. [Safety](docs/safety.md)
 
 ## What you need
 
@@ -36,26 +36,29 @@ A card that has been in a phone can come back to the camera unreadable. This app
 
 ## Use
 
-1. Plug the reader in **without the card**, and say yes when Android asks to open the app.
-2. Slide the card in. If Android offers to set up or format it, say no.
+1. Tap **Get it for your camera** and choose it. For most cameras you download a zip in the browser, and open it with this app.
+2. Plug the reader in **without the card**, and say yes when Android asks to open the app. Then slide the card in. If Android offers to set up or format it, say no.
 3. Tap **Check card**. It only reads, and takes some seconds.
-4. Tap **Review the repair**, choose, and tap **Write the changes**.
-5. Tap **Release card**, and put it in the camera.
+4. Tap **Put Magic Lantern on it**, look at what is going to happen, and tap **Install**.
+5. Follow **In the camera**: most cameras need one more step there, once.
 
-No card at hand? **Try it with a practice card** on the first page has a damaged one that isn't real.
+No card at hand? **Try it with a practice card** on the first page has one that isn't real.
 
 [Every page explained](docs/using.md) · [When something doesn't work](docs/troubleshooting.md)
 
 <p align="center">
-<img src="docs/screenshots/mobile-light-05-found.png" width="24%" alt="In light colors">
-<img src="docs/screenshots/mobile-light-04-options.png" width="24%" alt="Options">
-<img src="docs/screenshots/mobile-dark-12-photos.png" width="24%" alt="Photos">
-<img src="docs/screenshots/mobile-dark-14-modules.png" width="24%" alt="Modules">
+<img src="docs/screenshots/mobile-light-76-start-bad.png" width="24%" alt="It doesn't start: the app shows what is wrong and puts it right">
+<img src="docs/screenshots/mobile-light-51-library.png" width="24%" alt="The library with bundles and builds">
+<img src="docs/screenshots/mobile-dark-32-topic-first.png" width="24%" alt="Your first five minutes">
+<img src="docs/screenshots/mobile-dark-10-review.png" width="24%" alt="A repair, with a switch for each part">
 </p>
-<p align="center"><img src="docs/screenshots/tablet-05-found.png" width="70%" alt="On a tablet"></p>
+<p align="center"><img src="docs/screenshots/tablet-15-fine.png" width="70%" alt="On a tablet"></p>
 
 ## What it can't do
 
+- Download by itself. It has no permission to use the internet, so your browser does that.
+- Turn on the switch in the camera that lets it start from cards. Magic Lantern's installer does that, in the camera.
+- Resolve what a module needs from other modules, or edit Magic Lantern's settings one by one.
 - Repair a card that a phone has **formatted as its own storage**. Android scrambles those. It can search them for older photos.
 - Bring back photos that something else has been written over.
 - Repair a worn-out card. It says so when a card doesn't keep what is written.
@@ -63,7 +66,7 @@ No card at hand? **Try it with a practice card** on the first page has a damaged
 
 ## More
 
-- [Using it](docs/using.md) · [How it repairs](docs/repair.md) · [Safety](docs/safety.md) · [Troubleshooting](docs/troubleshooting.md) · [Working on it](docs/development.md) · [What is inside](docs/third-party.md)
+- [Using it](docs/using.md) · [Cameras](docs/cameras.md) · [How it repairs](docs/repair.md) · [Safety](docs/safety.md) · [Troubleshooting](docs/troubleshooting.md) · [Working on it](docs/development.md) · [What is inside](docs/third-party.md)
 - [Changes](CHANGELOG.md) · [What may come](ROADMAP.md)
 
 ## License

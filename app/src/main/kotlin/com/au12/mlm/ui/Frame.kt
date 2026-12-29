@@ -6,6 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,24 +58,25 @@ private val SHOWS = setOf(Page.PHOTOS, Page.MODULES, Page.MODULE, Page.LOG)
     val once = remember { Once() }
     val working = s.busy != null && !s.busy.quiet && way.page !in SHOWS
     val arrived = s.arrival != null && !working
-    BackHandler(arrived || way.page != Page.HOME) { if (arrived) a.discard() else way.back() }
+    BackHandler(arrived || s.news || way.page != Page.HOME) { if (arrived) a.discard() else if (s.news) a.newsSeen() else way.back() }
     val motion = LocalMotion.current
     CompositionLocalProvider(LocalOnce provides once) { BoxWithConstraints(Modifier.fillMaxSize().background(paint.room).safeDrawingPadding()) {
         val wide = maxWidth > 700.dp && maxWidth > maxHeight
         Row(Modifier.fillMaxSize()) {
-            if (wide && !working) Rail(way, a, s)
+            if (wide && !working && !s.news) Rail(way, a, s)
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                AnimatedContent(when { working -> "WORK"; arrived -> "ARRIVAL"; else -> trail.last() }, Modifier.weight(1f), transitionSpec = {
+                AnimatedContent(when { working -> "WORK"; s.news && !arrived -> "NEWS"; arrived -> "ARRIVAL"; else -> trail.last() }, Modifier.weight(1f), transitionSpec = {
                     if (!motion) EnterTransition.None togetherWith ExitTransition.None
                     else fadeIn(tween(200)) + slideInHorizontally(tween(240)) { it / 14 } togetherWith fadeOut(tween(110))
                 }, label = "page") { p ->
                     when (p) {
                         "WORK" -> Working(s, a)
+                        "NEWS" -> NewsPage(a, way)
                         "ARRIVAL" -> ArrivalPage(s, a, way)
                         else -> Shown(Page.valueOf(p.substringBefore(':')), p.substringAfter(':', ""), s, a, way)
                     }
                 }
-                if (!wide && !working && !arrived && way.root) Bar(way, a, s)
+                if (!wide && !working && !arrived && !s.news && way.root) Bar(way, a, s)
             }
         }
         AnimatedVisibility(s.message != null, Modifier.align(Alignment.BottomCenter).padding(bottom = if (wide || !way.root || working) 0.dp else 74.dp), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
@@ -85,6 +88,24 @@ private val SHOWS = setOf(Page.PHOTOS, Page.MODULES, Page.MODULE, Page.LOG)
             }
         }
     } }
+}
+
+/** Once, for whoever had an older version. */
+@Composable private fun NewsPage(a: Actions, way: Way) = Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = 520.dp).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Stage(Show.ALONE, Act.LOOK, "", Modifier.fillMaxWidth().height(210.dp).padding(top = 12.dp), "A lantern shines through an aperture")
+        Title("New in version 1.0", Modifier.padding(top = 8.dp, bottom = 12.dp).semantics { heading() }, 30, true)
+        Sheet {
+            for ((i, x) in listOf(Triple(Sign.LAMP, "Install and manage", "For ${com.au12.mlm.core.Cameras.all.count { it.stage != com.au12.mlm.core.CameraModel.Stage.EARLY }} Canon cameras now, and more with your own zip. Repairing is still here, under Card health"),
+                Triple(Sign.LIBRARY, "Library", "Keep builds, make bundles with your own modules, and share them"),
+                Triple(Sign.BOOK, "Learn", "What Magic Lantern does and how to use it, without a connection"),
+                Triple(Sign.DOCTOR, "It doesn't start", "The app looks for the reason and reads the crash logs")).withIndex()) { if (i > 0) Divider(56); Now(x.first, x.second, x.third) }
+        }
+    }
+    Column(Modifier.widthIn(max = 520.dp).padding(horizontal = 20.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Big("Go on", Modifier.fillMaxWidth()) { a.newsSeen() }
+        Quiet("Show me with a practice card") { a.newsSeen(); way.tab(Tab.CARD); a.practice(true) }
+    }
 }
 
 @Composable private fun Shown(p: Page, about: String, s: UiState, a: Actions, way: Way) = when (p) {

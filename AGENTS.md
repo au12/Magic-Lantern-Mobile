@@ -1,6 +1,6 @@
 # Working on Magic Lantern Mobile
 
-**The goal:** a card problem solved on the go, from the phone, without losing a photo. Then: the easiest way to put Magic Lantern and its modules on a card. Read `docs/development.md` and `docs/repair.md` first.
+**The goal:** the easiest way to put Magic Lantern on a card and to manage it, from an Android phone, for a beginner too: what is happening, and what things do. Repairing a card without losing a photo is a feature most people never need, and has to be just as sure. Read `docs/development.md` and `docs/repair.md` first.
 
 ## Never
 
@@ -13,18 +13,24 @@
 
 ## How it should stay
 
-Adam's words on 2026-12-28, after trying 0.1.0: "technical options on what the user chooses to proceed with instead of automatic starting of a process", "verbose details like a terminal output", "slightly less playful and more professional (and accurate with depictions)", "as foolproof as possible". And: what Android does to an EOS R card is his "primary concern and really only use case right now".
+Adam's words on 2026-12-29, for 1.0: "repairing should be considered just a feature most people won't need to use. The new primary focus … needs to be Magic Lantern Install and management, debugging … fun animations tastefully and some way of knowledge base … a beginner needs to be able to use this and get a good understanding of what is being accomplished and what things do."
+
+On 2026-12-28, after trying 0.1.0: "technical options on what the user chooses to proceed with instead of automatic starting of a process", "verbose details like a terminal output", "slightly less playful and more professional (and accurate with depictions)", "as foolproof as possible". And: what Android does to an EOS R card is his "primary concern and really only use case right now".
 
 - **Nothing starts by itself.** A card that goes in is only named. Checking only reads. Writing takes a look at the plan and a tap.
 - **Whatever runs is seen:** the step, the time, the reader's last answer, the log. Nothing may run longer than some seconds without a `Trace.beat`, and everything but writing can be stopped.
 - **What takes minutes is a choice,** with its time on the button.
 - The next step is the big button; other ways out stand below it. Parts of a repair have switches in the review, but the file system is repaired as a whole.
 - The plain words first, below them what it is called among people who know file systems (`Finding.tech`).
-- No faces, no confetti, no hopping. Phone, reader, SD and CF cards are drawn as they really are: a reader plugs into the bottom of the phone, the EOS 5D takes CompactFlash. The lantern stays small, as the app's sign.
+- No faces, no confetti, no hopping. Phone, reader, SD and CF cards are drawn as they really are: a reader plugs into the bottom of the phone, the EOS 5D takes CompactFlash. The lantern of the icon throws its beam into a thin aperture with the labelled card in it, right in the middle; a badge and a ring say how things are. Adam asked for that picture on 2026-12-29. The lantern's own design isn't changed.
 - What Android does comes first in tests: `AndroidTest`, and `DamageTest.android*`, with the programs that Android itself uses.
 - Honest about what can't be done: a card that a phone has encrypted for itself, a worn-out one.
 - *Boot flag off*, *not set up yet* and *broken* are three different things. Only the last one is called a problem.
 - Neutral grays, one warm color, letters in Barlow, the log in a monospaced one. Light and dark.
+- A file on a card is only replaced or taken away if the app's own list (`ML/MLM.TXT`) or a known build says that it is the app's, and nobody has changed it. Another Magic Lantern stays until somebody chooses to replace it.
+- What a camera is for and which firmware is never guessed: the files beside the modules say it, or the person.
+- Builds of others aren't in the app and aren't downloaded by it: the browser does that. Adam chose it on 2026-12-29.
+- `Learn.kt` says only what is known. What is true for some cameras only, says so.
 - A new kind of damage gets a case in `DamageTest` first, then its repair.
 - `Bench` with the pretend reader (`BenchTest`) is the only way to try the whole app without a phone. When a real reader does something new, teach `FakeReader` first.
 - The icon is a black SD card with its nine real contacts, a black lantern that throws its light at them, in the bright opening of an aperture with nine leaves. The leaves don't touch the card, and nothing on it has a face. Adam picked it on 2026-12-28. Change `tools/icon.py`, never the pictures.

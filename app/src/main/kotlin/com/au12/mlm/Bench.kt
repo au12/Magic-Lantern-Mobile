@@ -68,7 +68,8 @@ class Bench(private val context: Context, private val record: Record, private va
     interface Screen { fun pickFile(many: Boolean); fun makeFile(name: String); fun open(i: Intent); fun askForNotes() }
 
     init {
-        state.update { it.copy(possible = ports.possible, detailed = record.detailed, ran = ran.toSet()) }
+        state.update { it.copy(possible = ports.possible, detailed = record.detailed, ran = ran.toSet(), news = updated() && prefs.getString("news", null) != NEWS) }
+        if (!state.value.news) prefs.edit().putString("news", NEWS).apply()
         scope.launch(Dispatchers.IO) { moveIn(); shelf(); state.update { it.copy(backups = backups()) } }
         ports.listen({ d, here -> if (here) plugged(d, false) else unplugged(d) }, { d -> if (ports.allowed(d)) plugged(d, false) else if (pipe == null) state.update { it.copy(reader = ReaderState.REFUSED) } })
         ports.find()?.let { plugged(it, true) }
@@ -336,12 +337,14 @@ class Bench(private val context: Context, private val record: Record, private va
         val heap = v?.heap ?: 0
         val locked = state.value.disk?.locked ?: c.locked
         val base = CardInfo(c.sectors, "", 0, 0, 0, up.photos, up.files, null, locked, up.findings.toList(), false, false, false, up.opening.adopted, up.opening.empty)
+        val hits = seen.hits.filter { !it.deleted && !up.placed.get(it.clusters[0]) }; val folders = seen.folders.filter { !seen.deleted.get(it) && !up.placed.get(it) }
         val info = if (v == null) base else base.copy(kind = v.kind, start = v.start, clusterBytes = v.clusterBytes, free = v.freeClusters().toLong() * v.clusterBytes, model = up.camera,
             starts = was != null && Flags.read(was) == Flags.State.START,
             lantern = was?.let { it.find("autoexec.bin") != null || it.find("ML") != null || it.find("FILMBACK") != null } ?: false,
             filmback = was?.find("FILMBACK") != null, report = v.find("FILMBACK/REPORT.TXT") != null, firmware = firmware ?: up.firmware, installed = was?.let { on(it) }, otherCamera = whose, refused = refused,
             incomplete = up.incomplete, strange = up.strange, needsSearch = up.needsSearch, unseen = up.unseen, spare = up.spare, leftovers = up.leftovers,
-            lost = seen.hits.count { !it.deleted } + seen.folders.count { !seen.deleted.get(it) }, older = up.older, lostBytes = seen.bytes, lostFolders = seen.folders.size,
+            // what an earlier job has put back isn't lost any more
+            lost = hits.size + folders.size, older = up.older, lostBytes = hits.sumOf { it.size }, lostFolders = folders.size,
             plan = Plan(runs.sumOf { it.count }, runs.size, runs.filter { it.lba < heap }.sumOf { it.count }))
         if (runs.isNotEmpty()) {
             for (r in runs.take(24)) t.say("PLAN", "Write ${r.count} sector${if (r.count == 1) "" else "s"}", "lba ${r.lba}, ${if (r.lba < heap) "file system" else "files and folders"}")
@@ -788,6 +791,7 @@ class Bench(private val context: Context, private val record: Record, private va
             discard()
         }
     }
+    override fun newsSeen() { prefs.edit().putString("news", NEWS).apply(); state.update { it.copy(news = false) } }
     override fun discard() { came = null; parcel.delete(); state.update { it.copy(arrival = null) } }
     override fun bundle(from: String, name: String) = shelve("Making the bundle") { made(library.copy(from, name)) }
     override fun rename(id: String, name: String) = shelve("Renaming") { library.rename(id, name) }
@@ -851,7 +855,11 @@ class Bench(private val context: Context, private val record: Record, private va
     override fun seen() = state.update { it.copy(message = null, done = null) }
     override fun link(url: String) { screen?.open(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 
+    private fun updated() = try { context.packageManager.getPackageInfo(context.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime } } catch (_: Exception) { false }
+
     companion object {
+        /** The version that [ui.NewsPage] is about. Raise it with the page. */
+        private const val NEWS = "1.0"
         /** What comes with the app. docs/third-party.md says which versions they are. */
         val BUILT_IN = listOf(
             Library.Built("eosr", "eosr.zip", "Magic Lantern with Filmback", "R", "5.130, Filmback test 3"),

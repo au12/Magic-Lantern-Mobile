@@ -23,4 +23,8 @@ The last twelve changes can be told apart by the card they belong to; the newest
 - What Android does to a card, with its own programs: `fsck.exfat -y`, `mkfs.exfat` and `sgdisk` (`AndroidTest`, and `DamageTest` with Android's repair in between).
 - The time that a full 128 GB card takes, counted command by command (`ScaleTest`).
 
-**Not tested yet:** a repair of a real card. That list will be here as people report.
+- Random installs, replacements, removals and changes of modules on cards with photos and foreign files (`ChangeTest`, `StartTest`, `LibraryTest`): none of those files may go or move.
+
+**Zips and bundles from others.** The app looks at what is inside before it keeps one. Files only go into Magic Lantern's and Filmback's own folders, and a file that looks like Canon's firmware is left out. But the app can't know what a program does in the camera: take builds and modules from people you trust.
+
+**Real cards:** one was repaired with 0.2.0, and its photos were out of sight afterwards. 0.2.1 knows that damage and corrects it; so far that was tried on a rebuilt image of the card.

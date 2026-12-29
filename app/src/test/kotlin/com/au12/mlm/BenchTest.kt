@@ -77,7 +77,7 @@ class BenchTest {
         wait(b, "the cut-off job") { it.unfinished && it.busy == null }
         b.finish(true); wait(b, "the rest") { it.busy == null && !it.unfinished }
         assertNull(b.ui.value.trouble); assertTrue(b.ui.value.card!!.findings.joinToString { it.what }, b.ui.value.card!!.good)
-        assertTrue(b.ui.value.card!!.starts)
+        assertTrue(b.ui.value.card!!.starts); assertEquals("nothing is lost any more", 0, b.ui.value.card!!.lost)
         val after = photos(card); assertEquals(24, after.size); for ((n, h) in before) assertEquals(h, after[n])
 
         // the mark off and on, then undone
