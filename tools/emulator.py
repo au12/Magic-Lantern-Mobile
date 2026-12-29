@@ -63,7 +63,7 @@ try:
     see("Card repaired and verified"); time.sleep(2); shot("07-verified")
     tap("Modules"); see("Lua scripts"); time.sleep(1); shot("08-modules"); tap("Lua scripts"); time.sleep(1); shot("09-module"); tap("Back"); tap("Back")
     # off the card, and on it again
-    tap("Magic Lantern"); see("Replace it"); shot("10-lantern"); swipe(); tap("Take it off the card"); tap("Remove"); see("No problems found"); time.sleep(1); shot("10-off")
+    tap("Magic Lantern"); see("Replace it"); shot("10-lantern"); swipe(); tap("Take it off the card"); tap("Remove"); see("Ready for Magic Lantern"); time.sleep(1); shot("10-off")
     tap("Magic Lantern"); tap("Put Magic Lantern on it"); see("What goes on the card"); time.sleep(1); shot("11-pick"); tap("Magic Lantern")
     see("What happens now"); time.sleep(1); shot("12-install"); tap("Install"); see("Magic Lantern is on the card"); time.sleep(2); shot("13-installed")
     tap("Next: in the camera"); time.sleep(1); shot("14-camera"); tap("Back")
