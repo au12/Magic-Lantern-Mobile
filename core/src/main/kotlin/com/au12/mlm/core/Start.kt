@@ -3,8 +3,6 @@ package com.au12.mlm.core
 /** One thing that has to be right for Magic Lantern to start. [ok] null: the card can't tell, so [help] says how to see it in the camera. */
 class StartStep(val id: String, val ok: Boolean?, val what: String, val why: String, val help: String? = null, /** The app can put it right on the card. */ val fixable: Boolean = false)
 
-/** A record that Magic Lantern has left on the card, after a crash for example. */
-class CardLog(val name: String, val time: Long, val text: String, val crash: Boolean)
 
 /** Why does Magic Lantern not start, or not behave? Everything that the card can say about it. */
 object Start {
@@ -95,7 +93,7 @@ object Start {
             if (v.find(LOCK) != null) step("lock", false, "Last time, the camera wasn't switched off properly", "After a crash, or if the battery was taken out, Magic Lantern may leave all modules out once, at the next start.", "Switch the camera on and off once, or let the app remove the mark.", true)
         }
 
-        val n = logs(v).count { it.crash }
+        val n = Files.logs(v).count { it.crash }
         val say = "When something goes badly wrong, a record is written to the card."
         if (n == 0) step("logs", true, "There are no crash records on the card", say)
         else step("logs", null, if (n == 1) "There is a crash record on the card" else "There are $n crash records on the card", say, "It may be from long ago, so look at the date. If it is new, switch off the module that you switched on last.")
@@ -135,22 +133,7 @@ object Start {
         }.keys.toList()
     }
 
-    // ---- records
-
-    private const val MOST = 64 shl 10
-    private val CRASH = Regex("(CRASH|ASSERT)[^.]*\\.(LOG|TXT)", RegexOption.IGNORE_CASE)
-
-    /** The newest 20. Only files that are known to be records are opened, never a copy of the camera's firmware. */
-    fun logs(v: Volume): List<CardLog> {
-        fun of(p: String) = v.find(p)?.takeIf { it.dir }?.let { v.list(it).nodes }.orEmpty().filter { !it.dir && it.size > 0 && !it.name.startsWith("._") }
-        val all = of("").filter { CRASH.matches(it.name) } + (of("ML") + of("ML/LOGS")).filter { it.name.endsWith(".log", true) || CRASH.matches(it.name) } + of("FILMBACK").filter { it.name.equals("REPORT.TXT", true) }
-        return all.sortedByDescending { it.time }.asSequence().mapNotNull { n ->
-            val b = try { v.bytes(n, 0, MOST) } catch (e: CardError) { return@mapNotNull null }
-            // not text, whatever its name is
-            if (b.count { it in 32..126 || it in 9..13 } < b.size * 0.7) return@mapNotNull null
-            CardLog(n.path, n.time, clean(String(b, Charsets.ISO_8859_1)), CRASH.matches(n.name))
-        }.take(20).toList()
-    }
+    // ---- what a log may not say
 
     private val PERSON = Regex("(?i)\\b(owner|artist|author|copyright|nick ?name|user ?name|serial|body ?id|camera ?id|s/n)([ _-]?(name|number|no|num|nr))?\\b\\.?\\s*[:=]?\\s*[^\\n]*")
     private val PLACE = Regex("[^\\s@]{1,64}@[^\\s@]+")
@@ -158,7 +141,7 @@ object Start {
     private val NUMBER = Regex("(?<![0-9A-Za-z])\\d{10,}(?![0-9A-Za-z])")
 
     /** Only what can be read, without what could say whose camera it is. */
-    internal fun clean(s: String) = s.replace("\r\n", "\n").replace('\r', '\n').filter { it == '\n' || it == '\t' || it in ' '..'~' || it >= '\u00a0' }
+    fun clean(s: String) = s.replace("\r\n", "\n").replace('\r', '\n').filter { it == '\n' || it == '\t' || it in ' '..'~' || it >= '\u00a0' }
         .replace(PERSON) { m -> "${m.groupValues[1]}${m.groupValues[2]}: (left out)" }.replace(PLACE, "(left out)").replace(NUMBER, "(left out)")
 
     // ---- a safe start

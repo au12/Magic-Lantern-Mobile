@@ -32,4 +32,6 @@
 
 **"The card doesn't keep what is written to it."** It is worn out, or a fake with less room than it says. Copy your photos and don't use it any more.
 
+**You are looking for a mistake in a module.** *Logs and files* has all that was written down, and saves it as one zip.
+
 **Something else.** Under *Settings*, *Send a report*, and put it into an [issue](https://github.com/au12/Magic-Lantern-Mobile/issues).

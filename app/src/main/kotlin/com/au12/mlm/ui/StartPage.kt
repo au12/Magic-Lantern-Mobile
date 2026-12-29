@@ -70,21 +70,8 @@ import java.util.Date
         }
         if (s.resting.isNotEmpty()) Small("All modules are off now. Try the card in the camera. If it starts, switch them on one by one to find the one that stops it.", Modifier.padding(4.dp, 8.dp))
     }
-    s.logs?.let { logs ->
-        Group("What Magic Lantern has written down")
-        var reading by remember { mutableStateOf<String?>(null) }
-        if (logs.isEmpty()) Small("There are no crash logs on this card.", Modifier.padding(4.dp, 0.dp))
-        else Sheet {
-            logs.forEachIndexed { i, l ->
-                if (i > 0) Divider()
-                RowItem(Sign.REPORT, l.name, listOf(if (l.crash) "After a crash" else "A log", if (l.time > 0) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(l.time)) else "").filter { it.isNotEmpty() }.joinToString(", "), if (l.crash) paint.care else null, end = if (reading == l.name) Sign.UP else Sign.DOWN) { reading = if (reading == l.name) null else l.name }
-                if (reading == l.name) Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
-                    SelectionContainer { Text(l.text.take(6000), Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(paint.room).heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(12.dp), color = paint.ink, fontFamily = Mono, fontSize = 11.sp, lineHeight = 16.sp) }
-                    Outline("Share this log", Modifier.fillMaxWidth().padding(top = 10.dp)) { a.shareText(l.name, l.text) }
-                }
-            }
-        }
-    }
+    Group("What the camera has written down")
+    Sheet { LogsRow(s, way) }
     Group("More help")
     Sheet {
         for ((i, id) in listOf("nostart", "freeze", "ask").withIndex()) Learn.topic(id)?.let { t -> if (i > 0) Divider(); RowItem(Sign.BOOK, t.title, t.line) { way.open(Page.TOPIC, id) } }

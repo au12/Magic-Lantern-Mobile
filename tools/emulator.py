@@ -52,7 +52,11 @@ try:
     see("Magic Lantern for your camera"); time.sleep(2); shot("00-first"); 
     tap("Choose your camera"); see("Other camera"); time.sleep(1); shot("00-camera"); tap("EOS 6D"); see("Get a build for it"); time.sleep(1); shot("00-chosen")
     tap("Settings"); time.sleep(1); shot("00-settings"); tap("Practice card") # an emulator has no USB
-    see("128 GB card connected"); shot("01-connected"); tap("Check card"); see("This card needs a repair"); time.sleep(1); shot("02-found")
+    see("128 GB card connected"); shot("01-connected")
+    tap("Logs and files"); see("CRASH00.LOG"); time.sleep(1); shot("01-logs"); tap("Save all logs"); see("Saved: logs-"); shot("01-saved")
+    n = adb("shell", "ls", "/sdcard/Download/Camera\\ files"); print(n); assert n.startswith("logs-practice-") and n.strip().endswith(".zip"), n
+    time.sleep(4); tap("PRACTICE.LOG"); time.sleep(2); shot("01-log"); tap("Back"); tap("Back")
+    tap("Check card"); see("This card needs a repair"); time.sleep(1); shot("02-found")
     tap("Log"); see("Share"); shot("03-log"); tap("Back")
     tap("Photos"); see("Copy all 24"); time.sleep(3); shot("04-photos")
     tap("Copy all 24"); see("All of them are on the phone"); shot("05-copied")

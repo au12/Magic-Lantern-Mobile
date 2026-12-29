@@ -79,6 +79,10 @@ object Practice {
         val v = Opening(o).volume as ExFat
         kit.install(v)
         Flags.write(v, Flags.State.START)
+        if (model != "Canon EOS R") { // something to look at
+            v.write("ML/LOGS/PRACTICE.LOG", "This log isn't real. A module could write one like it.\n\n   120 ms  loaded, 6 modules found\n   384 ms  waiting for a button\n  2140 ms  button 0x55, value -1\n  2141 ms  exposure -0.3 set\n  9800 ms  error: no answer from the lens, trying again\n 10020 ms  lens answers\n".toByteArray())
+            v.write("ML/LOGS/CRASH00.LOG", "ASSERT: FALSE\nat ./practice.c:12, task practice\n\nThis crash never happened. A real one looks much the same.\n".toByteArray())
+        }
         v.finish()
         if (broken) {
             v.mkdirs("Android/data"); v.mkdirs("LOST.DIR")

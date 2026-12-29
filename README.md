@@ -19,6 +19,7 @@
 - **Keeps a library.** Every build you add stays on the phone. Make bundles with your choice of modules, scripts and films, switch between them, and share them with a friend as one file.
 - **Manages the card:** modules on, off, added and removed, with [optional ones](docs/using.md#modules) for cameras that can have them; replace a build, go back to an older one, or take Magic Lantern off; save its settings and put them back.
 - **Finds out why it doesn't start.** The app goes through everything a camera needs, one by one, puts right what it can, reads Magic Lantern's crash logs, and can switch all modules off for a try.
+- **Shows logs.** Everything that Magic Lantern and its modules have written on the card, to read, to search and to save as one zip, and [every other file](docs/using.md#logs-and-files) too.
 - **Explains it.** *Learn* has what Magic Lantern is, first steps in the camera, what each module does, and what to do when it hangs. It works without a connection.
 - **Repairs cards,** if you ever need it: also what Android does to a camera card. [How it repairs](docs/repair.md)
 - **Copies photos** to the phone, and searches a card for deleted ones.

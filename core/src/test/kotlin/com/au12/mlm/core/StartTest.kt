@@ -60,16 +60,35 @@ class StartTest {
         assertTrue(look(o, k = k).let { !it["fonts"]!!.fixable && it["whole"]!!.ok == null && it["flag"]!!.fixable })
     }
 
+    /** Whatever a module calls its notes, and wherever it leaves them. */
     @Test fun logs() {
-        val c = card("exfat-8", six("a"))
-        raw(c) { v ->
-            v.write("CRASH00.LOG", "ASSERT: FALSE\r\nat ./x.c:12, task x\u0007\nOwner name: Jane Doe\nSerial number = 012345678901\nbuilt by jane@home 0x80001234 on 2025-06-20 (012345678901)\n".toByteArray())
-            v.write("ML/LOGS/ASSERT01.LOG", ByteArray(200_000) { 65 }); v.write("ML/LOGS/ROM0.BIN", ByteArray(100) { 65 }); v.write("ML/LOGS/CRASH.BIN", ByteArray(100) { 65 }); v.write("ML/LOGS/odd.log", ByteArray(5000) { it.toByte() }); v.write("ML/x.log", "hello".toByteArray())
-            v.write("FILMBACK/REPORT.TXT", "report".toByteArray()); v.write("FILMBACK/OTHER.TXT", "x".toByteArray()); v.write("NOTES.LOG", "mine".toByteArray()); v.write("ML/LOGS/._CRASH00.LOG", "x".toByteArray())
+        for (blank in listOf("exfat-8", "fat32-1")) {
+            val c = card(blank, six("a"))
+            raw(c) { v ->
+                v.write("CRASH00.LOG", "ASSERT: FALSE\r\nat ./x.c:12, task x\u0007\nOwner name: Jane Doe\nSerial number = 012345678901\nbuilt by jane@home 0x80001234 on 2025-06-20 (012345678901)\n".toByteArray())
+                v.write("ML/LOGS/ASSERT01.LOG", ByteArray(600_000) { if (it % 60 == 59) 10 else 65 }); v.write("ML/LOGS/ROM0.BIN", ByteArray(5000) { (it * 7).toByte() }); v.write("ML/LOGS/mfnec", "no ending\n".toByteArray()); v.write("ML/LOGS/odd.log", ByteArray(5000) { it.toByte() }); v.write("ML/x.log", "hello".toByteArray())
+                v.write("ML/DATA/run.csv", "a,b\n1,2\n".toByteArray()); v.write("MFNEC.TXT", "dial -1\n".toByteArray()); v.write("ML/LOGS/EMPTY.LOG", ByteArray(0))
+                v.write("FILMBACK/REPORT.TXT", "report".toByteArray()); v.write("FILMBACK/OTHER.TXT", "x".toByteArray()); v.write("ML/LOGS/._CRASH00.LOG", "x".toByteArray()); v.write("ML/SETTINGS/magic.cfg", "a = 1\n# Author: Jane\n".toByteArray()); v.write("DCIM/100CANON/IMG_7777.JPG", ByteArray(3000) { 9 })
+            }
+            val before = c.writes; val v = vol(c); val l = Files.logs(v)
+            assertEquals(setOf("CRASH00.LOG", "ML/LOGS/ASSERT01.LOG", "ML/LOGS/mfnec", "ML/x.log", "ML/DATA/run.csv", "MFNEC.TXT", "FILMBACK/REPORT.TXT"), l.map { it.path }.toSet()); assertEquals(2, l.count { it.crash })
+            assertEquals(l.map { it.time }.sortedDescending(), l.map { it.time }); assertTrue(l.all { it.time > 1_500_000_000_000 }, "a time that a person would know")
+            // in full on the page, and only its end if it is large
+            val x = Files.inside(v, "CRASH00.LOG"); assertTrue("Jane" in x.text!!); assertFalse('\r' in x.text!!); assertEquals(0, x.from)
+            val big = Files.inside(v, "ML/LOGS/ASSERT01.LOG"); assertEquals(600_000L, big.size); assertEquals(600_000L - Files.SHOWN, big.from); assertEquals(Files.SHOWN, big.text!!.length)
+            assertNull(Files.inside(v, "ML/LOGS/ROM0.BIN").text); assertFailsWith<CardError> { Files.inside(v, "ML/gone.log") }; assertFailsWith<CardError> { Files.list(v, "ML/x.log") }
+            fun open(b: ByteArray) = java.util.zip.ZipInputStream(b.inputStream()).use { z -> generateSequence { z.nextEntry }.associate { it.name to z.readBytes() } }
+            fun zip(clean: Boolean) = open(java.io.ByteArrayOutputStream().also { Files.packLogs(v, l, "Camera: EOS 6D\n", clean, it) }.toByteArray())
+            val raw = zip(false); assertTrue("Jane" in String(raw.getValue("CRASH00.LOG"))); assertEquals(600_000, raw.getValue("ML/LOGS/ASSERT01.LOG").size)
+            val z = zip(true); for ((p, b) in z) for (w in listOf("Jane", "jane", "01234567")) assertFalse(w in String(b), "$w in $p")
+            val t = String(z.getValue("CRASH00.LOG")); for (w in listOf("at ./x.c:12, task x\n", "0x80001234", "2025-06-20")) assertTrue(w in t, t)
+            val a = String(z.getValue("ABOUT.TXT")); for (w in listOf("Camera: EOS 6D", "lua", "crc ", "ML/LOGS/ROM0.BIN", "MFNEC.TXT")) assertTrue(w in a, a); assertFalse("IMG_7777" in a, a); assertTrue("ML/SETTINGS/magic.cfg" in z)
+            // the browser
+            val top = Files.list(v, ""); assertTrue(top.first().dir); assertEquals(top.sortedByDescending { it.dir }.map { it.path }, top.map { it.path }); assertTrue(top.any { it.path == "DCIM" })
+            assertEquals("IMG_7777.JPG", Files.list(v, "DCIM/100CANON").last().name)
+            val o = java.io.ByteArrayOutputStream(); Files.pack(v, Files.tree(v, "ML/LOGS"), o); assertEquals(6, open(o.toByteArray()).size); assertContentEquals(v.bytes(v.find("ML/LOGS/ROM0.BIN")!!), open(o.toByteArray()).getValue("ML/LOGS/ROM0.BIN"))
+            assertEquals(before, c.writes, "it only reads")
         }
-        val l = Start.logs(vol(c)); assertEquals(setOf("CRASH00.LOG", "ML/LOGS/ASSERT01.LOG", "ML/x.log", "FILMBACK/REPORT.TXT"), l.map { it.name }.toSet()); assertEquals(2, l.count { it.crash }); assertEquals(65536, l.maxOf { it.text.length })
-        val t = l.first { it.name == "CRASH00.LOG" }.text; for (x in listOf("Jane", "jane", "01234567", "\u0007", "\r")) assertFalse(x in t, t); for (x in listOf("at ./x.c:12, task x\n", "0x80001234", "2025-06-20")) assertTrue(x in t, t)
-        raw(c) { v -> for (n in 0 until 25) v.write("ML/LOGS/LOG%02d.LOG".format(n), "$n".toByteArray()) }; val m = Start.logs(vol(c)); assertEquals(20, m.size); assertEquals(m.map { it.time }.sortedDescending(), m.map { it.time })
     }
 
     @Test fun safeStart() {

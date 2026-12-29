@@ -147,7 +147,17 @@ object Learn {
             "3. If it hangs again at once, take the card out. Without the card, the camera is as Canon made it.",
             "4. In this app, switch all modules off, and try the card again.",
             "After a crash, Magic Lantern often leaves a file such as CRASH00.LOG on the card. The app shows it, and people on Magic Lantern's forum can read much from it.",
-            "! A camera that hangs even without a card and with a full battery has another problem."), listOf("nostart", "modules")),
+            "! A camera that hangs even without a card and with a full battery has another problem."), listOf("nostart", "logs", "modules")),
+        Topic("logs", HELP, "Logs, and what they are for", "What Magic Lantern and its modules write down", listOf(
+            "A log is a text file in which a program notes what it did, and when. Whoever looks for a mistake wants to see it.",
+            "Most are in the folder ML/LOGS. A module can write one anywhere on the card, and the app finds it by what is in it, not only by its name.",
+            "# Finding a mistake in a module",
+            "1. Do in the camera what goes wrong, then switch it off and wait for the card light to go out.",
+            "2. Put the card in the reader and tap Logs and files. The card needn't be checked first.",
+            "3. Tap Save all logs. The zip has every log, the settings, and a list of the modules with their check numbers, so that nobody has to ask which version it was.",
+            "4. Next time, what has come since then is marked as new.",
+            "Lines with words like “error” or “assert” stand out in color. That is a hint, not a verdict.",
+            "! The times are from the camera's clock. If that is wrong, so are they."), listOf("freeze", "ask")),
         Topic("err70", HELP, "Err 70 and “memory”", "When the camera runs out of room", listOf(
             "Canon's software and Magic Lantern share the camera's memory. When too many modules are loaded, there may be too little left, and the camera shows Err 70 or another error, often in long bursts.",
             "Take the battery out for a moment, then switch off modules that you don't use. Games and tests go first."), listOf("modules", "freeze")),

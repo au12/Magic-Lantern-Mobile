@@ -80,6 +80,10 @@ class ScreensTest(private val look: String) {
         // nothing is looked at before somebody says so
         assertNull(app.bench.ui.value.card); see("Nothing has been read or changed yet"); shot("03-connected")
         tap("Options"); shot("04-options"); back(); assertNull(app.bench.ui.value.card)
+        // the logs, without a check
+        fun until(t: String) { repeat(100) { settle(); if (rule.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty()) return; Thread.sleep(20) }; see(t) }
+        tap("Logs and files"); until("CRASH00.LOG"); shot("100-logs"); tap("PRACTICE.LOG"); until("button 0x55"); shot("101-log-file"); back(); until("CRASH00.LOG")
+        tap("All files on the card"); until("DCIM"); shot("102-files"); tap("ML"); until("LOGS"); shot("103-folder"); back(); back(); back(); assertNull(app.bench.ui.value.card)
         tap("Check card"); assertNull(app.bench.ui.value.trouble)
         see("problems found"); shot("05-found")
         val full = app.bench.ui.value
@@ -228,11 +232,9 @@ class ScreensTest(private val look: String) {
         fun step(id: String, ok: Boolean?, what: String, why: String, help: String? = null, fix: Boolean = false) = com.au12.mlm.core.StartStep(id, ok, what, why, help, fix)
         val good = listOf(step("card", true, "The camera can read the card", "It is formatted as FAT32, as cameras do."), step("file", true, "autoexec.bin is there", "That is Magic Lantern itself."), step("flag", true, "The boot flag is set", "The mark that tells the camera to start from this card."), step("fits", true, "It is made for this camera", "For the EOS 6D."))
         val asks = listOf(step("firmware", null, "The camera's firmware is 1.1.6", "The build only runs with that one. No photo on the card says which one the camera has.", "In the camera: MENU, yellow tabs with the wrench, Firmware ver."), step("switch", null, "The switch in the camera is on", "It has to be turned on once for each camera.", "Open Magic Lantern on the first page, then In the camera."))
-        val logs = listOf(com.au12.mlm.core.CardLog("CRASH00.LOG", 1_766_900_000_000, "ASSERT: 0\nat ./PackMemory/PackMem.c:2016, task ml_init\nlv:0 mode:3\n\nMagic Lantern version : 2025-06-20.6D.116\nBuilt on 2025-06-20\nFree Memory : 162K + 2404K\n", true), com.au12.mlm.core.CardLog("ml.log", 0, "Loading modules...\n", false))
         look("75-start-first", "START", at, "Look at this card"); look("75-start-no-card", "START", none, "No card has been checked")
-        look("76-start-bad", "START", at.copy(start = good.take(2) + step("flag", false, "The boot flag is not set", "Without this mark, the camera doesn't look for Magic Lantern. Formatting on a computer or a phone removes it.", "The app can set it. Photos aren't touched.", true) + good.last() + asks, logs = logs), "Put it right")
-        tap("CRASH00.LOG"); see("PackMem"); shot("77-start-log")
-        look("78-start-unknown", "START", at.copy(start = good + asks, logs = emptyList(), resting = setOf("dual_iso", "ettr")), "Switch the same ones on again"); look("79-start-good", "START", at.copy(start = good, logs = emptyList()), "Everything looks right")
+        look("76-start-bad", "START", at.copy(start = good.take(2) + step("flag", false, "The boot flag is not set", "Without this mark, the camera doesn't look for Magic Lantern. Formatting on a computer or a phone removes it.", "The app can set it. Photos aren't touched.", true) + good.last() + asks), "Put it right")
+        look("78-start-unknown", "START", at.copy(start = good + asks, resting = setOf("dual_iso", "ettr")), "Switch the same ones on again"); look("79-start-good", "START", at.copy(start = good), "Everything looks right")
         // settings on the phone
         look("73-settings", "LANTERN", at.copy(backups = listOf(Backup("1", "Settings of Dec 24", "6D", 1_766_500_000_000, 6), Backup("2", "Before the update", "5D3", 1_764_500_000_000, 4))), "Before the update"); tap("Settings of Dec 24"); shot("74-settings-open")
         look("28-flag-off", "HOME", at.copy(card = card.copy(starts = false, findings = listOf(Finding("flags", Weight.HARMS, "The boot flag is off", "Set it")))), "is switched off")

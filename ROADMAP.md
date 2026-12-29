@@ -2,6 +2,10 @@
 
 ## Ideas
 
+- Finding the module that makes trouble: half of them off, start the camera, say how it went, and so on until one is left.
+- One module replaced by a newer file in one tap, with both versions shown and the old one kept.
+- Two sets of logs beside each other, with what changed between them.
+- Magic Lantern's settings, kept as named sets and put back.
 - Going on with a search after the reader was unplugged.
 - Picking which lost photos are put back.
 - A test that reads every sector, for a card that may be failing.

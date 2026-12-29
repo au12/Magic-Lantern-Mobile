@@ -25,7 +25,8 @@ import com.au12.mlm.*
         }
         Group("Help")
         Sheet {
-            RowItem(Sign.DOCTOR, "It doesn't start", "The app looks for the reason, and shows Magic Lantern's logs") { way.open(Page.START) }; Divider()
+            RowItem(Sign.DOCTOR, "It doesn't start", "The app looks for the reason") { way.open(Page.START) }; Divider()
+            LogsRow(s, way); Divider()
             RowItem(Sign.HELP, "The camera doesn't see the card", "What to try, in order") { way.open(Page.HELP) }; Divider()
             if (!s.practice) { RowItem(Sign.CARD, "Practice card", "A damaged card that isn't real, to try everything") { way.tab(Tab.CARD); a.practice(true) }; Divider() }
             RowItem(Sign.REPORT, "Send a report", if (s.detailed) "Every command is being recorded" else "What the app found and did, without anything personal", if (s.detailed) paint.care else null) { way.open(Page.REPORT) }

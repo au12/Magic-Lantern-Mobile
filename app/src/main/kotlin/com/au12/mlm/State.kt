@@ -1,7 +1,8 @@
 package com.au12.mlm
 
 import com.au12.mlm.core.CameraModel
-import com.au12.mlm.core.CardLog
+import com.au12.mlm.core.CardFile
+import com.au12.mlm.core.Inside
 import com.au12.mlm.core.StartStep
 import com.au12.mlm.core.Finding
 import com.au12.mlm.core.Pack
@@ -134,8 +135,6 @@ data class UiState(
     val justSet: Boolean = false,
     /** What the look into "it doesn't start" has found. */
     val start: List<StartStep>? = null,
-    /** What Magic Lantern itself has written down on the card. */
-    val logs: List<CardLog>? = null,
     /** Magic Lantern's settings, kept on this phone. */
     val backups: List<Backup> = emptyList(),
     /** Modules that [Actions.safe] has switched off on this card, to switch them on again. */
@@ -203,8 +202,19 @@ data class Arrival(val name: String, val kind: Kind, val pack: Pack? = null, val
 const val NONE = "none"
 const val CARD = "card"
 
+/** What is in a folder, or all logs. [trouble]: why there is nothing. [new]: the [CardFile.key] of logs that weren't saved yet, once some were. */
+class Listing(val files: List<CardFile> = emptyList(), val new: Set<String> = emptySet(), val trouble: String? = null)
+
 /** Everything a finger can ask for. */
 interface Actions {
+    /** These three only read, also from a card that nobody has checked. Null: something else is going on, ask again after it. */
+    suspend fun folder(path: String): Listing? = null
+    suspend fun logs(): Listing? = null
+    suspend fun inside(path: String): Result<Inside>? = null
+    /** All logs, the settings and what is on the card, in one zip. */
+    fun saveLogs(clean: Boolean, send: Boolean) {}
+    /** One file as it is, or a folder as a zip. [clean]: without names and serial numbers. */
+    fun saveFile(path: String, dir: Boolean, send: Boolean) {}
     fun allowReader() {}
     /** Checks the card. It is only read. */
     fun check() {}
@@ -225,7 +235,7 @@ interface Actions {
     fun uninstall(keepSettings: Boolean) {}
     /** Keeps what is on the card as a bundle. */
     fun saveCard(name: String, settings: Boolean) {}
-    /** Goes through everything that Magic Lantern needs to start, and reads its logs. Only reads. */
+    /** Goes through everything that Magic Lantern needs to start. Only reads. */
     fun diagnose() {}
     /** Switches all modules off, or those that were on before on again. */
     fun safe(on: Boolean) {}

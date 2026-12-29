@@ -33,6 +33,7 @@ On 2026-12-28, after trying 0.1.0: "technical options on what the user chooses t
 - **No camera is called by its name, and Filmback isn't spoken of, before somebody has chosen that camera** from the one list (`CameraField`), which ends with *Other camera*. Adam's words on 2026-12-29: "to make this app universal, it should not call out a specific camera at all (unless selected by the user from a dropdown of supported cameras [including other option for unsupported cameras that it could still work for])". `UiState.named` and `the()` are for that. A card that says something else goes before the choice.
 - Filmback is an optional module at the end of *Modules*, "not to be prominent in the app". `Pack.extras` says which builds can have it.
 - Settings are one short list, each line with how things stand.
+- *Logs and files* (`Files.kt`) only reads, and works before a check. Nothing is deleted there: what is on a card and isn't the app's stays. What is shared leaves out names and serial numbers unless somebody turns that off. Adam wants it for debugging modules (2026-12-29).
 - `Learn.kt` says only what is known. What is true for some cameras only, says so.
 - A new kind of damage gets a case in `DamageTest` first, then its repair.
 - `Bench` with the pretend reader (`BenchTest`) is the only way to try the whole app without a phone. When a real reader does something new, teach `FakeReader` first.

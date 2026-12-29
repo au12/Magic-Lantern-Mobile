@@ -151,7 +151,8 @@ internal fun label(s: UiState) = (if (s.camera?.medium == Medium.CF) "CF " else 
     }
     if (s.disk != null && c == null && idle && !s.unfinished && !s.released && s.trouble == null) Sheet(rows) {
         RowItem(Sign.SEARCH, "Options", listOf(if (s.depth == Depth.FULL) "Full search" else "Quick check", if (s.pick == NONE) "the file system only" else "Magic Lantern, too").joinToString(", ")) { way.open(Page.OPTIONS) }; Divider()
-        RowItem(Sign.PHOTOS, "Photos", "Can be copied before a check, too") { a.openPhotos(); way.open(Page.PHOTOS) }
+        RowItem(Sign.PHOTOS, "Photos", "Can be copied before a check, too") { a.openPhotos(); way.open(Page.PHOTOS) }; Divider()
+        LogsRow(s, way)
     }
     if (c?.readable == true && idle && !s.unfinished && !s.released && s.trouble == null) Sheet(rows) {
         val broken = c.issues.any { Part.of(it) == Part.FILES || Part.of(it) == Part.RESTORE } || c.incomplete || c.needsSearch
@@ -259,6 +260,7 @@ private fun photos(s: UiState, c: CardInfo): String {
         if (on != null) {
             Divider(); RowItem(Sign.CAMERA, "In the camera", if (s.camera?.id in s.ran) "It has started from a card before" else "What to do there, once") { way.open(Page.FINISH) }
             Divider(); RowItem(Sign.DOCTOR, "It doesn't start", "The app looks for the reason") { way.open(Page.START) }
+            Divider(); LogsRow(s, way)
             Divider(); if (naming) SaveCard(s, a) { naming = false } else RowItem(Sign.BUNDLE, "Save it in the library", "As a bundle, for this or another card", end = Sign.DOWN) { naming = true }
             if (program(c) == "Filmback") { Divider(); FilmReport(s, a) }
         }

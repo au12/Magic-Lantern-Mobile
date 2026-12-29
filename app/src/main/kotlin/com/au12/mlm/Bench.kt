@@ -164,9 +164,9 @@ class Bench(private val context: Context, private val record: Record, private va
 
     /** No card, whatever there was. */
     private fun nothing(to: ReaderState) {
-        card = null; disk = null; watched = null; checkup = null; now = null; seen = Searched()
+        card = null; disk = null; watched = null; checkup = null; now = null; view = null; seen = Searched()
         state.update { it.copy(reader = to, disk = null, card = null, busy = null, photos = null, modules = null, rescued = null, trouble = null, done = null, unfinished = false, undo = null, released = false,
-            depth = Depth.QUICK, asked = null, pick = null, pack = null, camera = null, start = null, logs = null, resting = emptySet(), justSet = false, wish = Wish(phone = false)) }
+            depth = Depth.QUICK, asked = null, pick = null, pack = null, camera = null, start = null, resting = emptySet(), justSet = false, wish = Wish(phone = false)) }
     }
 
     /** Has a card been put in, or taken out? */
@@ -195,7 +195,7 @@ class Bench(private val context: Context, private val record: Record, private va
     /** A card is there. Nothing on it is read, but for a job of the app's own that was cut off. */
     private fun insert(c: Blocks, locked: Boolean) {
         val w = Watched(c, trace); val k = Cache(w)
-        watched = w; card = k; seen = Searched(); checkup = null; now = null
+        watched = w; card = k; seen = Searched(); checkup = null; now = null; view = null
         synchronized(lines) { lines.clear() }
         val cut = heads().filter { it.state == Journal.State.WRITING && it.sectors == c.sectors }.mapNotNull { Journal.read(it.file)?.match(k) }
         val open = cut.any { it != Journal.Match.OTHER && it != Journal.Match.TOUCHED }
@@ -218,6 +218,7 @@ class Bench(private val context: Context, private val record: Record, private va
     private fun job(title: String, writing: Boolean = false, quiet: Boolean = false, what: suspend () -> Unit) {
         if (state.value.busy != null) return
         if (!quiet) synchronized(lines) { lines.clear() }
+        view = null
         wrote = false
         val t = Trace(out = ::line)
         t.each = if (record.detailed) { m -> record.add("cmd", m) } else null
@@ -283,7 +284,7 @@ class Bench(private val context: Context, private val record: Record, private va
     override fun check() {
         if (state.value.busy != null) return
         seen = Searched(); asked = false
-        state.update { it.copy(wish = Wish(phone = false, search = if (it.depth == Depth.FULL) Wish.ALL else 0L), card = null, photos = null, start = null, logs = null, justSet = false) }
+        state.update { it.copy(wish = Wish(phone = false, search = if (it.depth == Depth.FULL) Wish.ALL else 0L), card = null, photos = null, start = null, justSet = false) }
         job("Checking the card") { examine() }
     }
     override fun depth(d: Depth) = state.update { it.copy(depth = d) }
@@ -357,7 +358,7 @@ class Bench(private val context: Context, private val record: Record, private va
             if (runs.size > 24) t.say("PLAN", "and ${runs.size - 24} more places")
         }
         t.say("OK", "${info.photos} photos, ${info.issues.size} problems, ${info.plan.sectors} sectors to write. Nothing has been written", "camera ${cam?.name ?: "unknown"}")
-        state.update { it.copy(card = info, camera = cam, pack = pack, unfinished = false, photos = null, modules = null, start = null, logs = null, undo = undoable()?.label?.substringAfter('|'), battery = battery()) }
+        state.update { it.copy(card = info, camera = cam, pack = pack, unfinished = false, photos = null, modules = null, start = null, undo = undoable()?.label?.substringAfter('|'), battery = battery()) }
     }
 
     private fun on(v: Volume): OnIt? {
@@ -521,7 +522,7 @@ class Bench(private val context: Context, private val record: Record, private va
     override fun eject() {
         if (state.value.practice) { practice(false); return }
         job("Releasing the card") {
-            card?.flush(); checkup = null; now = null
+            card?.flush(); checkup = null; now = null; view = null
             state.update { it.copy(card = null, photos = null, modules = null, rescued = null, undo = null, released = true) }
         }
     }
@@ -570,7 +571,7 @@ class Bench(private val context: Context, private val record: Record, private va
             val p = state.value.rescued?.firstOrNull { it.path == path } ?: return null
             return Rescue(card ?: return null).source(path.drop(1).substringBefore('/').toLong()) to p.size
         }
-        val v = now ?: return null
+        val v = now ?: view ?: return null
         val n = v.find(path) ?: return null
         return v.source(n) to n.size
     }
@@ -580,7 +581,7 @@ class Bench(private val context: Context, private val record: Record, private va
         try {
             val (s, size) = source(path) ?: return@withContext null
             Photos.about(s, size)?.thumb?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-                ?: if (path.endsWith("jpg", true) && size < 3_000_000) s.get(0, size.toInt()).let { BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inSampleSize = 4 }) } else null
+                ?: if ((path.endsWith("jpg", true) || path.endsWith("bmp", true)) && size < 3_000_000) s.get(0, size.toInt()).let { BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inSampleSize = 4 }) } else null
         } catch (_: IOException) { null }
     }
 
@@ -690,15 +691,77 @@ class Bench(private val context: Context, private val record: Record, private va
         }
     }
 
+    // ---- logs and files
+
+    /** The card as it is now, without what a plan would change. Every job may change it, so that each begins with a new look. */
+    private var view: Volume? = null
+    private fun looked(): Volume = view ?: (Opening(Overlay(card ?: throw CardGone())).volume ?: throw CardError("There is no file system on this card that the app knows")).also { it.soft = true; view = it }
+
+    private suspend fun <T> look(what: () -> T): Result<T>? {
+        if (state.value.busy != null) return null
+        return withContext(work) {
+            if (state.value.busy != null) null
+            else try { watched?.forgive(); Result.success(what()) } catch (e: IOException) { view = null; Result.failure(e) } catch (e: RuntimeException) { log("files", e.stackTraceToString().take(2000)); Result.failure(CardError("The app can't make sense of this")) }
+        }
+    }
+    private val kept get() = prefs.getStringSet("logs kept", null).orEmpty()
+    private fun keep(l: List<CardFile>) = prefs.edit().putStringSet("logs kept", (l.map { it.key } + kept).take(1500).toSet()).apply()
+
+    override suspend fun folder(path: String) = look { Listing(Files.list(looked(), path)) }?.getOrElse { Listing(trouble = it.message ?: "The card can't be read") }
+    override suspend fun logs() = look { Files.logs(looked()).let { l -> val k = kept; Listing(l, if (k.isEmpty()) emptySet() else l.map { it.key }.filterTo(HashSet()) { it !in k }) } }?.getOrElse { Listing(trouble = it.message ?: "The card can't be read") }
+    override suspend fun inside(path: String) = look { Files.inside(looked(), path) }
+
+    private fun stamp() = java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.ROOT).format(java.util.Date())
+    private fun plain(s: String) = s.map { if (it.isLetterOrDigit() || it in " ._-") it else '-' }.joinToString("").trim(' ', '.').ifEmpty { "file" }
+
+    /** Writes a file for somebody: to send, or into the downloads. [fill] says so if there is nothing. */
+    private fun hand(name: String, type: String, send: Boolean, fill: (java.io.OutputStream) -> Unit) {
+        if (send) {
+            val f = File(File(context.cacheDir, "shared").apply { deleteRecursively(); mkdirs() }, name)
+            f.outputStream().use(fill); scope.launch { share(f, name, type) }
+        } else { Gallery.save(context, name, 0, Gallery.FILES, fill); state.update { it.copy(message = "Saved: $name. It is in the downloads, folder “${Gallery.FILES}”") } }
+    }
+
+    override fun saveLogs(clean: Boolean, send: Boolean) = job("Collecting the logs", quiet = true) {
+        val v = looked(); val s = state.value
+        trace.step("Collecting the logs")
+        val l = Files.logs(v); val had = OnCard.installed(v)
+        val cam = if (s.practice) Cameras.PRACTICE else s.asked ?: s.camera ?: cameraFor(null, v, had)
+        val about = buildString {
+            append("LOGS FROM A CARD\nCollected by Magic Lantern Mobile ${BuildConfig.VERSION_NAME}\n\n")
+            append("Camera: ${cam?.name ?: "not known"}\nFirmware: ${s.card?.firmware ?: "not known"}\nInstalled: ${had?.let { "${it.name} (${it.id})" } ?: "not by this app"}\nCard: ${v.javaClass.simpleName}, ${v.clusterBytes} bytes per cluster, ${v.freeClusters().toLong() * v.clusterBytes / 1_000_000} MB free\nCrash records: ${l.count { it.crash }}\nLogs: ${l.size}\n")
+        }
+        hand("logs-${cam?.id?.let { "$it-" } ?: ""}${stamp()}.zip", "application/zip", send) { o -> Files.packLogs(v, l, about, clean, o) { trace.check() } }
+        keep(l); trace.say("OK", "${l.size} logs")
+    }
+
+    override fun saveFile(path: String, dir: Boolean, send: Boolean) {
+        job("Copying ${path.substringAfterLast('/')}", quiet = true) {
+            val v = looked(); trace.step("Copying $path")
+            if (dir) {
+                val all = Files.tree(v, path); val sum = all.sumOf { it.size }
+                if (all.isEmpty()) throw CardError("There are no files in this folder")
+                if (sum > Files.MOST) throw CardError("This folder is too large for one zip: ${Trace.size(sum)}. Take single files, or copy photos on their own page")
+                hand("${plain(path.replace('/', '-'))}-${stamp()}.zip", "application/zip", send) { o -> Files.pack(v, all, o) { i -> trace.check(); bar(i / all.size.toFloat()) } }
+            } else {
+                val n = v.find(path) ?: throw CardError("This file isn't on the card any more")
+                hand(plain(n.name), if (n.name.substringAfterLast('.').lowercase() in setOf("log", "txt", "csv", "cfg", "lua")) "text/plain" else "application/octet-stream", send) { o ->
+                    // what goes to somebody else says nothing about whose camera it is. What is saved is the file as it is
+                    if (send && n.size <= Files.SHOWN && Files.isText(v.bytes(n, 0, 4096))) o.write(Start.clean(String(v.bytes(n), Charsets.ISO_8859_1)).toByteArray(Charsets.ISO_8859_1))
+                    else Files.copy(v, path, o) { at -> trace.beat(at, n.size, tag = "COPY"); bar(at.toFloat() / n.size) } }
+            }
+        }
+    }
+
     // ---- "it doesn't start", and settings
 
     override fun diagnose() = job("Looking for what keeps it from starting", quiet = true) {
         val v = Opening(Overlay(card ?: throw CardGone())).volume ?: throw CardError("There is no file system on this card that the app knows")
         val s = state.value; val had = OnCard.installed(v)
         val cam = s.camera ?: cameraFor(null, v, had)
-        val steps = Start.check(v, cam, s.card?.firmware, packFor(cam, had, v)?.let { library.kit(it.id) }); val logs = Start.logs(v)
+        val steps = Start.check(v, cam, s.card?.firmware, packFor(cam, had, v)?.let { library.kit(it.id) })
         for (x in steps) trace.say(when (x.ok) { true -> "OK"; false -> "WARN"; null -> "INFO" }, x.what)
-        state.update { it.copy(start = steps, logs = logs) }
+        state.update { it.copy(start = steps) }
     }
 
     override fun safe(on: Boolean) {

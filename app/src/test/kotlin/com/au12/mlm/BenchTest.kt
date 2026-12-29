@@ -170,6 +170,26 @@ class BenchTest {
         b.delete(build); wait(b, "the empty shelf") { it.shelving == null && it.packs!!.size == 4 }
     }
 
+    /** Logs from a card that nobody has checked: read, saved, and what is new since. */
+    @Test fun logsWithoutACheck() {
+        val s = Socket(); val b = Bench(app, app.record, s); val card = Practice.blank("exfat-8"); Practice.fill(card, 5, 4, 90_000)
+        fun put(name: String, text: String) { val o = Overlay(card); val v = Opening(o).volume!!; v.write(name, text.toByteArray()); v.finish(); for (c in o.changes()) card.write(c.lba, c.count, c.data) }
+        put("ML/LOGS/MFNEC.LOG", "dial -1"); val r = FakeReader(card); s.ok = true; s.plug(r); wait(b, "the card") { it.disk != null }
+        fun <T> now(what: suspend () -> T?): T { var x: T? = null; val end = System.currentTimeMillis() + 20_000; while (x == null) { assertTrue(System.currentTimeMillis() < end); shadowOf(Looper.getMainLooper()).idle(); x = kotlinx.coroutines.runBlocking { what() }; Thread.sleep(5) }; return x }
+        val l = now { b.logs() }; assertEquals(listOf("ML/LOGS/MFNEC.LOG"), l.files.map { it.path }); assertTrue(l.new.isEmpty()); assertNull(b.ui.value.card)
+        assertEquals("dial -1", now { b.inside("ML/LOGS/MFNEC.LOG") }.getOrThrow().text); assertEquals(setOf("DCIM", "MISC", "ML"), now { b.folder("") }.files.map { it.path }.toSet() + "MISC"); assertNotNull(now { b.folder("NOWHERE") }.trouble)
+        val written = card.writes
+        b.saveLogs(true, true); wait(b, "the zip") { it.busy == null }; assertNull(b.ui.value.trouble)
+        repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        val f = java.io.File(app.cacheDir, "shared").listFiles()!!.single(); assertTrue(f.name, f.name.startsWith("logs-") && f.name.endsWith(".zip"))
+        java.util.zip.ZipFile(f).use { z -> assertEquals(setOf("ML/LOGS/MFNEC.LOG", "ABOUT.TXT"), z.entries().asSequence().map { it.name }.toSet()) }
+        assertEquals("only read", written, card.writes); assertTrue(now { b.logs() }.new.isEmpty())
+        put("ML/LOGS/MFNEC2.LOG", "dial +1"); s.reader!!.swap(card); repeat(40) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200)); Thread.sleep(5) }; wait(b, "the card again") { it.disk != null && it.busy == null }
+        assertEquals(1, now { b.logs().takeIf { it?.files?.size == 2 } }.new.size)
+        b.saveFile("ML", true, true); wait(b, "the folder") { it.busy == null }; assertNull(b.ui.value.trouble)
+        b.saveFile("ML/LOGS/GONE.LOG", false, true); wait(b, "the refusal") { it.busy == null }; assertNotNull(b.ui.value.trouble)
+    }
+
     /** The camera is chosen once, and the card has the last word. */
     @Test fun myCamera() {
         val s = Socket(); val b = Bench(app, app.record, s); wait(b, "the library") { it.packs?.size == 4 }
@@ -179,7 +199,7 @@ class BenchTest {
         assertEquals("the photos say it", "R", b.ui.value.camera!!.id); assertEquals("5D3", b.ui.value.mine!!.id); assertNull(b.ui.value.asked)
         s.reader!!.swap(Practice.blank("exfat-8")); wait(b, "an empty card") { it.disk != null && it.card == null }; b.check(); wait(b, "its check") { it.card != null && it.busy == null }
         assertEquals("5D3", b.ui.value.camera!!.id)
-        b.practice(true); wait(b, "practice") { it.practice && it.disk != null }; Thread.sleep(300); b.check(); wait(b, "its check") { it.card != null && it.busy == null }
+        b.practice(true); wait(b, "practice") { it.practice && it.disk != null && it.busy == null }; b.check(); wait(b, "its check") { it.card != null && it.busy == null }
         assertSame(Cameras.PRACTICE, b.ui.value.camera); assertEquals("practice", b.ui.value.pack!!.id); assertTrue(b.ui.value.card!!.fixable); assertFalse(b.ui.value.card!!.filmback)
         b.practice(false); wait(b, "the end") { !it.practice }; assertEquals("5D3", b.ui.value.mine!!.id)
         assertEquals("kept for the next start", "5D3", Bench(app, app.record, Socket()).ui.value.mine!!.id); b.camera(Cameras.OTHER); assertSame(Cameras.OTHER, b.ui.value.mine)

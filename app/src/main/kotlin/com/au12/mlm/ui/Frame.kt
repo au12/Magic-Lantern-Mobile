@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.au12.mlm.*
 import kotlinx.coroutines.delay
 
-enum class Page { HOME, OPTIONS, LOG, FIX, PHOTOS, MODULES, LANTERN, PICK, CARD, FINISH, LIBRARY, GET, BUILD, BUNDLE, MORE, SWITCH, HELP, REPORT, ABOUT, LEARN, TOPIC, MODULE, ALL, START, CONNECT }
+enum class Page { HOME, OPTIONS, LOG, FIX, PHOTOS, MODULES, LANTERN, PICK, CARD, FINISH, LIBRARY, GET, BUILD, BUNDLE, MORE, SWITCH, HELP, REPORT, ABOUT, LEARN, TOPIC, MODULE, ALL, START, CONNECT, LOGS, FILES, FILE }
 enum class Tab(val title: String, val sign: Sign, val page: Page) { CARD("Card", Sign.CARD, Page.HOME), LIBRARY("Library", Sign.LIBRARY, Page.LIBRARY), LEARN("Learn", Sign.BOOK, Page.LEARN), MORE("Settings", Sign.GEAR, Page.MORE) }
 
 /** Where somebody is, and how to go on. A place is a page, and what it is about. */
@@ -42,7 +42,7 @@ class Way(private val trail: List<String>, private val set: (List<String>) -> Un
 }
 
 private val NEEDS_CARD = setOf(Page.FIX, Page.MODULES, Page.CARD, Page.LANTERN, Page.PICK, Page.FINISH)
-private val NEEDS_DISK = setOf(Page.OPTIONS, Page.PHOTOS)
+private val NEEDS_DISK = setOf(Page.OPTIONS, Page.PHOTOS, Page.LOGS, Page.FILES, Page.FILE)
 /** These show by themselves what is going on. */
 private val SHOWS = setOf(Page.PHOTOS, Page.MODULES, Page.MODULE, Page.LOG)
 
@@ -130,6 +130,9 @@ private val SHOWS = setOf(Page.PHOTOS, Page.MODULES, Page.MODULE, Page.LOG)
     Page.ALL -> AllModulesPage(way)
     Page.START -> StartPage(s, a, way)
     Page.CONNECT -> ConnectPage(s, a, way)
+    Page.LOGS -> LogsPage(s, a, way)
+    Page.FILES -> FolderPage(s, a, way, about)
+    Page.FILE -> FilePage(s, a, way, about)
     Page.REPORT -> ReportPage(s, a, way::back)
     Page.ABOUT -> AboutPage(a, way::back)
 }

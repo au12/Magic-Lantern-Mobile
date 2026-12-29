@@ -37,7 +37,19 @@ After the first installation, **In the camera** has the last step. Say there if 
 
 It goes through what a camera needs: the card's format, `autoexec.bin`, the boot flag, the camera and firmware the build is made for, modules that don't fit, a start that was cut off. A cross is most likely the reason, and *Put it right* leads to the plan. A question mark can only be answered in the camera, and the line says where.
 
-**Switch all modules off** is the best test when the camera hangs. The app remembers which ones were on. Below are the logs that Magic Lantern writes after a crash, to read and to share.
+**Switch all modules off** is the best test when the camera hangs. The app remembers which ones were on.
+
+## Logs and files
+
+For whoever looks for a mistake in Magic Lantern or in a module of their own. It is on the first page as soon as a card is in the reader, before any check, and later under *Magic Lantern* and in the settings. It only reads.
+
+- **The list** has every text that was written on the card, the newest first: `.log`, `.txt`, `.csv`, `.json` and `.out` files at the top of the card and in `ML`, anything readable in `ML/LOGS`, and Filmback's report. Files that belong to the build aren't in it. After the first time you have saved them, those that are new are marked.
+- **Save all logs** makes one zip in the downloads, folder *Camera files*: the logs in their folders, `ML/SETTINGS`, and `ABOUT.TXT` with the camera, its firmware, the build, every module with its size and CRC, and the names of all files in `ML` and `FILMBACK`. Of a log over 16 MB it takes the end. **Share** hands the same zip to another app.
+- **Leave out names and serial numbers** is on from the start. Turn it off if the log is for yourself and has to be exact.
+- **A tap on a log** opens it, with a search and line numbers. Lines that speak of an error stand out. Of a file over 512 KB the page shows the end; saving takes all of it.
+- **All files on the card** is a simple browser. Photos are shown, and files that aren't text as their first 4096 bytes. Every file can be saved or shared, and every folder up to 100 MB as a zip.
+
+Nothing can be deleted or changed there.
 
 ## Learn
 
