@@ -1,5 +1,35 @@
 # Changes
 
+## v1.0.0 — 2026-12-29
+
+Magic Lantern from your phone: put it on a card, look after it, and learn what it does. For the EOS R and the first EOS 5D with Filmback, and for 28 more Canon cameras. The repair of version 0.2 is still here, and surer than before.
+
+**What has been tried:** everything runs in tests with pretend card readers and damaged card images, and in an emulator with Android 10 and 15. Installing with this version hasn't been tried on a real card and camera yet. Copy your photos off a card first.
+
+### Added
+
+- **30 cameras.** Magic Lantern has builds for 21 of them; for the others it is still at its beginning, and the app says so. Choose yours or let the app find it from your photos. For the EOS R and the first EOS 5D, everything is in the app. For the others, the app opens the page with their builds in your browser, and takes over the zip that you download.
+- **A library on the phone.** Builds, bundles and single modules, ready for any card. The app says which camera and firmware each one is for, and refuses one that belongs to another camera.
+- **Bundles of your own.** A build with your choice of modules, scripts and settings, under a name of yours. Make one from a build, or from a card that works the way you like it. Share it as one file; whoever has the app opens it with a tap.
+- **Modules, each explained.** Switch them on and off, add new ones, take them away. Each has a page that says what it does.
+- **Learn.** What Magic Lantern is, what happens in the camera, the first evening with it, and what the words mean. The same pages open wherever a word like *boot flag* comes up.
+- **"It doesn't start".** The app goes through everything a camera needs to start from a card, says what is wrong, and puts it right. A safe start switches all modules off, and back on afterwards.
+- **Take it off again.** Magic Lantern can be removed or replaced by another build. Your photos and other files stay.
+- **Settings of Magic Lantern** can be saved on the phone and put back.
+
+### Changed
+
+- **The first page** is about your camera and Magic Lantern. Checking and repairing are still there, one tap further.
+- **The lantern** of the new icon lights the card on the first page. It shows what the app is doing: reading, writing, done, or something to look at.
+- **Four places below:** Card, Library, Learn and More.
+
+### Fixed
+
+- **Photos you had deleted by mistake** could be written over when a module was added. New files now stay away from everything in the free space that looks like a photo, as long as there is other room.
+- **Small cards.** Version 0.2 could make mistakes on cards of 2 GB or less.
+- **A repair that was cut off** is recognized when the card comes back, and can be finished or taken back.
+- **"3 photos found that no folder lists"** no longer shows after they have been put back.
+
 ## v0.2.2 — 2026-12-28
 
 A new icon. Nothing else in the app has changed since 0.2.1.
