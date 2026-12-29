@@ -137,7 +137,7 @@ class Opening(val dev: Overlay, private val trace: Trace = Trace()) {
         val shifts = (-64L..64L).filter { it != 0L && it != (if (v is ExFat) 12L else 6L) && proven(sec, v.start + it) }
         if (shifts.isEmpty()) return 0
         trace.step("Checking whether the file system begins elsewhere", shifts.joinToString { "lba ${v.start + it}" })
-        return shifts.firstOrNull { d -> if (v is ExFat) soft(v.lba(v.root.first) + d, 1).let { b -> val t = (0 until 16).map { b.u8(it * 32) }; 0x81 in t && 0x82 in t } else folderAt(v, d) } ?: 0
+        return shifts.firstOrNull { d -> if (v is ExFat) rooted(sec, v.start + d) else folderAt(v, d) } ?: 0
     }
 
     /** Moves the beginning by [d] sectors, to where the photos are. */
@@ -174,6 +174,13 @@ class Opening(val dev: Overlay, private val trace: Trace = Trace()) {
         return false
     }
 
+    /** exFAT has only one table. Its main folder tells it too: it knows where the map and the capitals are. */
+    private fun rooted(sec: ByteArray, c: Long): Boolean {
+        if (sec.text(3, 8) != "EXFAT   " || c <= 0 || c >= dev.sectors - 24 || ExFat.faults(sec, dev.sectors - c) != null) return false
+        val s = c + sec.u32(88) + ((sec.u32(96) - 2) shl sec.u8(109))
+        return s < dev.sectors && soft(s, 1).let { b -> val t = (0 until 16).map { b.u8(it * 32) }; 0x81 in t && 0x82 in t }
+    }
+
     /** Looks through the first 64 MB for the beginning of a file system. */
     private fun search(): Long {
         val end = minOf(131072L, dev.sectors - 24)
@@ -203,7 +210,7 @@ class Opening(val dev: Overlay, private val trace: Trace = Trace()) {
     private fun begins(sec: ByteArray, at: Long, said: Long, gap: Int): Long? {
         val near = listOf(said, at, at - gap)
         near.firstOrNull { proven(sec, it) && bootable(it) }?.let { return it }
-        ((at - 64)..(at + 64)).let { near + it }.firstOrNull { proven(sec, it) }?.let { stray = sec; return it }
+        ((at - 64)..(at + 64)).let { near + it }.let { l -> l.firstOrNull { proven(sec, it) } ?: l.firstOrNull { rooted(sec, it) } }?.let { if (bootable(it)) return it; stray = sec; return it }
         // the table's own beginning is damaged as well: then two others have to agree
         fun like(s: Long) = s > 0 && s < dev.sectors && soft(s, 1).let { b -> b.u16(510) == 0xAA55 && (3 until 11).all { b[it] == sec[it] } && (if (gap == 12) 64 until 104 else 11 until 48).all { b[it] == sec[it] } }
         if (bootable(at) && (said == at || like(at + gap))) return at
