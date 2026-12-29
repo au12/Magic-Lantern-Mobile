@@ -53,7 +53,7 @@ jobs:
           java-version: "17"
           cache: gradle
       - name: Linux's own card checks, for a second opinion
-        run: sudo apt-get update -q && sudo apt-get install -y -q exfatprogs dosfstools
+        run: sudo apt-get update -q && sudo apt-get install -y -q exfatprogs dosfstools gdisk
       - run: ./gradlew --no-daemon :core:test
 
   android:

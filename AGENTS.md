@@ -13,12 +13,18 @@
 
 ## How it should stay
 
-- One big button, and it is always the next step. Three tiles below. Everything else is under *More*.
-- Findings are said in words that mean something to the person holding the camera, with what will be done about each. No jargon on the pages; details go into the report.
-- The lantern, and the card with a face. Animations never make anybody wait, and stand still when the phone is set so.
-- Honest about what can't be done: a card that a phone has formatted for itself, a worn-out one.
-- *Asleep*, *not set up yet* and *broken* are three different things. Only the last one is called an issue.
-- Black room, warm lamp, letters in Barlow, as on Filmback's cameras. Light and dark.
+Adam's words on 2026-12-28, after trying 0.1.0: "technical options on what the user chooses to proceed with instead of automatic starting of a process", "verbose details like a terminal output", "slightly less playful and more professional (and accurate with depictions)", "as foolproof as possible". And: what Android does to an EOS R card is his "primary concern and really only use case right now".
+
+- **Nothing starts by itself.** A card that goes in is only named. Checking only reads. Writing takes a look at the plan and a tap.
+- **Whatever runs is seen:** the step, the time, the reader's last answer, the log. Nothing may run longer than some seconds without a `Trace.beat`, and everything but writing can be stopped.
+- **What takes minutes is a choice,** with its time on the button.
+- The next step is the big button; other ways out stand below it. Parts of a repair have switches in the review, but the file system is repaired as a whole.
+- The plain words first, below them what it is called among people who know file systems (`Finding.tech`).
+- No faces, no confetti, no hopping. Phone, reader, SD and CF cards are drawn as they really are: a reader plugs into the bottom of the phone, the EOS 5D takes CompactFlash. The lantern stays small, as the app's sign.
+- What Android does comes first in tests: `AndroidTest`, and `DamageTest.android*`, with the programs that Android itself uses.
+- Honest about what can't be done: a card that a phone has encrypted for itself, a worn-out one.
+- *Boot flag off*, *not set up yet* and *broken* are three different things. Only the last one is called a problem.
+- Neutral grays, one warm color, letters in Barlow, the log in a monospaced one. Light and dark.
 - A new kind of damage gets a case in `DamageTest` first, then its repair.
 - `Bench` with the pretend reader (`BenchTest`) is the only way to try the whole app without a phone. When a real reader does something new, teach `FakeReader` first.
 - `versionCode` comes from `VERSION`.
@@ -30,6 +36,6 @@
 
 ## Adam's to decide
 
-- The icon and the look: he hasn't chosen between variants yet.
+- The icon: he hasn't chosen between variants yet.
 - Whether newer Filmback builds should come by themselves (needs internet).
 - Google wants makers of Android apps registered from 2027 on; he has to do that himself.

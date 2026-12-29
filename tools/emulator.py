@@ -49,19 +49,20 @@ try:
         adb("shell", "input", "keyevent", "4"); time.sleep(2)
     print(adb("shell", "am", "start", "-W", "-n", f"{APP}/com.au12.mlm.MainActivity"))
     tap("Try") # it says something else on a phone without USB
-    see("3 things to fix"); time.sleep(1); shot("1-found")
+    see("128 GB card connected"); shot("0-connected"); tap("Check card"); see("3 problems found"); time.sleep(1); shot("1-found")
+    tap("Log"); see("Share"); shot("1-log"); tap("Back")
     tap("Photos"); see("Copy all 24"); time.sleep(3); shot("2-photos")
     tap("Copy all 24"); see("All of them are on the phone"); shot("3-copied")
     n = adb("shell", "ls", "/sdcard/DCIM/Camera\\ card"); print(n); m = adb("shell", "ls", "/sdcard/Download/Camera\\ card"); print("downloads:", m)
     if len(n.split()) < 24: n += m # Android 15 takes no CR3 into the gallery
     assert len(n.split()) == 24, n
-    tap("Back"); tap("Fix issues"); time.sleep(1); shot("4-fix"); tap("Fix it now")
-    see("All fixed"); shot("5-confetti"); time.sleep(3); shot("6-fixed")
+    tap("Back"); tap("Review the repair"); time.sleep(1); shot("4-review"); tap("Write the changes")
+    see("Card repaired and verified"); time.sleep(1); shot("6-verified")
     tap("Modules"); see("filmback"); time.sleep(1); shot("7-modules"); tap("doom"); time.sleep(1); tap("Keep"); tap("Back")
     tap("More"); see("Check it again"); shot("8-more"); swipe(); tap("Send this app"); tap("Share the report"); time.sleep(4); shot("9-share")
     adb("shell", "input", "keyevent", "4"); time.sleep(1)
     adb("shell", "am", "start", "-n", f"{APP}/com.au12.mlm.MainActivity"); tap("Back"); tap("Back")
-    tap("Done practicing"); see("Try")
+    tap("Leave practice"); see("Try")
     crash = adb("logcat", "-d", "-b", "crash"); print(crash)
     assert APP not in crash
     print("ok")

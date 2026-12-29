@@ -14,7 +14,6 @@ class Fat32(dev: Overlay, start: Long, val use: Int = 0) : Volume(dev, start) {
     override val root = Node("", true, boot.u32(44).toInt(), 0, 0, false, null, 0, 0)
     private val infoAt = boot.u16(48)
     override val table: IntArray
-    var unreadable = 0; private set
 
     init {
         val raw = ByteArray(((last + 1) * 4 + SECTOR - 1) / SECTOR * SECTOR)
@@ -24,9 +23,8 @@ class Fat32(dev: Overlay, start: Long, val use: Int = 0) : Volume(dev, start) {
             val k = minOf(256, total - s)
             try { dev.read(fatAt + use * fatLen + s, k, raw, s * SECTOR) } catch (e: CardError) {
                 for (i in 0 until k) try { dev.read(fatAt + use * fatLen + s + i, 1, raw, (s + i) * SECTOR) } catch (e: CardError) {
-                    unreadable++
                     // the other table has it too
-                    for (f in 0 until fats) if (f != use) try { dev.read(fatAt + f * fatLen + s + i, 1, raw, (s + i) * SECTOR) } catch (e: CardError) {}
+                    if ((0 until fats).none { f -> f != use && try { dev.read(fatAt + f * fatLen + s + i, 1, raw, (s + i) * SECTOR); true } catch (e: CardError) { false } }) unread += fatAt + s + i
                 }
             }
             s += k
@@ -275,6 +273,14 @@ class Fat32(dev: Overlay, start: Long, val use: Int = 0) : Volume(dev, start) {
     override fun fillGap(dir: Node, at: Int, count: Int) = blank(dir, at, count)
 
     override fun update(node: Node) = update(node, null)
+
+    override fun turn(node: Node, dir: Boolean) {
+        val chain = chain(node.parent!!).clusters
+        val o = (node.slot + node.slots - 1) * 32
+        val b = bytes(node.parent, o.toLong(), 32, chain)
+        b.p8(11, if (dir) b.u8(11) or 0x10 else b.u8(11) and 0xEF)
+        patch(chain, o, b)
+    }
 
     private fun update(node: Node, time: Long?) {
         val chain = chain(node.parent!!).clusters

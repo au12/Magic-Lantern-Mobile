@@ -15,7 +15,7 @@ class Kit(val id: String, val name: String, val camera: String, val files: Map<S
     class State(val missing: List<String>, val other: List<String>, val stray: List<String>)
 
     /** What of this kit isn't on the card as it should be. */
-    fun compare(v: Volume): State {
+    fun compare(v: Volume, same: MutableSet<String> = HashSet()): State {
         val missing = ArrayList<String>(); val other = ArrayList<String>()
         val lists = HashMap<String, List<Node>?>()
         fun at(path: String): Node? {
@@ -27,8 +27,10 @@ class Kit(val id: String, val name: String, val camera: String, val files: Map<S
             val n = at(path)
             if (n == null) { if (!personal(path) || path.endsWith(".en")) missing += path; continue }
             if (personal(path)) continue
+            val key = "$id/$path/${n.first}/${n.size}/${data.size}"
+            if (key in same) continue
             val now = try { v.bytes(n) } catch (e: CardError) { ByteArray(0) }
-            if (now.contentEquals(data)) continue
+            if (now.contentEquals(data)) { same += key; continue }
             if (path.startsWith("FILMBACK/FILMS/", true) && now.isNotEmpty() && known.isNotEmpty() && !isKnown(n.name, now)) continue // changed by hand: theirs
             other += path
         }

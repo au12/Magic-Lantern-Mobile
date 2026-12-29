@@ -8,6 +8,9 @@ object Photos {
     val ENDINGS = setOf("cr3", "cr2", "crw", "jpg", "jpeg", "heif", "hif", "mp4", "mov", "mlv", "raw", "dng", "wav")
     fun isPhoto(name: String) = name.substringAfterLast('.', "").lowercase() in ENDINGS
 
+    /** May be gigabytes long. */
+    fun isClip(name: String) = name.substringAfterLast('.', "").lowercase() in setOf("mp4", "mov", "mlv", "raw")
+
     class Found(val ending: String, val size: Long)
 
     /** Is there a photo or a clip at the beginning of [s], and how long is it? */
@@ -22,8 +25,8 @@ object Photos {
 
     private fun boxes(s: Source, h: ByteArray, max: Long): Found? {
         val brand = h.text(8, 4)
-        var at = 0L; var data = false; var moov = false
-        while (at + 8 <= max) {
+        var at = 0L; var data = false; var moov = false; var n0 = 0
+        while (at + 8 <= max && n0++ < 4096) {
             val b = s.get(at, 16)
             if (b.size < 16) break
             val type = b.text(4, 4)
@@ -39,9 +42,11 @@ object Photos {
     }
     private val BOXES = setOf("ftyp", "moov", "mdat", "uuid", "free", "skip", "meta", "udat", "wide", "moof", "mfra", "sidx")
 
-    private fun jpeg(s: Source, max: Long): Long? {
-        var at = 2L
-        while (at + 2 <= max) {
+    private fun jpeg(s: Source, room: Long): Long? {
+        // no camera makes a larger one, and what only begins like a photo must not send us through the whole card
+        val max = minOf(room, 64L shl 20)
+        var at = 2L; var marks = 0; var same = 0
+        while (at + 2 <= max && marks++ < 65536) {
             val m = s.get(at, 4)
             if (m.size < 2 || m.u8(0) != 0xFF) return null
             val t = m.u8(1)
@@ -56,6 +61,7 @@ object Photos {
             scan@ while (at < max) {
                 val b = s.get(at, minOf(step.toLong(), max - at).toInt())
                 if (b.size < 2) return null
+                if (b.all { it == b[0] }) { if (++same >= 16) return null } else same = 0
                 for (i in 0 until b.size - 1) if (b.u8(i) == 0xFF) {
                     val x = b.u8(i + 1)
                     if (x != 0 && x != 0xFF && x !in 0xD0..0xD7) { at += i; break@scan }

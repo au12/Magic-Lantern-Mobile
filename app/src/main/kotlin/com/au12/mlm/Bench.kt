@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.SystemClock
 import androidx.core.content.IntentCompat
 import androidx.core.content.FileProvider
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -44,11 +46,17 @@ class Bench(private val context: Context, private val record: Record, private va
     private var disk: Reader.Card? = null
     /** The beginning of the card that was looked at. Nothing is written if it is another one now. */
     private var face = 0
+    private var watched: Watched? = null
     private var checkup: Checkup? = null
-    private var asked: Camera? = null
+    /** What was seen on this card where no file is. */
+    private var seen = Searched()
     /** The files as they are now: as repaired in memory, or as read again after a change. */
     private var now: Volume? = null
-    @Volatile private var stopped = false
+    /** What the job at work is doing, or what the last one did. */
+    @Volatile private var trace = Trace()
+    private val lines = ArrayList<Trace.Line>()
+    /** Something has been written in this job. */
+    @Volatile private var wrote = false
     /** Asks the screen for something only an activity can do. */
     var screen: Screen? = null
     interface Screen { fun pickModule(); fun pickZip(); fun open(i: Intent); fun askForNotes() }
@@ -58,16 +66,49 @@ class Bench(private val context: Context, private val record: Record, private va
             load = Load.entries.firstOrNull { l -> l.name == prefs.getString("load", null) } ?: Load.FILMBACK, ownName = prefs.getString("own", null)) }
         ports.listen({ d, here -> if (here) plugged(d, false) else unplugged(d) }, { d -> if (ports.allowed(d)) plugged(d, false) else if (pipe == null) state.update { it.copy(reader = ReaderState.REFUSED) } })
         ports.find()?.let { plugged(it, true) }
+        record.cutOff?.let { j -> state.update { it.copy(message = "Last time, the app was closed in the middle of: $j. Its log is in the report") } }
         scope.launch { while (true) { delay(if (state.value.reader == ReaderState.EMPTY) 600 else 2000); watch() } }
     }
 
     private fun log(what: String, text: String) = record.add(what, text)
 
+    // ---- the log on the screen
+
+    private var told = 0L
+    private fun line(l: Trace.Line) {
+        record.add("log", "${Trace.stamp(l.ms)} ${l.tag} ${l.text}${if (l.tech.isEmpty()) "" else " | ${l.tech}"}")
+        val n = synchronized(lines) {
+            if (l.live && lines.lastOrNull()?.let { it.live && it.tag == l.tag } == true) lines[lines.size - 1] = l else lines += l
+            if (lines.size > 3000) lines.subList(0, 500).clear()
+            lines.size
+        }
+        val t = SystemClock.elapsedRealtime()
+        if (t - told > 80 || !l.live) { told = t; state.update { it.copy(logged = n) } }
+    }
+    override fun log(): List<Trace.Line> = synchronized(lines) { lines.toList() }
+
+    override fun pulse(): Pulse? {
+        if (state.value.busy == null) return null
+        val t = trace; val now = t.ms; val a = t.asked
+        val f = if (t.total > 0) (t.done.toFloat() / t.total).coerceIn(0f, 1f) else null
+        return Pulse(t.step, now - t.stepSince, t.left, f, t.commands, a, if (a == null) 0 else now - t.askedAt, if (a == null) now - maxOf(t.answeredAt, t.stepSince) else 0)
+    }
+
+    /** Looks after a job from outside: a reader that keeps silent can't say so itself. */
+    private fun guard(t: Trace, title: String, real: Boolean) = scope.launch {
+        while (true) {
+            delay(1000)
+            val a = t.asked; val w = t.ms - t.askedAt
+            if (a != null && w > 3000) t.say("WAIT", "No answer from the reader for ${w / 1000} s", a, true)
+            if (real) WorkService.progress(context, if (t.total > 0) t.done.toFloat() / t.total else null, if (state.value.busy?.writing == true) "Leave the card in" else t.step)
+        }
+    }
+
     // ---- the reader
 
     /** Android asks by itself when a reader is plugged in, and then opens the app with it. The app only [ask]s for one that was there before. */
     private fun plugged(d: Port, ask: Boolean) {
-        if (state.value.practice || pipe != null) return
+        if (state.value.practice || pipe?.alive == true) return
         if (!ports.allowed(d)) {
             state.update { it.copy(reader = ReaderState.ASKING) }
             if (ask) ports.ask(d)
@@ -79,12 +120,13 @@ class Bench(private val context: Context, private val record: Record, private va
                     if (pipe != null) return@withContext
                     val p = ports.open(d)
                     if (p == null) { log("reader", "could not be taken over"); state.update { it.copy(reader = ReaderState.REFUSED) }; return@withContext }
-                    val r = Reader(p) { m -> log("reader", m) }
-                    pipe = p; reader = r; port = d; away = false
+                    val r = Reader(p) { m -> if (state.value.busy != null) trace.say("USB", m) else log("reader", m) }
+                    pipe = p; reader = r; port = d
                     val name = r.name()
-                    log("reader", "$name, ${d.about}, ${r.slots} slots")
-                    state.update { it.copy(reader = ReaderState.EMPTY, readerName = name, released = false, trouble = null) }
-                } catch (e: IOException) { log("reader", "$e"); gone() }
+                    val open = ports.mounted()
+                    log("reader", "$name, ${d.about}, ${r.slots} slots, removable storage in Android: ${open.ifEmpty { listOf("none") }.joinToString()}")
+                    state.update { it.copy(reader = ReaderState.EMPTY, readerName = name, released = false, trouble = null, mounted = "mounted" in open) }
+                } catch (e: ReaderStuck) { log("reader", "$e"); gone(ReaderState.STUCK) } catch (e: IOException) { log("reader", "$e"); gone() }
             }
             watch()
         }
@@ -101,16 +143,23 @@ class Bench(private val context: Context, private val record: Record, private va
     private fun unplugged(d: Port) {
         if (pipe != null && port?.id != d.id) return
         log("reader", "unplugged")
-        away = true
+        // at once, and not when the card's thread has time: it may be waiting for just this reader
+        pipe?.alive = false
         if (!state.value.practice) scope.launch { withContext(work) { gone() } }
     }
-    /** The reader is out, whatever its pipe still says. */
-    @Volatile private var away = false
-    private val there get() = !away && pipe?.alive == true
+    private val there get() = pipe?.alive == true
 
-    private fun gone() {
-        pipe?.let { ports.close(it) }; pipe = null; reader = null; port = null; card = null; checkup = null; now = null; stopped = true
-        state.update { it.copy(reader = ReaderState.NONE, readerName = "", card = null, busy = null, photos = null, modules = null, rescued = null, trouble = null, done = null, unfinished = false, undo = null, released = false) }
+    private fun gone(to: ReaderState = ReaderState.NONE) {
+        pipe?.let { ports.close(it) }; pipe = null; reader = null; port = null
+        nothing(to)
+        state.update { it.copy(readerName = "") }
+    }
+
+    /** No card, whatever there was. */
+    private fun nothing(to: ReaderState) {
+        card = null; disk = null; watched = null; checkup = null; now = null; seen = Searched()
+        state.update { it.copy(reader = to, disk = null, card = null, busy = null, photos = null, modules = null, rescued = null, trouble = null, done = null, unfinished = false, undo = null, released = false,
+            depth = Depth.QUICK, asked = null, wish = Wish(phone = false)) }
     }
 
     /** Has a card been put in, or taken out? */
@@ -124,60 +173,74 @@ class Bench(private val context: Context, private val record: Record, private va
                     for (slot in 0 until r.slots) if (r.ready(slot)) {
                         val c = r.card(slot)
                         log("card", "slot $slot, ${c.sectors} sectors${if (c.locked) ", locked" else ""}")
-                        disk = c; card = Cache(c)
-                        state.update { it.copy(reader = ReaderState.CARD) }
+                        disk = c; insert(c, c.locked)
                         return@withContext
                     }
                 } else if ((0 until r.slots).none { r.ready(it) } || disk?.gone == true) out()
-            } catch (e: CardGone) { if (!there) gone() else out() } catch (e: IOException) {
-                log("card", "$e"); state.update { it.copy(trouble = e.message) }
-            }
+            } catch (e: CardGone) { if (!there) gone() else out() }
+            catch (e: ReaderStuck) { log("reader", "$e"); if (there) gone(ReaderState.STUCK) else gone() }
+            catch (e: IOException) { log("card", "$e"); state.update { it.copy(trouble = e.message) } }
         }
-        if (state.value.reader == ReaderState.CARD && state.value.card == null && state.value.trouble == null && !state.value.released) look()
     }
 
-    private fun out() {
-        log("card", "taken out")
-        card = null; checkup = null; now = null
-        state.update { it.copy(reader = ReaderState.EMPTY, card = null, photos = null, modules = null, rescued = null, trouble = null, done = null, unfinished = false, undo = null, released = false) }
+    /** A card is there. Nothing on it is read, but for a job of the app's own that was cut off. */
+    private fun insert(c: Blocks, locked: Boolean) {
+        val w = Watched(c, trace); val k = Cache(w)
+        watched = w; card = k; seen = Searched(); checkup = null; now = null
+        synchronized(lines) { lines.clear() }
+        val open = heads().any { it.state == Journal.State.WRITING && it.sectors == c.sectors && Journal.read(it.file)?.let { j -> j.match(k) != Journal.Match.OTHER } == true }
+        k.drop()
+        if (open) log("journal", "a job was cut off on this card")
+        state.update { it.copy(reader = ReaderState.CARD, disk = Disk(c.sectors, locked), card = null, trouble = null, released = false, unfinished = open, logged = 0, battery = battery()) }
     }
+
+    private fun out() { log("card", "taken out"); nothing(ReaderState.EMPTY) }
+
+    private fun battery() = try { context.getSystemService(BatteryManager::class.java)?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 1..100 } ?: 100 } catch (_: RuntimeException) { 100 }
 
     // ---- work
 
-    /** Runs [what] on the card's thread, with a sign that something is going on. */
-    private fun job(title: String, writing: Boolean = false, what: suspend () -> Unit) {
+    /** Runs [what] on the card's thread, with a log of what is going on. [quiet]: only a moment, and the page shows it itself. */
+    private fun job(title: String, writing: Boolean = false, quiet: Boolean = false, what: suspend () -> Unit) {
         if (state.value.busy != null) return
-        stopped = false
-        state.update { it.copy(busy = Busy(title, writing = writing), released = false, trouble = null, done = null, message = null) }
+        if (!quiet) synchronized(lines) { lines.clear() }
+        wrote = false
+        val t = Trace(out = ::line)
+        t.each = if (record.detailed) { m -> record.add("cmd", m) } else null
+        trace = t; watched?.trace = t; watched?.lenient = false
+        state.update { it.copy(busy = Busy(title, writing = writing, quiet = quiet), released = false, trouble = null, done = null, message = null, logged = if (quiet) it.logged else 0) }
         val real = !state.value.practice
-        if (real) screen?.askForNotes()
+        if (real && !quiet) screen?.askForNotes()
         if (real) WorkService.start(context, title)
-        val t = SystemClock.elapsedRealtime()
+        record.job(title)
+        t.say("JOB", title, "app ${BuildConfig.VERSION_NAME}, reader ${state.value.readerName.ifEmpty { "unknown" }}")
+        val look = guard(t, title, real)
+        fun fail(text: String) = state.update { it.copy(trouble = text) }
+        fun lost(e: Exception, to: ReaderState?) {
+            t.say("FAIL", e.message ?: "$e", t.recent().lastOrNull() ?: "")
+            if (to != null) gone(to) else if (!there) gone() else out()
+            state.update { it.copy(message = if (wrote) "The connection was lost while writing. Put the card back in: the app finishes the job or takes it back" else "The connection to the card was lost. Nothing on it was changed") }
+        }
         scope.launch {
-            try { withContext(work) { what() }; log("done", "$title, ${SystemClock.elapsedRealtime() - t} ms") }
-            catch (e: CardGone) {
-                log("gone", "$title: $e")
-                if (!there) gone() else out()
-                state.update { it.copy(message = if (writing) "The card went away while it was being written. Put it back in: the app remembers where it was" else "The card went away") }
-            }
-            catch (e: IOException) { log("failed", "$title: ${e.stackTraceToString().take(1500)}"); state.update { it.copy(trouble = e.message ?: "The card could not be read") } }
-            catch (e: RuntimeException) { log("failed", "$title: ${e.stackTraceToString().take(3000)}"); state.update { it.copy(trouble = "Something in the app went wrong. The card was not changed. Please send a report") } }
-            catch (e: OutOfMemoryError) { log("failed", "$title: out of memory"); state.update { it.copy(trouble = "The phone has too little memory free for this") } }
-            state.update { it.copy(busy = null) }
-            record.save()
+            try { withContext(work) { what() }; t.say("DONE", "$title: finished", "${t.commands} commands to the reader") }
+            catch (_: Stopped) { t.say("STOP", "Stopped. Nothing on the card was changed"); state.update { it.copy(message = "Stopped. Nothing on the card was changed") } }
+            catch (e: CardGone) { lost(e, null) }
+            catch (e: ReaderStuck) { log("reader", t.recent().takeLast(40).joinToString("\n")); lost(e, if (there) ReaderState.STUCK else null) }
+            catch (e: IOException) { t.say("FAIL", e.message ?: "$e"); log("failed", e.stackTraceToString().take(1500)); fail(e.message ?: "The card can't be read") }
+            catch (e: RuntimeException) { t.say("FAIL", "$e"); log("failed", e.stackTraceToString().take(3000)); fail("The app made a mistake. " + (if (wrote) "It was writing at that moment: check the card again" else "Nothing on the card was changed") + ". Please send a report") }
+            catch (_: OutOfMemoryError) { t.say("FAIL", "Out of memory"); fail("The phone has too little free memory for this. " + if (wrote) "Check the card again" else "Nothing on the card was changed") }
+            look.cancel()
+            t.holding = false
+            record.job(null)
+            state.update { it.copy(busy = null, logged = synchronized(lines) { lines.size }) }
             if (real) WorkService.stop(context)
         }
     }
 
-    private fun step(text: String) { log("step", text); state.update { it.copy(busy = it.busy?.copy(step = text, progress = null)) } }
-    private var shown = 0L
-    private fun progress(p: Float) {
-        val now = SystemClock.elapsedRealtime()
-        if (now - shown < 40 && p < 1f) return
-        shown = now
-        state.update { it.copy(busy = it.busy?.copy(progress = p.coerceIn(0f, 1f))) }
-        if (!state.value.practice) WorkService.progress(context, p)
-    }
+    private fun progress(p: Float) = trace.beat((p * 1000).toLong(), 1000, tag = "PROG")
+
+    /** From here on Stop is ignored, and what was written is never called unchanged. */
+    private fun <T> writes(what: () -> T): T { trace.holding = true; wrote = true; return try { what() } finally { trace.holding = false } }
 
     // ---- looking
 
@@ -190,43 +253,76 @@ class Bench(private val context: Context, private val record: Record, private va
         return if (load == Load.LANTERN && k.hasMl) k.mlOnly() else k
     }
 
-    private fun cameraFor(model: String?, v: Volume): Camera? = asked
+    private fun cameraFor(model: String?, v: Volume): Camera? = state.value.asked
         ?: Camera.entries.firstOrNull { c -> c.models.any { it.equals(model, true) } }
         ?: when {
             v.find("ML/modules/R_180.sym") != null -> Camera.EOS_R
             v.find("FILMBACK/FILMBACK.BIN") != null -> Camera.EOS_5D
-            model != null -> null
-            else -> Camera.entries.firstOrNull { it.id == prefs.getString("camera", null) }
+            else -> null // the person says it: a wrong guess would put the wrong program on the card
         }
 
-    override fun look() = job("Looking at the card") { examine() }
+    override fun check() {
+        if (state.value.busy != null) return
+        seen = Searched()
+        state.update { it.copy(wish = Wish(phone = false, search = if (it.depth == Depth.FULL) Wish.ALL else 0L), card = null, photos = null) }
+        job("Checking the card") { examine() }
+    }
+    override fun depth(d: Depth) = state.update { it.copy(depth = d) }
+
+    override fun search(bytes: Long) {
+        if (state.value.busy != null) return
+        state.update { it.copy(wish = it.wish.copy(search = bytes)) }
+        job("Searching for lost photos") { examine() }
+    }
+
+    override fun bringBack() {
+        if (state.value.busy != null) return
+        state.update { it.copy(wish = it.wish.copy(search = Wish.ALL, deleted = true, restore = true)) }
+        job("Searching the free space") { examine() }
+    }
+
+    /** Another plan for the same card. Nothing is searched twice for it. */
+    override fun wish(w: Wish) {
+        state.update { it.copy(wish = w) }
+        replan()
+    }
+    private fun replan() {
+        if (state.value.card == null || state.value.busy != null) return
+        job("Updating the plan", quiet = true) { do examine() while (checkup?.wish != state.value.wish) }
+    }
 
     private fun examine() {
         val c = card ?: throw CardGone()
-        c.drop()
-        // Was something cut off on this card?
-        val open = files().filter { it.state == Journal.State.WRITING && it.sectors == c.sectors }
-        if (open.any { it.match(c) != Journal.Match.OTHER }) {
-            log("journal", "a job was cut off")
-            state.update { it.copy(unfinished = true, card = CardInfo(c.sectors, "?", 0, 0, 0, 0, 0, null, c.locked, emptyList(), false, true, true)) }
-            return
-        }
-        var cam: Camera? = null
-        val up = Checkup(c, { model, v -> cameraFor(model, v).also { cam = it }?.let { kit(it) } }, ::step)
+        c.drop(); watched?.forgive()
+        val t = trace; val wish = state.value.wish
+        var cam: Camera? = null; var firmware: String? = null
+        val up = Checkup(c, { model, v ->
+            cam = cameraFor(model, v); firmware = firmware(v)
+            // this Magic Lantern would only hang an EOS R with the newer build
+            if (cam == Camera.EOS_R && firmware?.contains("7.4.0") == true) { t.say("WARN", "This EOS R has build 7.4.0. Magic Lantern doesn't run on it, so it isn't installed"); null } else cam?.let { kit(it) }
+        }, wish, seen, t)
         checkup = up
         val v = up.volume
         now = v
         face = face(c, v)
         val was = Opening(Overlay(c)).volume // as it is on the card now
-        val info = if (v == null) CardInfo(c.sectors, "", 0, 0, 0, 0, 0, null, c.locked, up.findings, false, false, false, up.opening.adopted, up.opening.empty)
-        else CardInfo(c.sectors, v.kind, v.start, v.clusterBytes, v.freeClusters().toLong() * v.clusterBytes, up.photos, up.files, up.camera, c.locked, up.findings,
-            was != null && Flags.read(was) == Flags.State.START,
-            was?.let { it.find("autoexec.bin") != null || it.find("ML") != null || it.find("FILMBACK") != null } ?: false,
-            was?.find("FILMBACK") != null,
-            report = v.find("FILMBACK/REPORT.TXT") != null, firmware = firmware(v))
-        for (f in up.findings) log("found", "[${f.weight}] ${f.id}: ${f.what}${if (f.detail.isEmpty()) "" else " (${f.detail})"}")
-        log("card", "${info.kind.ifEmpty { "unreadable" }}, ${info.photos} photos, ${up.changes.sumOf { it.count }} sectors to change, for ${cam?.title}")
-        state.update { it.copy(card = info, camera = cam, unfinished = false, photos = null, modules = null, undo = undoable()?.label?.substringAfter('|')) }
+        val runs = up.changes
+        val heap = v?.heap ?: 0
+        val locked = state.value.disk?.locked ?: c.locked
+        val base = CardInfo(c.sectors, "", 0, 0, 0, up.photos, up.files, null, locked, up.findings.toList(), false, false, false, up.opening.adopted, up.opening.empty)
+        val info = if (v == null) base else base.copy(kind = v.kind, start = v.start, clusterBytes = v.clusterBytes, free = v.freeClusters().toLong() * v.clusterBytes, model = up.camera,
+            starts = was != null && Flags.read(was) == Flags.State.START,
+            lantern = was?.let { it.find("autoexec.bin") != null || it.find("ML") != null || it.find("FILMBACK") != null } ?: false,
+            filmback = was?.find("FILMBACK") != null, report = v.find("FILMBACK/REPORT.TXT") != null, firmware = firmware,
+            incomplete = up.incomplete, needsSearch = up.needsSearch, unseen = up.unseen, spare = up.spare, leftovers = up.leftovers,
+            lost = seen.hits.count { !it.deleted } + seen.folders.count { !seen.deleted.get(it) }, older = up.older, lostBytes = seen.bytes, lostFolders = seen.folders.size,
+            plan = Plan(runs.sumOf { it.count }, runs.size, runs.filter { it.lba < heap }.sumOf { it.count }))
+        if (runs.isNotEmpty()) {
+            for (r in runs.take(24)) t.say("PLAN", "Write ${r.count} sector${if (r.count == 1) "" else "s"}", "lba ${r.lba}, ${if (r.lba < heap) "file system" else "files and folders"}")
+            if (runs.size > 24) t.say("PLAN", "and ${runs.size - 24} more places")
+        }
+        t.say("OK", "${info.photos} photos, ${info.issues.size} problems, ${info.plan.sectors} sectors to write. Nothing has been written", "camera ${cam?.title ?: "unknown"}")
+        state.update { it.copy(card = info, camera = cam, unfinished = false, photos = null, modules = null, undo = undoable()?.label?.substringAfter('|'), battery = battery()) }
     }
 
     private fun firmware(v: Volume): String? = v.find("CAM_INFO.XML")?.let { n ->
@@ -234,15 +330,15 @@ class Bench(private val context: Context, private val record: Record, private va
         when { "7.3.9" in t -> "1.8.0, build 7.3.9"; "7.4.0" in t -> "1.8.0, build 7.4.0"; else -> Regex("<FirmwareVer[^>]*>([^<]{1,40})<").find(t)?.groupValues?.get(1) ?: "unknown" }
     }
 
-    override fun camera(c: Camera) { asked = c; prefs.edit().putString("camera", c.id).apply(); look() }
-    override fun load(l: Load) { state.update { it.copy(load = l) }; prefs.edit().putString("load", l.name).apply(); if (card != null) look() }
+    override fun camera(c: Camera?) { state.update { it.copy(asked = c, camera = c ?: it.camera) }; replan() }
+    override fun load(l: Load) { state.update { it.copy(load = l) }; prefs.edit().putString("load", l.name).apply(); replan() }
 
     // ---- changing
 
-    private fun files() = journals.listFiles { f -> f.name.endsWith(".mlm") }.orEmpty().sortedByDescending { it.name }.mapNotNull { Journal.read(it) }
+    private fun heads() = journals.listFiles { f -> f.name.endsWith(".mlm") }.orEmpty().sortedByDescending { it.name }.mapNotNull { Journal.head(it) }
     /** Tells cards apart, without writing down their serial number. */
     private fun id(c: Blocks, v: Volume?): String = "%08x".format(("${c.sectors}/${v?.serial}").hashCode())
-    private fun undoable(): Journal? { val c = card ?: return null; val i = id(c, checkup?.volume); return files().firstOrNull { it.label.startsWith("$i|") }?.takeIf { it.state == Journal.State.DONE } }
+    private fun undoable(): Journal.Head? { val c = card ?: return null; val i = id(c, checkup?.volume); return heads().firstOrNull { it.label.startsWith("$i|") }?.takeIf { it.state == Journal.State.DONE } }
 
     private fun face(c: Blocks, v: Volume?) = try { c.read(0).contentHashCode() * 31 + (if (v == null) 0 else c.read(v.start).contentHashCode()) } catch (_: CardError) { 1 }
 
@@ -256,41 +352,51 @@ class Bench(private val context: Context, private val record: Record, private va
         val f = File(journals, "%015d.mlm".format(System.currentTimeMillis()))
         val need = changes.sumOf { it.data.size.toLong() } * 2 + 5_000_000
         if (journals.usableSpace < need) throw IOException("The phone needs ${need / 1_000_000} MB of free space for a safety copy first")
-        step("Keeping a safety copy on the phone")
+        trace.step("Saving the old content of these places on the phone", "${changes.sumOf { it.count }} sectors")
         val j = Journal.plan(c, changes, v?.heap ?: 0, "${id(c, v)}|$title", f)
-        step("Writing, and reading it back")
-        log("write", "$title: ${changes.size} pieces, ${changes.sumOf { it.count }} sectors")
-        j.write(c, { c.drop() }, ::progress)
-        for (old in journals.listFiles().orEmpty().sortedByDescending { it.name }.drop(4)) if (Journal.read(old)?.state != Journal.State.WRITING) old.delete()
+        trace.step("Writing to the card, and reading it back", "${changes.size} places, ${changes.sumOf { it.count }} sectors")
+        writes { j.write(c, { c.drop() }, ::progress) }
+        trace.say("OK", "Everything that was written was read back, and it is the same")
+        for (old in heads().drop(12)) if (old.state != Journal.State.WRITING) old.file.delete()
     }
 
     override fun fix() {
         val before = state.value.card ?: return
+        if (before.plan.sectors == 0 || !before.fixable) return
+        val label = if (before.fresh) "setting up the card" else "repairing the card"
         job(if (before.fresh) "Setting up the card" else "Repairing the card", writing = true) {
             val up = checkup ?: throw CardGone()
-            commit(up.overlay, up.volume, if (before.fresh) "setting up the card" else "repairing the card")
-            step("Checking once more")
+            if (up.wish != state.value.wish) throw CardError("The plan has changed. Look at it again")
+            commit(up.overlay, up.volume, label)
+            state.update { it.copy(wish = Wish(phone = false), busy = it.busy?.copy(title = "Checking the result", writing = false)) }
+            trace.say("JOB", "Checking the card once more")
             examine()
             val now = state.value.card
-            state.update { it.copy(done = if (now?.good == true) (if (before.fresh) "Ready for your camera" else "All fixed") else null, fixedNow = before.findings.filter { it.fixed }) }
+            if (now?.good == true) state.update { it.copy(done = if (before.fresh) "Card set up and verified" else "Card repaired and verified") }
         }
     }
 
-    override fun finish(rest: Boolean) = job(if (rest) "Finishing what was cut off" else "Taking it back", writing = true) {
+    override fun finish(rest: Boolean) = job(if (rest) "Finishing the interrupted write" else "Rolling the interrupted write back", writing = true) {
         val c = card ?: throw CardGone()
-        for (j in files().filter { it.state == Journal.State.WRITING }) when (j.match(c)) {
-            Journal.Match.OTHER -> {}
-            else -> if (rest) j.write(c, { c.drop() }, ::progress) else j.undo(c, { c.drop() }, ::progress)
+        for (h in heads().filter { it.state == Journal.State.WRITING && it.sectors == c.sectors }) {
+            val j = Journal.read(h.file) ?: continue
+            if (j.match(c) == Journal.Match.OTHER) continue
+            trace.step(if (rest) "Writing the rest" else "Putting the old content back", "${j.bytes / 512} sectors")
+            writes { if (rest) j.write(c, { c.drop() }, ::progress) else j.undo(c, { c.drop() }, ::progress) }
         }
+        state.update { it.copy(unfinished = false, busy = it.busy?.copy(title = "Checking the result", writing = false)) }
         examine()
-        if (state.value.card?.good == true) state.update { it.copy(done = "All there again") }
+        if (state.value.card?.good == true) state.update { it.copy(done = "Card repaired and verified") }
     }
 
-    override fun undo() = job("Taking back the last change", writing = true) {
+    override fun undo() = job("Undoing the last change", writing = true) {
         val c = card ?: throw CardGone()
-        val j = undoable() ?: return@job
-        if (j.match(c) != Journal.Match.ALL_NEW) throw CardError("The camera has written to the card since then, so the last change can't be taken back any more")
-        j.undo(c, { c.drop() }, ::progress)
+        val j = undoable()?.let { Journal.read(it.file) } ?: return@job
+        trace.step("Making sure that the camera hasn't written since")
+        if (j.match(c) != Journal.Match.ALL_NEW) throw CardError("The camera has written to the card since then, so the last change can't be undone any more")
+        trace.step("Putting the old content back", "${j.bytes / 512} sectors")
+        writes { j.undo(c, { c.drop() }, ::progress) }
+        state.update { it.copy(wish = Wish(phone = false)) }
         examine()
         state.update { it.copy(message = "The card is as it was before") }
     }
@@ -298,9 +404,11 @@ class Bench(private val context: Context, private val record: Record, private va
     /** A change to a card that is in order. */
     private fun change(title: String, label: String, after: () -> Unit = {}, what: (Volume) -> Unit) {
         val s = state.value.card ?: return
-        if (!s.sound) { state.update { it.copy(message = "Fix the card first") }; return }
+        if (!s.sound) { state.update { it.copy(message = "Repair the card first") }; return }
+        if (s.locked) { state.update { it.copy(message = "The card is locked. Move the little switch on its side") }; return }
         job(title, writing = true) {
             val c = card ?: throw CardGone()
+            trace.step("Preparing the change in memory")
             val o = Overlay(c)
             val v = Opening(o).volume ?: throw CardError("The card can't be read")
             what(v); v.finish()
@@ -311,12 +419,13 @@ class Bench(private val context: Context, private val record: Record, private va
         }
     }
 
-    override fun starts(on: Boolean) = change(if (on) "Marking the card" else "Taking the mark away", if (on) "marking the card" else "taking the mark away", { examine() }) {
+    override fun starts(on: Boolean) = change(if (on) "Setting the boot flag" else "Clearing the boot flag", if (on) "setting the boot flag" else "clearing the boot flag", { examine() }) {
         Flags.write(it, if (on) Flags.State.START else Flags.State.NONE)
     }
 
     override fun newCamera(what: String) {
-        val c = state.value.card ?: return
+        val c = state.value.card
+        if (c == null) { state.update { it.copy(message = "Check the card first") }; return }
         if (c.kind != "FAT32") { state.update { it.copy(message = "This needs a card of 32 GB or less, formatted in the camera") }; return }
         if (c.lantern) { state.update { it.copy(message = "Magic Lantern is on this card. Use another one, or format this one in the camera first") }; return }
         change("Preparing the card", "preparing a card for a new camera", { examine(); state.update { it.copy(message = "Now in the camera: switch it on, press PLAY, press SET once, wait a few seconds, switch it off") } }) { v ->
@@ -330,24 +439,22 @@ class Bench(private val context: Context, private val record: Record, private va
 
     override fun eject() {
         if (state.value.practice) { practice(false); return }
-        job("Letting go of the card") {
-card?.flush(); checkup = null; now = null
+        job("Releasing the card") {
+            card?.flush(); checkup = null; now = null
             state.update { it.copy(card = null, photos = null, modules = null, rescued = null, undo = null, released = true) }
         }
     }
 
     override fun practice(on: Boolean) {
-        asked = null
         if (on) {
-            state.update { it.copy(practice = true, reader = ReaderState.CARD, readerName = "Practice", card = null, released = false, message = null) }
-            job("Making a practice card") {
+            nothing(ReaderState.CARD)
+            state.update { it.copy(practice = true, readerName = "Practice", message = null) }
+            job("Making a practice card", quiet = true) {
                 pipe?.let { ports.close(it) }; pipe = null; reader = null; port = null
-                card = Cache(Practice.card(kits.getOrPut("eosr") { Kit.read("eosr", "Filmback", "EOS R", context.assets.open("eosr.zip")) }, true))
-                state.update { it.copy(busy = it.busy?.copy(title = "Looking at the card")) }
-                examine()
+                insert(Practice.card(kits.getOrPut("eosr") { Kit.read("eosr", "Filmback", "EOS R", context.assets.open("eosr.zip")) }, true), false)
             }
         } else {
-            card = null; checkup = null; now = null
+            nothing(ReaderState.NONE)
             state.update { UiState(possible = it.possible, load = it.load, ownName = it.ownName, detailed = it.detailed) }
             ports.find()?.let { plugged(it, true) }
         }
@@ -360,8 +467,11 @@ card?.flush(); checkup = null; now = null
 
     override fun openPhotos() {
         if (state.value.photos != null || state.value.busy != null) return
-        job("Looking for photos") {
-            val v = now ?: throw CardError("The card can't be read")
+        job("Listing the photos") {
+            val c = card ?: throw CardGone()
+            trace.step("Reading the folders")
+            // photos can be copied from a card that nobody has checked: it is only read
+            val v = now ?: Opening(Overlay(c), trace).volume?.also { it.soft = true; now = it } ?: throw CardError("There is no file system on this card that the app knows. Search it for photos instead")
             val had = if (copied.exists()) copied.readLines().toHashSet() else HashSet()
             val out = ArrayList<PhotoItem>()
             fun walk(d: Node, deep: Int) {
@@ -369,6 +479,7 @@ card?.flush(); checkup = null; now = null
                 else if (Photos.isPhoto(n.name) && n.size > 0) out += PhotoItem(n.path, n.size, Volume.fromDos(n.time)).let { it.copy(copied = key(it) in had) }
             }
             walk(v.root, 0)
+            trace.say("OK", "${out.size} photos")
             state.update { it.copy(photos = out.sortedByDescending { p -> p.time }) }
         }
     }
@@ -397,49 +508,68 @@ card?.flush(); checkup = null; now = null
         val all = (s.photos.orEmpty() + s.rescued.orEmpty()).filter { it.path in paths }
         if (all.isEmpty()) return
         job("Copying to the phone") {
-            val total = all.sumOf { it.size }.toFloat(); var done = 0L; var worn = 0; var n = 0; var down = 0
+            val total = all.sumOf { it.size }; var done = 0L; var worn = 0; var n = 0; var down = 0; var failed = 0; var ended = false
             val v = now
-            for (p in all) {
-                if (stopped) break
-                step("${n + 1} of ${all.size}: ${p.name}")
-                progress(done / total)
+            trace.step("Copying ${all.size} photos, ${Trace.size(total)}")
+            for ((i, p) in all.withIndex()) {
+                if (trace.stopping) { ended = true; break }
+                state.update { it.copy(busy = it.busy?.copy(step = "${i + 1} of ${all.size}: ${p.name}")) }
+                watched?.forgive()
                 v?.soft = true; v?.bad?.clear()
+                val before = done
                 try {
                     val (src, size) = source(p.path) ?: continue
                     val shown = Gallery.save(context, p.name, p.time) { out ->
                         var a = 0L
                         while (a < size) {
-                            if (stopped) throw Stopped()
                             val b = src.get(a, minOf(1 shl 20, (size - a).toInt()))
                             if (b.isEmpty()) break
-                            out.write(b); a += b.size; done += b.size; progress(done / total)
+                            out.write(b); a += b.size; done += b.size
+                            trace.beat(done, total, { "$it, ${i + 1} of ${all.size}" }, "COPY")
+                            bar(done.toFloat() / total)
                         }
                     }
                     if (!shown) down++
-                    if (v != null && v.bad.isNotEmpty()) { worn++; log("photo", "${p.name}: ${v.bad.size} sectors can't be read") }
+                    if (v != null && v.bad.isNotEmpty()) { worn++; trace.say("WARN", "Parts of ${p.name} can't be read", "${v.bad.size} sectors") }
                     n++
                     copied.appendText(key(p) + "\n")
                     state.update { st -> st.copy(photos = st.photos?.map { if (it.path == p.path) it.copy(copied = true) else it }, rescued = st.rescued?.map { if (it.path == p.path) it.copy(copied = true) else it }) }
-                } catch (_: Stopped) { break } finally { v?.soft = false }
+                } catch (_: Stopped) { ended = true; break }
+                catch (e: Failing) { failed++; done = before + p.size; trace.say("FAIL", "${p.name} can't be read and was left out", e.message ?: "") }
+                finally { v?.soft = checkup == null }
             }
             val place = "“${Gallery.ALBUM}”"
             val where = when (down) { 0 -> "In the gallery, album $place"; n -> "In the downloads, folder $place"; else -> "In the gallery, album $place, and $down raws in the downloads, folder $place" }
-            state.update { it.copy(message = (if (n == 1) "1 photo is on the phone. " else "$n photos are on the phone. ") + where + if (worn > 0) ". Parts of $worn of them can't be read on the card" else "") }
+            state.update { it.copy(message = (if (n == 1) "1 photo is on the phone. " else "$n photos are on the phone. ") + where + (if (worn > 0) ". Parts of $worn of them can't be read on the card" else "") + (if (failed > 0) ". $failed could not be read at all" else "") + if (ended) ". Stopped before the rest" else "") }
         }
     }
-    private class Stopped : IOException()
-    override fun stop() { stopped = true }
+    private var shown = 0L
+    private fun bar(p: Float) {
+        val t = SystemClock.elapsedRealtime()
+        if (t - shown < 60 && p < 1f) return
+        shown = t
+        state.update { it.copy(busy = it.busy?.copy(progress = p.coerceIn(0f, 1f))) }
+    }
+    override fun stop() {
+        val b = state.value.busy ?: return
+        if (b.writing || b.stopping) return
+        trace.stop(); trace.say("STOP", "Stop was pressed. Waiting for the reader's last answer")
+        state.update { it.copy(busy = it.busy?.copy(stopping = true)) }
+    }
 
     override fun rescue() = job("Searching the whole card") {
         val c = card ?: throw CardGone()
         val r = Rescue(c)
+        watched?.lenient = true
+        trace.step("Searching every place for photos", "${c.sectors} sectors")
         val out = ArrayList<PhotoItem>()
         state.update { it.copy(rescued = emptyList()) }
         r.search(found = { h ->
             out += PhotoItem("@${h.at}/FOUND_%04d.${h.ending}".format(out.size + 1), h.size, 0)
+            trace.say("FOUND", "A photo, ${h.ending}, ${Trace.size(h.size)}", "lba ${h.at}")
             state.update { it.copy(rescued = out.toList(), busy = it.busy?.copy(step = if (out.size == 1) "1 photo found" else "${out.size} photos found")) }
-        }, progress = ::progress, stop = { stopped })
-        log("rescue", "${out.size} photos found")
+        }, progress = { p -> bar(p); if (!trace.stopping) trace.beat((p * c.sectors).toLong(), c.sectors, { "$it, ${out.size} found" }) }, stop = { trace.stopping })
+        trace.say("OK", "${out.size} photos found")
     }
 
     // ---- modules
@@ -449,7 +579,7 @@ card?.flush(); checkup = null; now = null
         val v = Opening(Overlay(c)).volume ?: return
         state.update { it.copy(modules = Modules(v).list().map { m -> ModuleItem(m.name, m.on, m.size, m.fits, m.missing) }) }
     }
-    override fun openModules() { if (state.value.modules == null) job("Reading the modules") { readModules() } }
+    override fun openModules() { if (state.value.modules == null) job("Reading the modules", quiet = true) { readModules() } }
     override fun switchModule(name: String, on: Boolean) = change(if (on) "Switching $name on" else "Switching $name off", "switching $name ${if (on) "on" else "off"}", ::readModules) { Modules(it).switch(name, on) }
     override fun removeModule(name: String) = change("Removing $name", "removing $name", ::readModules) { Modules(it).remove(name) }
     override fun addModule() { screen?.pickModule() }
@@ -489,11 +619,21 @@ card?.flush(); checkup = null; now = null
         screen?.open(Intent.createChooser(send, title))
     }
 
+    /** Never waits for the card's thread: the report matters most when that one hangs. */
     override fun shareReport() {
+        val s = state.value; val last = trace.recent()
         scope.launch {
-            val f = withContext(work) { record.save(); record.report(state.value) { lba, n -> try { card?.read(lba, n) } catch (_: IOException) { null } } }
+            val first = if (s.busy != null || card == null) emptyMap() else withTimeoutOrNull(3000) {
+                withContext(work) { listOf(0L, s.card?.start ?: 0L, (s.card?.start ?: 0L) + 11).associateWith { l -> try { card?.read(l, 1) } catch (_: IOException) { null } } }
+            } ?: emptyMap()
+            val f = withContext(Dispatchers.IO) { record.report(s, last) { lba, _ -> first[lba] } }
             share(f, "Report")
         }
+    }
+
+    override fun shareLog() {
+        val text = log().joinToString("\n") { "${Trace.stamp(it.ms)} ${it.tag.padEnd(5)} ${it.text}${if (it.tech.isEmpty()) "" else " | ${it.tech}"}" }
+        screen?.open(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text.takeLast(200_000)), "Log"))
     }
 
     override fun shareFilmback() {

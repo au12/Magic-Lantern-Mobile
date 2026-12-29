@@ -66,6 +66,8 @@ abstract class Volume(val dev: Overlay, val start: Long) {
     abstract fun drop(node: Node, free: Boolean = true)
     /** Writes the first cluster, the size and the kind of chain of [node] into its entry. */
     abstract fun update(node: Node)
+    /** Says whether an entry is a folder or a file. The node itself is old then: list its folder again. */
+    abstract fun turn(node: Node, dir: Boolean)
     /** Takes entries out of use without looking at them. */
     abstract fun blank(dir: Node, at: Int, count: Int)
     abstract fun mendSum(dir: Node, t: EntryTrouble.Sum)
@@ -111,7 +113,9 @@ abstract class Volume(val dev: Overlay, val start: Long) {
 
     /** Reads [n] from [from], at most [max] bytes. */
     fun bytes(n: Node, from: Long = 0, max: Int = Int.MAX_VALUE, chain: IntArray = chain(n).clusters): ByteArray {
-        val end = minOf(if (n.dir && n.size == 0L) chain.size.toLong() * clusterBytes else n.size, chain.size.toLong() * clusterBytes)
+        val room = chain.size.toLong() * clusterBytes
+        // no camera makes a folder that large, but a damaged entry can claim it
+        val end = if (n.dir) minOf(if (n.size == 0L) room else n.size, room, FOLDER) else minOf(n.size, room)
         val len = minOf(max.toLong(), end - from).coerceAtLeast(0).toInt()
         val out = ByteArray(len)
         var done = 0
@@ -121,28 +125,42 @@ abstract class Volume(val dev: Overlay, val start: Long) {
             val sector = ((pos % clusterBytes) / SECTOR).toInt()
             val skip = (pos % SECTOR).toInt()
             // clusters that lie next to each other are read in one go
-            var room = clusterSectors - sector
+            var room512 = clusterSectors - sector
             var i = (pos / clusterBytes).toInt()
-            while (room < 256 && i + 1 < chain.size && chain[i + 1] == chain[i] + 1) { room += clusterSectors; i++ }
-            val n512 = minOf(room, (skip + (len - done) + SECTOR - 1) / SECTOR, 256)
-            val buf = if (soft) softly(lba(c) + sector, n512) else dev.read(lba(c) + sector, n512)
+            while (room512 < 256 && i + 1 < chain.size && chain[i + 1] == chain[i] + 1) { room512 += clusterSectors; i++ }
+            val n512 = minOf(room512, (skip + (len - done) + SECTOR - 1) / SECTOR, 256)
+            val buf = if (soft) softly(lba(c) + sector, n512, n.dir) else dev.read(lba(c) + sector, n512)
             val take = minOf(buf.size - skip, len - done)
             System.arraycopy(buf, skip, out, done, take)
             done += take
+            // the end of a folder: nothing comes behind an empty piece of 128 KB
+            if (n.dir && done < len && done >= 1 shl 20 && (done - take until done).all { out[it] == 0.toByte() }) return out.copyOf(done)
         }
         // exFAT: what was never written reads as zero
         if (!n.dir && n.valid < from + len) java.util.Arrays.fill(out, (n.valid - from).coerceIn(0, len.toLong()).toInt(), len, 0)
         return out
     }
 
-    /** While the card is examined: sectors that can't be read count as empty and are remembered in [bad]. */
+    /** While photos are copied or folders looked at: sectors that can't be read count as empty and are remembered. */
     var soft = false
     val bad = java.util.TreeSet<Long>()
-    private fun softly(lba: Long, n: Int): ByteArray = try { dev.read(lba, n) } catch (e: CardError) {
+    /** Places in the card's own lists and folders that couldn't be read. Nothing may be repaired on such a card. */
+    val unread = java.util.TreeSet<Long>()
+    private fun softly(lba: Long, n: Int, list: Boolean): ByteArray = try { dev.read(lba, n) } catch (e: CardError) {
         val out = ByteArray(n * SECTOR)
-        for (i in 0 until n) try { dev.read(lba + i, 1, out, i * SECTOR) } catch (e: CardError) { bad += lba + i }
+        for (i in 0 until n) try { dev.read(lba + i, 1, out, i * SECTOR) } catch (e: CardError) { bad += lba + i; if (list) unread += lba + i }
         out
     }
+    /** Reads a piece of a table. Where it can't be read, it counts as empty, and is remembered. */
+    protected fun tableRead(lba: Long, count: Int, into: ByteArray, at: Int) {
+        try { dev.read(lba, count, into, at) } catch (e: CardError) {
+            for (i in 0 until count) try { dev.read(lba + i, 1, into, at + i * SECTOR) } catch (e: CardError) { unread += lba + i }
+        }
+    }
+
+    /** Clusters that look free but may hold a photo that nobody knows of. Nothing is written there. */
+    val doubt = java.util.BitSet()
+    private fun open(c: Int) = !used(c) && !doubt.get(c)
 
     fun find(path: String): Node? {
         var n = root
@@ -169,7 +187,7 @@ abstract class Volume(val dev: Overlay, val start: Long) {
         var run = 0; var c = hint
         fun search(from: Int, to: Int): Int {
             run = 0
-            for (i in from..to) { if (used(i)) run = 0 else if (++run == n) return i - n + 1 }
+            for (i in from..to) { if (!open(i)) run = 0 else if (++run == n) return i - n + 1 }
             return 0
         }
         var at = search(c, last)
@@ -177,7 +195,7 @@ abstract class Volume(val dev: Overlay, val start: Long) {
         if (at != 0) for (i in 0 until n) out[i] = at + i
         else {
             var k = 0; c = 2
-            while (k < n) { if (c > last) throw CardFull(); if (!used(c)) out[k++] = c; c++ }
+            while (k < n) { if (c > last) throw CardFull(); if (open(c)) out[k++] = c; c++ }
         }
         hint = out[n - 1].let { if (it >= last) 2 else it + 1 }
         for (x in out) mark(x, true)
@@ -235,6 +253,7 @@ abstract class Volume(val dev: Overlay, val start: Long) {
     abstract fun finish()
 
     companion object {
+        private const val FOLDER = 32L shl 20
         /** The time as cards keep it: two seconds, no time zone. */
         fun dosTime(ms: Long = System.currentTimeMillis()): Long {
             val c = Calendar.getInstance().apply { timeInMillis = ms }

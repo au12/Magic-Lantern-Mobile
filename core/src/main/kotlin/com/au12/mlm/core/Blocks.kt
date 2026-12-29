@@ -10,6 +10,9 @@ interface Blocks {
     /** Reads [count] sectors from [lba] into [into] at [at]. */
     fun read(lba: Long, count: Int, into: ByteArray, at: Int = 0)
 
+    /** The same for a single look at a place that nothing else will be read around: nothing is read ahead. */
+    fun peek(lba: Long, count: Int, into: ByteArray, at: Int = 0) = read(lba, count, into, at)
+
     /** Writes [count] sectors to [lba] from [from] at [at]. */
     fun write(lba: Long, count: Int, from: ByteArray, at: Int = 0)
 
@@ -21,6 +24,9 @@ const val SECTOR = 512
 
 /** The card could not be read or written there. */
 open class CardError(message: String, val lba: Long = -1, cause: Throwable? = null) : IOException(message, cause)
+
+/** One place on the card that can't be read. */
+class BadPlace(message: String, lba: Long, cause: Throwable? = null) : CardError(message, lba, cause)
 
 /** The card or the reader is gone. */
 class CardGone(message: String = "The card is gone", cause: Throwable? = null) : IOException(message, cause)
@@ -40,6 +46,13 @@ class Overlay(val base: Blocks) : Blocks {
         bounds(lba, count)
         val part = dirty.subMap(lba, lba + count)
         if (part.size < count) base.read(lba, count, into, at)
+        for ((s, data) in part) System.arraycopy(data, 0, into, at + ((s - lba) * SECTOR).toInt(), SECTOR)
+    }
+
+    override fun peek(lba: Long, count: Int, into: ByteArray, at: Int) {
+        bounds(lba, count)
+        val part = dirty.subMap(lba, lba + count)
+        if (part.size < count) base.peek(lba, count, into, at)
         for ((s, data) in part) System.arraycopy(data, 0, into, at + ((s - lba) * SECTOR).toInt(), SECTOR)
     }
 
@@ -81,8 +94,11 @@ class Overlay(val base: Blocks) : Blocks {
 
 class Run(val lba: Long, val data: ByteArray) { val count get() = data.size / SECTOR }
 
-/** Reads ahead in larger pieces and keeps what was read last: a card reader is slow at asking, not at reading. */
-class Cache(private val base: Blocks, private val piece: Int = 64, private val keep: Int = 512) : Blocks {
+/**
+ * Reads ahead in larger pieces and keeps what was read last: a card reader is slow at asking, not at reading.
+ * [low]: up to there, where the card's tables are, larger reads are kept too.
+ */
+class Cache(private val base: Blocks, private val piece: Int = 64, private val keep: Int = 768, private val low: Long = 80_000) : Blocks {
     private val map = object : LinkedHashMap<Long, ByteArray>(64, 0.75f, true) {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<Long, ByteArray>) = size > keep
     }
@@ -90,7 +106,7 @@ class Cache(private val base: Blocks, private val piece: Int = 64, private val k
     override val locked get() = base.locked
 
     override fun read(lba: Long, count: Int, into: ByteArray, at: Int) {
-        if (count >= piece) { base.read(lba, count, into, at); return }
+        if (count >= piece && (lba >= low || count > 256)) { base.read(lba, count, into, at); return }
         var s = lba
         while (s < lba + count) {
             val p = s / piece
@@ -115,6 +131,10 @@ class Cache(private val base: Blocks, private val piece: Int = 64, private val k
         base.write(lba, count, from, at)
     }
 
+    override fun peek(lba: Long, count: Int, into: ByteArray, at: Int) {
+        if (lba / piece == (lba + count - 1) / piece && map.containsKey(lba / piece)) read(lba, count, into, at) else base.peek(lba, count, into, at)
+    }
+
     override fun flush() = base.flush()
     fun drop() = map.clear()
 }
@@ -131,7 +151,7 @@ class MemoryBlocks(override val sectors: Long, override var locked: Boolean = fa
     override fun read(lba: Long, count: Int, into: ByteArray, at: Int) {
         if (lba < 0 || lba + count > sectors) throw CardError("Sector $lba is outside of the card", lba)
         for (i in 0 until count) {
-            if (lba + i in bad) throw CardError("Sector ${lba + i} can't be read", lba + i)
+            if (lba + i in bad) throw BadPlace("Sector ${lba + i} can't be read", lba + i)
             val d = map[lba + i]
             val o = at + i * SECTOR
             if (d == null) java.util.Arrays.fill(into, o, o + SECTOR, 0) else System.arraycopy(d, 0, into, o, SECTOR)

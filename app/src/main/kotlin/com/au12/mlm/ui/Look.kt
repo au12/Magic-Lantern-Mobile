@@ -2,7 +2,7 @@ package com.au12.mlm.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -42,30 +42,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.au12.mlm.R
 
-/** A dark room with a warm lamp in it, or a bright room with the same lamp. */
+/** Neutral greys, and one warm color for what can be pressed. */
 class Paint(
     val room: Color, val raised: Color, val line: Color, val ink: Color, val quiet: Color,
     val lamp: Color, val lampInk: Color, val good: Color, val care: Color, val stop: Color, val beam: Color, val dark: Boolean,
 )
 
-val Night = Paint(Color(0xFF0F1A1A), Color(0xFF1A2828), Color(0xFF2C3D3C), Color(0xFFF3F1E8), Color(0xFFA3B3AF),
-    Color(0xFFFFC857), Color(0xFF231A05), Color(0xFF7FD8A4), Color(0xFFFFA45C), Color(0xFFFF7A6B), Color(0xFFFFE2A0), true)
-val Day = Paint(Color(0xFFE9F0ED), Color(0xFFFFFFFF), Color(0xFFCFDAD6), Color(0xFF13211F), Color(0xFF51635F),
-    Color(0xFFFFC23D), Color(0xFF231A05), Color(0xFF1F8A56), Color(0xFFB65410), Color(0xFFC23A2B), Color(0xFFFFF6DC), false)
+val Night = Paint(Color(0xFF121416), Color(0xFF1C1F22), Color(0xFF2E3338), Color(0xFFECEDEE), Color(0xFFA0A7AD),
+    Color(0xFFF2B84B), Color(0xFF1F1704), Color(0xFF6CC48F), Color(0xFFF0A05A), Color(0xFFF07B6C), Color(0xFF2A2C2B), true)
+val Day = Paint(Color(0xFFF4F5F6), Color(0xFFFFFFFF), Color(0xFFD5D9DD), Color(0xFF15181A), Color(0xFF555D64),
+    Color(0xFFF0B23C), Color(0xFF1F1704), Color(0xFF1C7F4E), Color(0xFFA9500C), Color(0xFFB93526), Color(0xFFFFFFFF), false)
 
 val LocalPaint = staticCompositionLocalOf { Night }
 /** False when the phone is told to hold still, and for pictures. */
 val LocalMotion = staticCompositionLocalOf { true }
-/** For the pictures of the pages: the confetti in the air. */
-val LocalPose = staticCompositionLocalOf { false }
 val paint: Paint @Composable get() = LocalPaint.current
 
 val Barlow = FontFamily(Font(R.font.barlow_medium, FontWeight.Medium), Font(R.font.barlow_semibold, FontWeight.SemiBold), Font(R.font.barlow_bold, FontWeight.Bold))
 val Narrow = FontFamily(Font(R.font.barlowcond_bold, FontWeight.Bold))
 
-@Composable fun Room(dark: Boolean = isSystemInDarkTheme(), motion: Boolean = true, pose: Boolean = false, content: @Composable () -> Unit) {
+@Composable fun Room(dark: Boolean = isSystemInDarkTheme(), motion: Boolean = true, content: @Composable () -> Unit) {
     val p = if (dark) Night else Day
-    CompositionLocalProvider(LocalPaint provides p, LocalMotion provides motion, LocalPose provides pose, LocalTextStyle provides TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, color = p.ink, fontSize = 16.sp, lineHeight = 22.sp)) { content() }
+    CompositionLocalProvider(LocalPaint provides p, LocalMotion provides motion, LocalTextStyle provides TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, color = p.ink, fontSize = 16.sp, lineHeight = 22.sp)) { content() }
 }
 
 @Composable fun Title(text: String, modifier: Modifier = Modifier, size: Int = 30, middle: Boolean = false) =
@@ -78,31 +76,30 @@ val Narrow = FontFamily(Font(R.font.barlowcond_bold, FontWeight.Bold))
 @Composable fun Big(text: String, modifier: Modifier = Modifier, color: Color = paint.lamp, ink: Color = paint.lampInk, enabled: Boolean = true, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     val down by press.collectIsPressedAsState()
-    val s by animateFloatAsState(if (down) 0.96f else 1f, spring(0.4f, 600f), label = "press")
+    val s by animateFloatAsState(if (down) 0.985f else 1f, tween(90), label = "press")
     Box(
-        modifier.scale(s).clip(RoundedCornerShape(20.dp)).background(if (enabled) color else paint.line).clickable(press, null, enabled, role = Role.Button, onClick = onClick)
-            .heightIn(min = 60.dp).padding(horizontal = 24.dp, vertical = 14.dp), Alignment.Center,
-    ) { Text(text, color = if (enabled) ink else paint.quiet, fontWeight = FontWeight.Bold, fontSize = 19.sp) }
+        modifier.scale(s).clip(RoundedCornerShape(12.dp)).background(if (enabled) color else paint.line).clickable(press, null, enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 54.dp).padding(horizontal = 20.dp, vertical = 12.dp), Alignment.Center,
+    ) { Text(text, color = if (enabled) ink else paint.quiet, fontWeight = FontWeight.Bold, fontSize = 17.sp, textAlign = TextAlign.Center) }
 }
 
 @Composable fun Quiet(text: String, modifier: Modifier = Modifier, color: Color = paint.ink, onClick: () -> Unit) {
-    Box(modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp), Alignment.Center) {
+    Box(modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp), Alignment.Center) {
         Text(text, color = color, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
     }
 }
 
 @Composable fun Outline(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.clip(RoundedCornerShape(16.dp)).border(BorderStroke(1.5.dp, paint.line), RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 18.dp), Alignment.Center) {
+    Box(modifier.clip(RoundedCornerShape(12.dp)).border(BorderStroke(1.5.dp, paint.line), RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 18.dp), Alignment.Center) {
         Text(text, color = paint.ink, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable fun Sheet(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(paint.raised), content = content)
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(paint.raised), content = content)
 
-/** A switch like a lamp's: it glows when it is on. */
 @Composable fun Switch(on: Boolean, label: String, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    val x by animateFloatAsState(if (on) 1f else 0f, spring(0.55f, 500f), label = "switch")
+    val x by animateFloatAsState(if (on) 1f else 0f, tween(140), label = "switch")
     val c by animateColorAsState(if (on) paint.lamp else paint.line, label = "switch color")
     val knob = if (on) paint.lampInk else paint.quiet
     Box(Modifier.size(56.dp, 48.dp).toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange).semantics { contentDescription = label }, Alignment.Center) {
@@ -128,9 +125,9 @@ val Narrow = FontFamily(Font(R.font.barlowcond_bold, FontWeight.Bold))
 }
 @Composable fun Divider(from: Int = 70) = Box(Modifier.fillMaxWidth().padding(start = from.dp).height(1.dp).background(paint.line))
 
-enum class Sign { PHOTOS, MODULES, MORE, BACK, NEXT, EJECT, CHECK, FIX, CARD, UNDO, CAMERA, SEARCH, REPORT, HELP, PLAY, LAMP, ADD, REMOVE, FILM, DOWN }
+enum class Sign { PHOTOS, MODULES, MORE, BACK, NEXT, EJECT, CHECK, FIX, CARD, UNDO, CAMERA, SEARCH, REPORT, HELP, PLAY, LAMP, ADD, REMOVE, FILM, DOWN, LOG, UP }
 
-@Composable fun SignBox(s: Sign, color: Color = paint.ink) = Box(Modifier.size(40.dp).background(paint.line.copy(alpha = if (paint.dark) 0.7f else 0.5f), RoundedCornerShape(12.dp)), Alignment.Center) { SignIcon(s, color, 22) }
+@Composable fun SignBox(s: Sign, color: Color = paint.ink) = Box(Modifier.size(36.dp).background(paint.line.copy(alpha = if (paint.dark) 0.7f else 0.5f), RoundedCornerShape(8.dp)), Alignment.Center) { SignIcon(s, color, 20) }
 
 /** The app's own signs, all drawn with one pen. */
 @Composable fun SignIcon(s: Sign, color: Color, dp: Int = 24, modifier: Modifier = Modifier) = Canvas(modifier.size(dp.dp)) { sign(s, color) }
@@ -152,6 +149,8 @@ private fun DrawScope.sign(s: Sign, c: Color) {
         Sign.MORE -> { dot(5f, 12f, 1.9f); dot(12f, 12f, 1.9f); dot(19f, 12f, 1.9f) }
         Sign.BACK -> line(14.5f, 5f, 7.5f, 12f, 14.5f, 19f)
         Sign.NEXT -> line(9f, 5f, 16f, 12f, 9f, 19f)
+        Sign.UP -> line(5f, 15f, 12f, 8f, 19f, 15f)
+        Sign.LOG -> { box(3f, 4f, 18f, 16f, 2.5f); line(7f, 9f, 10f, 12f, 7f, 15f); line(12.5f, 15f, 17f, 15f) }
         Sign.DOWN -> line(5f, 9f, 12f, 16f, 19f, 9f)
         Sign.EJECT -> { line(5f, 14f, 12f, 5.5f, 19f, 14f, close = true); line(5f, 19f, 19f, 19f) }
         Sign.CHECK -> line(4.5f, 12.5f, 10f, 18f, 19.5f, 6.5f)
@@ -169,4 +168,8 @@ private fun DrawScope.sign(s: Sign, c: Color) {
         Sign.FILM -> { box(3f, 5f, 18f, 14f, 2f); for (x in listOf(7f, 12f, 17f)) { dot(x, 8f, 0.9f); dot(x, 16f, 0.9f) } }
     }
 }
+
+/** Letters of one width, for the log. */
+val Mono = FontFamily.Monospace
+
 private inline fun DrawScope.rotate(d: Float, block: DrawScope.() -> Unit) { drawContext.canvas.save(); drawContext.transform.rotate(d, center); block(); drawContext.canvas.restore() }

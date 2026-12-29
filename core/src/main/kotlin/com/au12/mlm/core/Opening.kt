@@ -4,10 +4,27 @@ package com.au12.mlm.core
 enum class Weight { STOPS, HARMS, SMALL }
 
 /** One thing that was found, in words for the person holding the card. */
-class Finding(val id: String, val weight: Weight, val what: String, val fix: String, val fixed: Boolean = true, val detail: String = "")
+class Finding(val id: String, val weight: Weight, val what: String, val fix: String, val fixed: Boolean = true, val detail: String = "") {
+    /** The same for somebody who knows file systems, with where it is. */
+    val tech get() = listOfNotNull(NAMES[id] ?: id, detail.ifEmpty { null }).joinToString(": ")
+
+    private companion object {
+        val NAMES = mapOf(
+            "table" to "partition table (MBR) entry missing or of the wrong type", "start" to "boot sector damaged, backup is good", "start-sum" to "boot region checksum (sector 11) wrong",
+            "start-copy" to "backup boot region differs", "tables" to "FAT 1 and FAT 2 differ", "root" to "root directory chain has no end", "map" to "allocation bitmap or FAT doesn't match the files",
+            "untidy" to "volume dirty flag set", "info" to "FSInfo sector wrong", "caps" to "up-case table damaged", "system-chain" to "FAT chain of bitmap or up-case table broken",
+            "unmarked" to "clusters in use but free in the bitmap", "release" to "clusters marked as used, without an owner", "nothing" to "empty file with a start cluster", "sum" to "directory entry set checksum wrong",
+            "gap" to "end-of-directory marker inside a directory", "entry" to "invalid directory entries", "chain" to "cluster chain broken", "cut-folder" to "directory truncated, probably by fsck", "cut-photo" to "file truncated at a cluster boundary, probably by fsck", "empty" to "photo entries of size 0", "cut" to "file size longer than its chain", "folder" to "directory entry with a bad start cluster",
+            "squatter" to "entry points into another file's clusters", "kind" to "directory attribute wrong", "twice" to "two entries for the same clusters", "crossed" to "cross-linked clusters", "crossed-many" to "cross-linked clusters",
+            "lost" to "orphaned clusters with photos", "lost-folder" to "orphaned directory", "phone-photos" to "photos under LOST.DIR or FOUND.000", "phone" to "empty LOST.DIR, Android and the like", "names" to "duplicate file name",
+            "flags" to "EOS_DEVELOP and BOOTDISK not set", "autoexec" to "autoexec.bin", "full" to "not enough free clusters", "unread" to "file system sectors unreadable")
+    }
+}
 
 /** The way to a card's files: the partition table and the first sectors of the file system, repaired where they have to be. */
-class Opening(val dev: Overlay) {
+class Opening(val dev: Overlay, private val trace: Trace = Trace()) {
+    /** Sectors at the beginning of the card or of its file system that couldn't be read. */
+    val unread = java.util.TreeSet<Long>()
     var volume: Volume? = null; private set
     val findings = ArrayList<Finding>()
     /** A phone made this card its own storage. What was on it before can only be searched for. */
@@ -17,10 +34,16 @@ class Opening(val dev: Overlay) {
     var oldStart = 0L; private set
 
     private fun soft(lba: Long, n: Int): ByteArray = try { dev.read(lba, n) } catch (e: CardError) {
-        ByteArray(n * SECTOR).also { b -> for (i in 0 until n) try { dev.read(lba + i, 1, b, i * SECTOR) } catch (e: CardError) {} }
+        ByteArray(n * SECTOR).also { b -> for (i in 0 until n) try { dev.read(lba + i, 1, b, i * SECTOR) } catch (e: CardError) { missed += lba + i } }
     }
 
-    init { open() }
+    private val missed = java.util.TreeSet<Long>()
+
+    init {
+        open()
+        val at = volume?.start
+        if (at != null) unread += missed.filter { it == 0L || it in at until at + 24 }
+    }
 
     private fun open() {
         val first = soft(0, 1)
@@ -42,6 +65,7 @@ class Opening(val dev: Overlay) {
             }
         }
         // The table leads nowhere. The beginning of the file system says itself where it is
+        trace.step("Searching for the beginning of the file system")
         val at = search()
         if (adopted) { oldStart = at; return }
         if (at > 0 && boot(at)) {
@@ -78,6 +102,7 @@ class Opening(val dev: Overlay) {
         val end = minOf(131072L, dev.sectors - 24)
         var s = 1L
         while (s < end) {
+            trace.beat(s, end)
             val n = minOf(256L, end - s).toInt()
             val b = soft(s, n)
             for (i in 0 until n) {

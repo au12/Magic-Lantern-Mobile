@@ -2,6 +2,9 @@
 
 ## Ideas
 
+- Going on with a search after the reader was unplugged.
+- Picking which lost photos are put back.
+- A test that reads every sector, for a card that may be failing.
 - A list of phones and readers that work, from people's reports.
 - Newer Filmback and Magic Lantern without a new app. It would need the internet permission, which the app doesn't have.
 - More cameras. Each needs a Magic Lantern build and somebody who has the camera.

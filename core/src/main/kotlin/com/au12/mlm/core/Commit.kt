@@ -68,6 +68,9 @@ class Journal private constructor(val file: File, val label: String, val time: L
         }
     }
 
+    /** What a file is about, without reading all of it. */
+    class Head(val file: File, val label: String, val time: Long, val sectors: Long, val state: State)
+
     companion object {
         private const val MAGIC = 0x4D4C4D31 // MLM1
 
@@ -96,6 +99,13 @@ class Journal private constructor(val file: File, val label: String, val time: L
             if (!part.renameTo(file)) throw IOException("The phone has no room for the safety copy")
             return Journal(file, label, now, card.sectors, runs, 4)
         }
+
+        fun head(file: File): Head? = try {
+            java.io.DataInputStream(file.inputStream().buffered(1 shl 12)).use { f ->
+                require(f.readInt() == MAGIC); val state = State.entries.getOrElse(f.read()) { State.UNDONE }
+                val time = f.readLong(); val sectors = f.readLong(); Head(file, f.readUTF(), time, sectors, state)
+            }
+        } catch (e: IOException) { null } catch (e: IllegalArgumentException) { null }
 
         /** Null if the file isn't whole. */
         fun read(file: File): Journal? = try {

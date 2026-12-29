@@ -2,7 +2,7 @@ package com.au12.mlm.core
 
 /** The two ends of a USB cable. The app has one for Android; the tests have one that misbehaves. */
 interface Pipe {
-    /** Bytes that went through, or -1. */
+    /** Bytes that went through, -1 if the reader refused, or [LATE] if it didn't answer in time. */
     fun send(b: ByteArray, at: Int, n: Int): Int
     fun receive(b: ByteArray, at: Int, n: Int): Int
     fun clearSend()
@@ -11,8 +11,11 @@ interface Pipe {
     fun reset()
     /** The highest number of a slot. A reader with one slot says 0. */
     fun slots(): Int
+    /** How long to wait for an answer, in milliseconds. */
+    var patience: Int
     /** Is the reader still plugged in? */
-    val alive: Boolean
+    var alive: Boolean
+    companion object { const val LATE = -2 }
 }
 
 /**
@@ -42,24 +45,28 @@ class Reader(private val pipe: Pipe, private val log: (String) -> Unit = {}) {
         var tries = 0
         while (true) {
             try { return once(slot, cmd, data, at, n, out) } catch (e: Muddle) {
-                log("muddle: ${e.message}")
                 if (!pipe.alive) throw CardGone(cause = e)
-                if (++tries > 3) throw CardError("The reader doesn't answer as it should", cause = e)
-                recover()
+                tries++
+                log("${if (e.late) "No answer" else "Muddled answer"} (${e.message}), try $tries")
+                // a reader that only gets its answers wrong is worth more tries than one that says nothing
+                if (tries > (if (e.late) 1 else 3)) throw ReaderStuck("The reader has stopped answering. Unplug it, plug it in again, and try once more", e)
+                try { recover() } catch (x: Muddle) { throw ReaderStuck("The reader has stopped answering. Unplug it, plug it in again, and try once more", x) }
             }
         }
     }
 
-    private class Muddle(m: String) : java.io.IOException(m)
+    private class Muddle(m: String, val late: Boolean = false) : java.io.IOException(m)
 
     private fun once(slot: Int, cmd: ByteArray, data: ByteArray?, at: Int, n: Int, out: Boolean): Int {
         val w = ByteArray(31)
         w.p32(0, 0x43425355); w.p32(4, (tag++).toLong() and 0xffffffffL); w.p32(8, n.toLong())
         w.p8(12, if (out) 0 else 0x80); w.p8(13, slot); w.p8(14, cmd.size); cmd.copyInto(w, 15)
-        if (pipe.send(w, 0, 31) != 31) throw Muddle("command")
+        pipe.patience = if (out && n > 0 || cmd.u8(0) == 0x35) WRITE else if (cmd.u8(0) == 0x28 || cmd.u8(0) == 0x88) READ else SMALL
+        pipe.send(w, 0, 31).let { if (it != 31) throw Muddle("command", it == Pipe.LATE) }
         var done = 0
         while (done < n) {
             val k = if (out) pipe.send(data!!, at + done, n - done) else pipe.receive(data!!, at + done, n - done)
+            if (k == Pipe.LATE) throw Muddle("data, $done of $n bytes", true)
             if (k < 0) { if (out) pipe.clearSend() else pipe.clearReceive(); break } // it stopped the data: the status says why
             if (k == 0) break
             done += k
@@ -68,7 +75,8 @@ class Reader(private val pipe: Pipe, private val log: (String) -> Unit = {}) {
         val s = ByteArray(13)
         var got = pipe.receive(s, 0, 13)
         if (got == 0) got = pipe.receive(s, 0, 13)
-        if (got < 0) { pipe.clearReceive(); got = pipe.receive(s, 0, 13) }
+        if (got == -1) { pipe.clearReceive(); got = pipe.receive(s, 0, 13) }
+        if (got == Pipe.LATE) throw Muddle("status", true)
         if (got != 13 || s.u32(0) != 0x53425355L || s.u32(4) != w.u32(4)) throw Muddle("status $got")
         return when (s.u8(12)) {
             0 -> done
@@ -133,7 +141,7 @@ class Reader(private val pipe: Pipe, private val log: (String) -> Unit = {}) {
             } catch (e: Refused) {
                 if (e.noCard || e.changed) { turns[slot]++; throw CardGone("The card was taken out", e) }
                 if (e.locked) throw CardError("The card is locked. Move the little switch on its side", lba, e)
-                if (++tries > (if (e.again) 5 else 1)) throw CardError("Sector $lba can't be ${if (out) "written" else "read"} (${e.message})", lba, e)
+                if (++tries > (if (e.again) 5 else 1)) throw if (out) CardError("Sector $lba can't be written (${e.message})", lba, e) else BadPlace("Sector $lba can't be read (${e.message})", lba, e)
                 Thread.sleep(20)
             }
         }
@@ -154,5 +162,8 @@ class Reader(private val pipe: Pipe, private val log: (String) -> Unit = {}) {
 
     private fun be32(b: ByteArray, o: Int, v: Long) { for (i in 0 until 4) b.p8(o + i, (v ushr (24 - 8 * i)).toInt() and 0xff) }
 
-    companion object { const val PIECE = 128 }
+    companion object {
+        const val PIECE = 128
+        private const val READ = 6000; private const val WRITE = 20_000; private const val SMALL = 4000
+    }
 }

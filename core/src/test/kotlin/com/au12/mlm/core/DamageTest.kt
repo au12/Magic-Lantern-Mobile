@@ -35,6 +35,8 @@ class DamageTest {
         Kind("a folder's entry gone") { v, r -> v.drop(r.pick(dirs(v).filter { it.parent != null }), false) },
         Kind("a photo's entry gone") { v, r -> v.drop(r.pick(files(v).filter { Photos.isPhoto(it.name) }), false) },
         // on FAT32 this frees a part of the file, and the next one to write takes it
+        Kind("a folder called a file") { v, r -> v.turn(r.pick(dirs(v).filter { it.parent != null }), false) },
+        Kind("a photo called a folder") { v, r -> v.turn(r.pick(files(v).filter { Photos.isPhoto(it.name) }), true) },
         Kind("chain broken", 1) { v, r -> val c = v.chain(r.pick(files(v).filter { v.chain(it).clusters.size > 2 })).clusters; v.link(c[r.nextInt(c.size - 1)], if (v is ExFat) 0 else r.nextInt(3) - 2) },
         Kind("table sector wiped") { v, r -> fatWrite(v, r, ByteArray(SECTOR)) },
         Kind("table sector junk") { v, r -> fatWrite(v, r, junk(r)) },
@@ -63,6 +65,7 @@ class DamageTest {
         Kind("map wiped", 1) { v, _ -> v.dev.write((v as ExFat).lba(v.mapFirst), 1, ByteArray(SECTOR)) },
         Kind("map junk", 1) { v, r -> v.dev.write((v as ExFat).lba(v.mapFirst), 1, junk(r)) },
         Kind("map full") { v, _ -> v.dev.write((v as ExFat).lba(v.mapFirst), 1, ByteArray(SECTOR) { -1 }) },
+        Kind("main folder and map wiped") { v, _ -> v.dev.write(v.lba(v.root.first), 1, ByteArray(SECTOR)); v.dev.write((v as ExFat).lba(v.mapFirst), 1, ByteArray(SECTOR) { if (it == 0) 15 else 0 }) },
         Kind("capitals junk") { v, r -> v.dev.write((v as ExFat).lba(v.capsFirst) + 3, 1, junk(r)) },
         Kind("the main folder's first sector") { v, r -> v.dev.write(v.lba(v.root.first), 1, if (r.nextBoolean()) junk(r) else ByteArray(SECTOR)) },
         Kind("file's sum") { v, r -> val f = r.pick(files(v)); val c = v.chain(f.parent!!).clusters; val o = f.slot * 32; val s = v.lba(c[o / v.clusterBytes]) + o % v.clusterBytes / SECTOR; val b = v.dev.read(s); b.p8(o % SECTOR + 2, b.u8(o % SECTOR + 2) xor 0x40); v.dev.write(s, 1, b) },
@@ -82,7 +85,7 @@ class DamageTest {
         return card
     }
 
-    private fun run(blank: String, many: Boolean) {
+    private fun run(blank: String, many: Boolean, android: Boolean = false) {
         val base = base(blank, 7)
         val kit = if (blank == "fat32-1") Rig.five else Rig.eosr.mlOnly()
         val was = Rig.photos(base)
@@ -91,37 +94,57 @@ class DamageTest {
         val bad = ArrayList<String>()
         // where each photo lies: one that the damage itself has written over can't come back
         val places = Opening(Overlay(base)).volume!!.let { v -> files(v).filter { Photos.isPhoto(it.name) }.associate { n -> Rig.hash(v.bytes(n)) to v.chain(n).clusters.flatMap { c -> (0 until v.clusterSectors).map { v.lba(c) + it } } } }
-        var lostAll = 0; var overwritten = 0
+        var searched = 0; var lostAll = 0; var overwritten = 0
         val rounds = if (many) (0 until Rig.rounds).map { List(2 + r.nextInt(3)) { r.pick(kinds) } } else kinds.flatMap { k -> List(3) { listOf(k) } }
+        var refused = 0
+        val only = System.getProperty("mlm.only")?.toInt()
         for ((i, ks) in rounds.withIndex()) {
             val name = "$blank #$i " + ks.joinToString(" + ") { it.name }
             try {
                 val card = base.copy()
                 for (k in ks) { val o = Overlay(card); val v = Opening(o).volume ?: continue; try { k.doIt(v, r) } catch (e: IllegalArgumentException) { continue } catch (e: CardError) { continue }; Rig.apply(o, card) }
-                val c = Checkup(card, kit)
+                if (android) { // the damaged card is plugged into a phone, which "repairs" it first
+                    val v = Opening(Overlay(card)).volume ?: continue
+                    if (card.read(v.start).text(3, 8) != "EXFAT   " && card.read(v.start).text(82, 5) != "FAT32") continue // not mounted at all
+                    val (code, out) = if (v is ExFat) Rig.android(card, v.start, card.read(v.start).u64(72).takeIf { it in 1..card.sectors } ?: continue, "fsck.exfat", "-y") else continue
+                    if (only == i) println("fsck.exfat -y: $code\n$out")
+                    if (code > 1) refused++
+                }
+                // -Dmlm.only=59: only this card, with everything said about it
+                if (only != null && only != i) continue
+                val say = if (only == null) Trace() else Trace(out = { l -> println("${l.tag} ${l.text} | ${l.tech}") })
+                var c = Checkup(card, kit, trace = say)
+                // what the app asks for then
+                if (c.needsSearch || c.unseen > 0) { searched++; c = Checkup(card, kit, Wish(search = Wish.ALL), c.seen, say) }
+                if (android && c.older > 0) c = Checkup(card, kit, Wish(search = Wish.ALL, deleted = true), c.seen, say)
                 if (c.volume == null) { bad += "$name: no volume"; continue }
                 val f = File.createTempFile("journal", "")
                 val damaged = card.copy()
                 val j = c.plan(f, "test"); j.write(card)
                 val said = Rig.fsck(card)
                 if (said.isNotEmpty()) bad += "$name: fsck: ${said.take(300)} | ${c.findings.map { it.id }}"
-                val again = Checkup(card, kit)
+                val again = Checkup(card, kit, trace = say)
                 if (!again.healthy) bad += "$name: first ${c.findings.map { it.id + "(" + it.detail + ")" }} still ${again.findings.map { it.id + "(" + it.detail + ")" }}"
                 val now = Rig.photos(card)
                 val (dead, lost) = (was.keys - now.keys).partition { h -> places[h]!!.any { !base.read(it).contentEquals(damaged.read(it)) } }
                 overwritten += dead.size
-                lostAll += lost.size
-                if (lost.size > ks.sumOf { it.mayLose }) bad += "$name: lost ${lost.size}: ${lost.map { was[it] }.take(4)} | ${c.findings.map { it.id }}"
+                // Android rounds the length of a small photo up to a whole cluster. There is only something behind its end then
+                val rounded = if (android && lost.isNotEmpty()) { val v = Opening(Overlay(card)).volume!!; val all = files(v).filter { Photos.isPhoto(it.name) }.map { v.bytes(it) }; val o = Opening(Overlay(base)).volume!!
+                    lost.count { h -> val a = o.bytes(o.find(was[h]!!)!!); all.any { b -> b.size >= a.size && a.indices.all { a[it] == b[it] } } } } else 0
+                lostAll += lost.size - rounded
+                if (lost.size - rounded > ks.sumOf { it.mayLose }) bad += "$name: lost ${lost.size}: ${lost.map { was[it] }.take(4)} | ${c.findings.map { it.id }}"
                 if (i % 5 == 0) { Journal.read(f)!!.undo(card); for (s in damaged.used + card.used) if (!damaged.read(s).contentEquals(card.read(s))) { bad += "$name: undo differs at $s"; break } }
                 f.delete()
             } catch (e: Exception) { bad += "$name: $e ${e.stackTrace.filter { it.className.contains("mlm") }.take(4)}" }
         }
-        println("$blank, ${if (many) "several at once" else "one by one"}: ${rounds.size} cards, ${bad.size} bad, $lostAll photos lost and $overwritten written over by the damage, of ${rounds.size * was.size}")
+        println("$blank, ${if (many) "several at once" else "one by one"}: ${rounds.size} cards, ${bad.size} bad, $searched searched, $lostAll photos lost and $overwritten written over by the damage, of ${rounds.size * was.size}${if (android) ", $refused refused by Android" else ""}")
         for (b in bad.take(25)) println("  $b")
         assertEquals(0, bad.size)
     }
 
     @Test fun exfatOne() = run("exfat-8", false)
+    @Test fun androidOne() = run("exfat-8", false, true)
+    @Test fun androidMany() = run("exfat-8", true, true)
     @Test fun exfatMany() = run("exfat-8", true)
     @Test fun largeOne() = run("exfat-128", false)
     @Test fun fatOne() = run("fat32-1", false)

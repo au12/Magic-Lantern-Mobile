@@ -35,6 +35,29 @@ object Rig {
     private val NOT = listOf("differences between boot sector and its backup", "stored in boot sector and different", "Checking ", "mostly harmless", "Bad short file name", "Reclaimed", "Free cluster summary wrong", "rphaned long file name")
     private val FAT = listOf("lost", "orphan", "reclaim", "contains a free cluster", "shares", "bad ", "truncat", "differ", "dirty", "wrong", "corrupt", "Free cluster summary", "start does point", "exceeds", "loop", "Unused", "size is", "duplicate", "has a large", "contains an invalid")
 
+    /**
+     * Lets one of Android's own programs work on the card's partition, as it does when a card is plugged in.
+     * It is the same program: vold calls fsck.exfat -y (exfatprogs) each time, and mkfs.exfat -n External to format.
+     */
+    fun android(card: MemoryBlocks, start: Long, length: Long, vararg cmd: String): Pair<Int, String> {
+        val f = File.createTempFile("card", ".img")
+        try {
+            val before = card.used.filter { it >= start && it < start + length }.toLongArray()
+            RandomAccessFile(f, "rw").use { r -> r.setLength(length * SECTOR); for (s in before) { r.seek((s - start) * SECTOR); r.write(card.read(s)) } }
+            val p = ProcessBuilder(*cmd, f.path).redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText(); val code = p.waitFor()
+            RandomAccessFile(f, "r").use { r ->
+                val b = ByteArray(SECTOR); val had = before.toHashSet()
+                // everything it writes is at the front, or where something was already
+                for (s in (0 until minOf(60_000L, length)).asSequence() + before.asSequence().map { it - start }.filter { it >= 60_000 }) {
+                    r.seek(s * SECTOR); r.readFully(b)
+                    if (if (start + s in had) !b.contentEquals(card.read(start + s)) else b.any { it != 0.toByte() }) card.write(start + s, 1, b)
+                }
+            }
+            return code to out
+        } finally { f.delete() }
+    }
+
     fun hash(b: ByteArray) = MessageDigest.getInstance("SHA-1").digest(b).joinToString("") { "%02x".format(it) }.take(16)
 
     /** Every photo on the card by content, with its name. */

@@ -11,6 +11,8 @@ import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
+import android.os.SystemClock
+import android.os.storage.StorageManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import com.au12.mlm.core.Pipe
@@ -25,8 +27,17 @@ class AndroidPipe private constructor(
 ) : Pipe {
     @Volatile override var alive = true
 
-    override fun send(b: ByteArray, at: Int, n: Int): Int = connection.bulkTransfer(sender, b, at, minOf(n, PIECE), 20_000)
-    override fun receive(b: ByteArray, at: Int, n: Int): Int = connection.bulkTransfer(receiver, b, at, minOf(n, PIECE), 20_000)
+    @Volatile override var patience = 5000
+
+    /** Android says -1 for a refusal and for an answer that never came. The clock tells them apart. */
+    private fun move(end: UsbEndpoint, b: ByteArray, at: Int, n: Int): Int {
+        if (!alive) return -1
+        val t = SystemClock.elapsedRealtime()
+        val k = connection.bulkTransfer(end, b, at, minOf(n, PIECE), patience)
+        return if (k < 0 && SystemClock.elapsedRealtime() - t > patience * 9 / 10) Pipe.LATE else k
+    }
+    override fun send(b: ByteArray, at: Int, n: Int) = move(sender, b, at, n)
+    override fun receive(b: ByteArray, at: Int, n: Int) = move(receiver, b, at, n)
     override fun clearSend() { connection.controlTransfer(0x02, 1, 0, sender.address, null, 0, 1000) }
     override fun clearReceive() { connection.controlTransfer(0x02, 1, 0, receiver.address, null, 0, 1000) }
     override fun reset() { connection.controlTransfer(0x21, 0xFF, 0, face.id, null, 0, 2000); Thread.sleep(100) }
@@ -72,6 +83,8 @@ interface Ports {
     fun ask(p: Port)
     fun open(p: Port): Pipe?
     fun close(p: Pipe) {}
+    /** Memory cards and USB disks that Android has open itself, as far as it says. */
+    fun mounted(): List<String> = emptyList()
 }
 
 /** Notices readers that come and go, and asks for them. */
@@ -105,6 +118,9 @@ class Readers(private val context: Context) : Ports {
     }
     override fun open(p: Port): Pipe? = manager?.let { AndroidPipe.open(it, p.device ?: return null) }
     override fun close(p: Pipe) { (p as? AndroidPipe)?.close() }
+    override fun mounted(): List<String> = try {
+        context.getSystemService(StorageManager::class.java).storageVolumes.filter { it.isRemovable }.map { it.state }
+    } catch (_: RuntimeException) { emptyList() }
 
     companion object { fun port(d: UsbDevice) = Port(d.deviceName, "vendor %04x product %04x".format(d.vendorId, d.productId), d) }
 }

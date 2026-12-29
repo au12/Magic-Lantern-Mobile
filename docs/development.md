@@ -8,15 +8,17 @@
   - `Opening.kt`: the start of a card. `Doctor.kt`: the rest of the repairs. `Photos.kt`: is this a whole photo, and what is in it?
   - `Kit.kt`: what goes on a card, and modules. `Flags.kt`: Magic Lantern's mark.
   - `Checkup.kt`: all of it in the right order, with the proof that no photo is touched. `Commit.kt`: the one way onto a card.
+  - `Trace.kt`: the log, and `Watched`, which gives up on a card that fails again and again.
   - `Reader.kt`: the USB card reader. `Practice.kt`: the practice card.
   - `src/fake`: a card reader as a program, for the tests.
-- `app/`: Android. `Bench.kt` does the work, one thing after the other, and `State.kt` is all that a page can know. `ui/Stage.kt` draws the lantern and the card, `ui/Look.kt` has colors, buttons and signs, `ui/Pages.kt` the pages.
+- `app/`: Android. `Bench.kt` does the work, one thing after the other, and `State.kt` is all that a page can know. `ui/Stage.kt` draws the phone, the reader and the card, `ui/Look.kt` has colors, buttons and signs, `ui/Pages.kt` the pages.
 - `kits/`: the packages for the cards. `tools/icon.py` draws the icon, `tools/blank-cards.py` makes the freshly formatted cards, `tools/pictures.sh` takes the pictures.
 
 ## Build and test
 
-    ./gradlew :core:test                    # needs exfatprogs and dosfstools for the second opinion
+    ./gradlew :core:test                    # needs exfatprogs, dosfstools and gdisk
     ./gradlew :core:test -Dmlm.rounds=5000 -Dmlm.seed=77 --tests '*DamageTest*'
+    ./gradlew :core:test -Dmlm.seed=77 -Dmlm.only=59 --tests '*DamageTest.exfatMany'     # one card, with its log
     ./gradlew :app:testDebugUnitTest :app:lintDebug
     ./gradlew :app:assembleDebug
     tools/pictures.sh                       # after a change to a page. Look at them
@@ -24,6 +26,12 @@
 `core` builds without an Android SDK.
 
 A failed round of `DamageTest` prints its number, and the same seed does the same damage again.
+
+## How long things take
+
+A read through a USB reader takes about 1.7 ms, however short it is. `ScaleTest` counts them on a full 128 GB card. The quick check may take 5,000 looks at space without a file (`Doctor.LITTLE`), and everything longer has to be asked for (`Wish.search`). A step that can take more than a second calls `Trace.beat`, so that the page shows how far it is and *Stop* works.
+
+A command that gets no answer for 6 seconds is tried once more, then the reader counts as stuck (`ReaderStuck`). `Bench` looks after each job from outside and writes a `WAIT` line after 3 seconds.
 
 ## A new camera
 

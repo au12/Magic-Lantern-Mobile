@@ -28,25 +28,17 @@ class ExFat(dev: Overlay, start: Long) : Volume(dev, start) {
         val n = last + 1
         val raw = ByteArray(((n * 4L + SECTOR - 1) / SECTOR * SECTOR).toInt())
         var s = 0; val total = raw.size / SECTOR
-        while (s < total) { val k = minOf(256, total - s); readSoft(fatAt + s, k, raw, s * SECTOR); s += k }
+        while (s < total) { val k = minOf(256, total - s); tableRead(fatAt + s, k, raw, s * SECTOR); s += k }
         table = IntArray(n) { val v = raw.u32(it * 4); if (v >= 0xFFFFFFF8L) END else if (v == 0xFFFFFFF7L) BAD else if (v > last || v == 1L) TORN else v.toInt() }
         var c = root.first; var k = 0
         while (valid(c) && k < 4096) { k++; c = table[c] }
         findSystem()
     }
 
-    /** Sectors that can't be read count as empty here: the doctor says so. */
-    var unreadable = 0; private set
-    private fun readSoft(lba: Long, count: Int, into: ByteArray, at: Int) {
-        try { dev.read(lba, count, into, at) } catch (e: CardError) {
-            for (i in 0 until count) try { dev.read(lba + i, 1, into, at + i * SECTOR) } catch (e: CardError) { unreadable++ }
-        }
-    }
-
     private fun findSystem() {
-        val b = try { bytes(root) } catch (e: CardError) { return }
+        val b = try { soft = true; bytes(root) } finally { soft = false }
         for (i in 0 until b.size / 32) when (b.u8(i * 32)) {
-            0x81 -> if (b.u8(i * 32 + 1) and 1 == 0) { mapFirst = b.u32(i * 32 + 20).toInt(); mapSize = b.u64(i * 32 + 24) }
+            0x81 -> if (b.u8(i * 32 + 1) and 1 == 0 && !(mapFirst != 0 && loadMap())) { mapFirst = b.u32(i * 32 + 20).toInt(); mapSize = b.u64(i * 32 + 24) }
             0x82 -> { capsSum = b.u32(i * 32 + 4); capsFirst = b.u32(i * 32 + 20).toInt(); capsSize = b.u64(i * 32 + 24) }
         }
         if (loadMap()) { mapFound = true; return }
@@ -69,7 +61,7 @@ class ExFat(dev: Overlay, start: Long) : Volume(dev, start) {
         val c = system(mapFirst, mapSize) ?: return false
         mapClusters = c
         map = ByteArray(c.size * clusterBytes)
-        c.forEachIndexed { i, x -> readSoft(lba(x), clusterSectors, map, i * clusterBytes) }
+        c.forEachIndexed { i, x -> tableRead(lba(x), clusterSectors, map, i * clusterBytes) }
         return true
     }
 
@@ -89,7 +81,8 @@ class ExFat(dev: Overlay, start: Long) : Volume(dev, start) {
 
     fun capsGood(): Boolean {
         val c = capsOwn(); if (c.isEmpty()) return false
-        val b = try { bytes(Node("", false, capsFirst, capsSize, capsSize, false, root, 0, 0), chain = c) } catch (e: CardError) { return false }
+        val was = soft; soft = false
+        val b = try { bytes(Node("", false, capsFirst, capsSize, capsSize, false, root, 0, 0), chain = c) } catch (e: CardError) { unread += e.lba; return false } finally { soft = was }
         return b.size.toLong() == capsSize && sum32(b, 0, b.size, 0) == capsSum
     }
 
@@ -104,6 +97,7 @@ class ExFat(dev: Overlay, start: Long) : Volume(dev, start) {
     override fun used(c: Int): Boolean { val i = c - 2; return map.isEmpty() || map[i shr 3].toInt() shr (i and 7) and 1 == 1 }
 
     override fun mark(c: Int, used: Boolean) {
+        if (map.isEmpty()) return // there is no map yet
         val i = c - 2; val o = i shr 3
         val v = if (used) map.u8(o) or (1 shl (i and 7)) else map.u8(o) and (1 shl (i and 7)).inv()
         if (v == map.u8(o)) return
@@ -112,21 +106,32 @@ class ExFat(dev: Overlay, start: Long) : Volume(dev, start) {
         dev.write(lba(mapClusters[s / clusterSectors]) + s % clusterSectors, 1, map, s * SECTOR)
     }
 
-    /** A new map of used clusters, made from what is really used. */
-    fun newMap(owned: (Int) -> Boolean) {
+    /** Writes the whole map anew: the numbers in [taken] are used, all others are free. */
+    fun setMap(taken: java.util.BitSet) {
+        val b = ByteArray(map.size)
+        var c = taken.nextSetBit(2)
+        while (c in 2..last) { val i = c - 2; b.p8(i shr 3, b.u8(i shr 3) or (1 shl (i and 7))); c = taken.nextSetBit(c + 1) }
+        mapClusters.forEachIndexed { i, x ->
+            for (s in 0 until clusterSectors) {
+                val o = i * clusterBytes + s * SECTOR
+                if (!java.util.Arrays.equals(b, o, o + SECTOR, map, o, o + SECTOR)) dev.write(lba(x) + s, 1, b, o)
+            }
+        }
+        map = b
+    }
+
+    /** A place for a new map of used clusters, where [fits] says that nothing else can be. After it come [setMap] and [enterMap]. */
+    fun newMap(fits: (Int) -> Boolean) {
         val need = (last - 1 + 7) / 8L
         val k = clustersFor(need)
         var at = 0
         // where cameras put it, and where the old one most likely was
-        search@ for (c in 2..last - k + 1) { for (i in 0 until k) if (owned(c + i)) continue@search; at = c; break }
+        search@ for (c in 2..last - k + 1) { for (i in 0 until k) if (!fits(c + i)) continue@search; at = c; break }
         if (at == 0) throw CardFull()
         mapFirst = at; mapSize = need
         mapClusters = IntArray(k) { at + it }
         map = ByteArray(k * clusterBytes)
-        for (c in 2..last) if (owned(c) || c in at until at + k) { val i = c - 2; map.p8(i shr 3, map.u8(i shr 3) or (1 shl (i and 7))) }
         mapClusters.forEachIndexed { i, c -> dev.write(lba(c), clusterSectors, map, i * clusterBytes) }
-        chainUp(mapClusters)
-        systemEntry(0x81, ByteArray(32).also { it.p8(0, 0x81); it.p32(20, at.toLong()); it.p64(24, need) })
     }
 
     /** The standard table of capital letters. */
@@ -142,7 +147,9 @@ class ExFat(dev: Overlay, start: Long) : Volume(dev, start) {
     private fun systemEntry(type: Int, e: ByteArray) {
         val chain = chain(root).clusters
         val b = bytes(root, chain = chain)
-        for (i in 0 until b.size / 32) if (b.u8(i * 32) == type) { patch(chain, i * 32, e); return }
+        val all = (0 until b.size / 32).filter { b.u8(it * 32) == type }
+        for (i in all.drop(1)) patch(chain, i * 32, byteArrayOf((type and 0x7f).toByte())) // there is only one of each
+        if (all.isNotEmpty()) { patch(chain, all[0] * 32, e); return }
         val (at, c) = room(root, 1)
         patch(c, at * 32, e)
     }
@@ -313,6 +320,14 @@ class ExFat(dev: Overlay, start: Long) : Volume(dev, start) {
     override fun fillGap(dir: Node, at: Int, count: Int) = blank(dir, at, count)
 
     override fun update(node: Node) = update(node, null)
+
+    override fun turn(node: Node, dir: Boolean) {
+        val chain = chain(node.parent!!).clusters
+        val b = bytes(node.parent, node.slot * 32L, node.slots * 32, chain)
+        b.p8(4, if (dir) b.u8(4) or 0x10 else b.u8(4) and 0xEF)
+        b.p16(2, sum16(b, 0, b.size))
+        patch(chain, node.slot * 32, b)
+    }
 
     private fun update(node: Node, time: Long?) {
         val dir = node.parent!!

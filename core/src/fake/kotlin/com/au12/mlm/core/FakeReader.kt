@@ -13,12 +13,21 @@ class FakeReader(var card: MemoryBlocks?, private val r: Random = Random(1), pri
     /** Another card, put in so quickly that nobody saw the slot empty. */
     fun swap(c: MemoryBlocks) { card = c; swapped = true }
     private var wedged = false
+    override var patience = 1000
+    /** From this command on it says nothing any more. -1: never. [waits] is called for each wait that ends without an answer. */
+    var deadAfter = -1L
+    var commands = 0L; private set
+    var waits: (Int) -> Unit = {}
+    private fun late(): Int { waits(patience); return Pipe.LATE }
 
     private fun oops() = trouble > 0 && r.nextInt(trouble) == 0
 
     override fun send(b: ByteArray, at: Int, n: Int): Int {
-        if (!alive || wedged) return -1
+        if (!alive) return -1
+        if (deadAfter in 0..commands) return late()
+        if (wedged) return -1
         if (status == -1) {
+            if (n == 31) commands++
             if (n != 31 || b.u32(at) != 0x43425355L) return -1
             if (oops()) { wedged = true; return if (r.nextBoolean()) 31 else -1 }
             tag = b.u32(at + 4); left = b.u32(at + 8).toInt(); out = b.u8(at + 12) == 0
@@ -61,7 +70,9 @@ class FakeReader(var card: MemoryBlocks?, private val r: Random = Random(1), pri
     }
 
     override fun receive(b: ByteArray, at: Int, n: Int): Int {
-        if (!alive || wedged) return -1
+        if (!alive) return -1
+        if (deadAfter in 0 until commands) return late()
+        if (wedged) return -1
         if (halted) return -1
         if (status in 0..1 && !out && pos < data.size) {
             if (oops()) { wedged = true; return -1 }

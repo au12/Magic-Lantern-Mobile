@@ -3,9 +3,12 @@ package com.au12.mlm.core
 import java.io.File
 import java.util.BitSet
 
-/** Everything there is to know about a card, and what has to change on it. The card is only read here. */
-class Checkup(private val card: Blocks, private val choose: (model: String?, v: Volume) -> Kit?, private val step: (String) -> Unit = {}) {
-    constructor(card: Blocks, kit: Kit?, step: (String) -> Unit = {}) : this(card, { _, _ -> kit }, step)
+/**
+ * Everything there is to know about a card, and what would have to change on it. The card is only read here.
+ * [wish]: what is to be done about it. With another wish, a new one is made; [seen] keeps it from reading things twice.
+ */
+class Checkup(private val card: Blocks, private val choose: (model: String?, v: Volume) -> Kit?, val wish: Wish = Wish(), val seen: Searched = Searched(), private val trace: Trace = Trace()) {
+    constructor(card: Blocks, kit: Kit?, wish: Wish = Wish(), seen: Searched = Searched(), trace: Trace = Trace()) : this(card, { _, _ -> kit }, wish, seen, trace)
 
     /** What was chosen to go on the card. */
     var kit: Kit? = null; private set
@@ -20,28 +23,77 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
     var flags = Flags.State.NONE; private set
     /** The camera that took the newest photo. */
     var camera: String? = null; private set
+    /** Parts of the card's own lists can't be read. Nothing may be changed on it. */
+    var incomplete = false; private set
+    /** Nothing can be repaired before the space that belongs to no file has been searched. */
+    var needsSearch = false; private set
+    /** Bytes that belong to no file, and that nobody has looked at. */
+    var unseen = 0L; private set
+    /** Bytes that are marked as used, but hold nothing that could be found. */
+    var spare = 0L; private set
+    /** The largest of these is what a camera sees as free. */
+    var free = 0L; private set
+    /** Empty folders that a phone has left. */
+    var leftovers = 0; private set
+    /** Photos that lie in the free space: deleted, or left from before the card was formatted. */
+    var older = 0; private set
     private var before: List<Pair<Node, IntArray>> = emptyList()
+    private var guard = BitSet()
 
     init {
-        step("Finding the card's files")
-        opening = Opening(overlay)
+        trace.step("Finding the file system", "${card.sectors} sectors, ${Trace.size(card.sectors * SECTOR)}")
+        opening = Opening(overlay, trace)
         findings += opening.findings
-        opening.volume?.let { examine(it) }
+        val v = opening.volume
+        if (v == null) trace.say("WARN", "No file system that a camera knows")
+        else {
+            trace.say("OK", "${v.kind}, clusters of ${v.clusterBytes / 1024} KB", "starts at lba ${v.start}, data at ${v.heap}, clusters 2 to ${v.last}")
+            if (opening.unread.isNotEmpty()) leave(v, opening.unread)
+            // a repair needed something that can't be read: then there is no repair
+            else try { examine(v) } catch (e: BadPlace) { leave(v, listOf(e.lba)) }
+        }
+        for (f in findings) trace.say(if (f.weight == Weight.SMALL) "NOTE" else "FOUND", f.what, f.tech)
+    }
+
+    /** Nothing is repaired. What can be read of the card can still be copied. */
+    private fun leave(v: Volume, where: Collection<Long>) {
+        incomplete = true
+        overlay.forget()
+        findings.clear()
+        findings += Finding("unread", Weight.STOPS, "A part of the card's own lists can't be read, so nothing will be changed on it",
+            "Check again. If it stays like this, copy your photos to the phone and replace the card", false, "lba " + where.take(8).joinToString())
+        volume = Opening(overlay).volume?.also { it.soft = true } ?: v
+        overlay.forget()
     }
 
     private fun examine(first: Volume) {
         var v = first
-        val d = Doctor(v, step)
+        val d = Doctor(v, trace, wish, seen)
         d.run()
-        before = d.before.filter { it.second.firstOrNull() !in d.moved }
-        findings += d.findings
         photos = d.photos; files = d.files
+        unseen = d.unseen; spare = d.spare; leftovers = d.leftovers; older = d.older
+        if (d.incomplete) return leave(v, v.unread)
+        before = d.before.filter { it.second.firstOrNull() !in d.moved }
+        guard = d.guard
+        findings += d.findings
+        if (d.needs) {
+            needsSearch = true
+            overlay.forget()
+            findings.removeAll { it.id == "unmarked" }
+            findings += Finding("map", Weight.STOPS, "The card's map of used space is wrong, so new photos could overwrite old ones", "Search the space that belongs to no file, then draw the map again")
+            volume = Opening(overlay).volume
+            overlay.forget()
+            return
+        }
         // What one repair uncovers, the next one finds
+        if (!overlay.isClean) trace.step("Checking the repaired state, still in memory")
         for (round in 0 until 5) {
             val again = Opening(overlay)
             v = again.volume ?: throw CardError("The repair didn't work out. Nothing on the card was changed")
-            val more = Doctor(v)
+            for (c in 2..v.last) if (guard.get(c) && !v.used(c)) v.doubt.set(c)
+            val more = Doctor(v, trace, wish, seen, true)
             more.run()
+            if (more.incomplete) return leave(v, v.unread)
             photos = more.photos; files = more.files
             val new = (again.findings + more.findings).filter { it.fixed }
             if (new.isEmpty()) break
@@ -50,13 +102,14 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
         }
         // from here on, on a card that is in order
         v = Opening(overlay).volume!!
+        for (c in 2..v.last) if (guard.get(c) && !v.used(c)) v.doubt.set(c)
         volume = v
         camera = newestCamera(v)
         flags = Flags.read(v)
         kit = choose(camera, v)
-        kit?.let { starting(v, it) }
-        step("Making sure that no photo changes")
-        prove(v)
+        starting(v, kit)
+        free = v.freeClusters().toLong() * v.clusterBytes
+        if (!overlay.isClean) { trace.step("Proving that no photo is touched"); prove(v); trace.say("OK", "None of the ${overlay.dirtySectors.size} sectors to write belongs to a photo") }
     }
 
     private fun newestCamera(v: Volume): String? {
@@ -66,14 +119,25 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
         return null
     }
 
-    private fun starting(v: Volume, kit: Kit) {
-        step("Comparing Magic Lantern and Filmback")
-        val s = kit.compare(v)
+    private fun starting(v: Volume, kit: Kit?) {
+        if (kit != null && wish.install) files(v, kit)
+        // a camera that is told to start from the card, and finds nothing to start, only hangs
+        val starter = v.find("autoexec.bin").let { it != null && !it.dir && it.size > 0 }
+        if (flags != Flags.State.START && wish.flags && starter) {
+            findings += Finding("flags", Weight.STOPS, "The card isn't marked as one that a camera may start from", "Mark it")
+            Flags.write(v, Flags.State.START)
+        }
+        if (!overlay.isClean) v.finish()
+    }
+
+    private fun files(v: Volume, kit: Kit) {
+        trace.step("Comparing the files of Magic Lantern and Filmback", "${kit.files.size} files")
+        val s = kit.compare(v, seen.same)
         state = s
         val need = s.missing + s.other
         fun some(l: List<String>) = l.take(6).joinToString() + if (l.size > 6) ", and ${l.size - 6} more" else ""
         if (need.isNotEmpty() || s.stray.isNotEmpty()) {
-            val room = v.freeClusters().toLong() * v.clusterBytes
+            val room = (2..v.last).count { !v.used(it) && !v.doubt.get(it) }.toLong() * v.clusterBytes
             val bytes = need.sumOf { (kit.files.getValue(it).size + v.clusterBytes - 1L) / v.clusterBytes * v.clusterBytes } + 12L * v.clusterBytes
             if (bytes > room) findings += Finding("full", Weight.STOPS, "The card is too full for Magic Lantern", "Delete something on it: ${(bytes - room) / 1_000_000 + 1} MB are needed", false)
             else {
@@ -90,11 +154,6 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
                 kit.install(v, s)
             }
         }
-        if (flags != Flags.State.START) {
-            findings += Finding("flags", Weight.STOPS, "The card isn't marked as one that a camera may start from", "Mark it")
-            Flags.write(v, Flags.State.START)
-        }
-        if (!overlay.isClean) v.finish()
     }
 
     /**
@@ -102,12 +161,13 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
      * place and length. If that isn't so, there is a mistake in here, and the card stays as it is.
      */
     private fun prove(v: Volume) {
-        val ours = { p: String -> p.startsWith("ML/", true) || p.startsWith("FILMBACK/", true) || !p.contains('/') || p.startsWith("Android/", true) || p.startsWith("LOST.DIR/", true) || p.startsWith("LOST+FOUND/", true) }
+        val ours = { p: String -> p.startsWith("ML/", true) || p.startsWith("FILMBACK/", true) || !p.contains('/') || p.startsWith("Android/", true) || p.startsWith("LOST.DIR/", true) || p.startsWith("LOST+FOUND/", true) || p.substringAfterLast('/').lowercase() in Doctor.MARKS }
         val keep = BitSet()
         for ((n, c) in before) if (Photos.isPhoto(n.name) || !ours(n.path)) for (x in c) keep.set(x)
         for (s in overlay.dirtySectors) if (s >= v.heap) {
             val c = ((s - v.heap) / v.clusterSectors).toInt() + 2
-            if (keep.get(c)) throw CardError("This repair would have touched a photo. Nothing on the card was changed", s)
+            if (keep.get(c) || guard.get(c)) trace.say("FAIL", "A sector of a photo would have been written", "lba $s, cluster $c, ${if (keep.get(c)) before.firstOrNull { c in it.second }?.first?.path else "in the free space"}")
+            if (keep.get(c) || guard.get(c)) throw CardError("This repair would have touched a photo. Nothing on the card was changed", s)
         }
         val after = HashMap<Int, IntArray>()
         fun walk(d: Node, deep: Int) { for (n in v.list(d).nodes) if (n.dir) { if (deep < 24) walk(n, deep + 1) } else if (n.first != 0) after[n.first] = v.chain(n).clusters }
@@ -119,7 +179,7 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
 
     val issues get() = findings.filter { it.weight != Weight.SMALL }
     val changes get() = overlay.changes()
-    val healthy get() = overlay.isClean && findings.none { it.weight != Weight.SMALL }
+    val healthy get() = !incomplete && !needsSearch && overlay.isClean && findings.none { it.weight != Weight.SMALL }
 
     fun plan(file: File, label: String): Journal = Journal.plan(card, changes, volume?.heap ?: 0, label, file)
 }

@@ -2,20 +2,15 @@ package com.au12.mlm.ui
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -26,274 +21,206 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
 import com.au12.mlm.Mood
-import kotlinx.coroutines.launch
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
-import kotlin.random.Random
 
-/** What the lantern shows in its circle of light. */
+/** What the picture on the first page is about. */
 enum class Show { PLUG, INSERT, CARD, BYE }
 
 /**
- * The old projector that gives Magic Lantern its name throws its light on the wall, and in it is the card: with a face,
- * because it is easier to see from a face than from a word how a card is doing.
+ * How things are connected, or how the card is doing. The two drawings of the reader are to scale: a phone from the
+ * front with its USB-C port in the lower edge, a reader that hangs straight below it, an SD card that goes in from
+ * below with its contacts first. They show the movement twice and then stand still.
  */
-@Composable fun Stage(show: Show, mood: Mood, label: String, progress: Float?, modifier: Modifier = Modifier, words: String = "") {
+@Composable fun Stage(show: Show, mood: Mood, label: String, compact: Boolean, modifier: Modifier = Modifier, words: String = "") {
     val p = paint
     val motion = LocalMotion.current
-    val pose = LocalPose.current
     val measurer = rememberTextMeasurer()
-    // one clock for everything that goes on and on, in seconds
-    var t by remember { mutableFloatStateOf(1.2f) }
-    if (motion) LaunchedEffect(Unit) { val start = withFrameNanos { it }; while (true) withFrameNanos { t = 1.2f + (it - start) / 1e9f } }
-
-    val here = remember { Animatable(if (show == Show.CARD) 1f else 0f) }
+    val go = remember(show) { Animatable(if (motion && (show == Show.PLUG || show == Show.INSERT)) 0f else 1f) }
     LaunchedEffect(show) {
-        if (!motion) here.snapTo(if (show == Show.CARD) 1f else 0f)
-        else if (show == Show.CARD) here.animateTo(1f, spring(0.55f, 180f)) else here.animateTo(0f, tween(260))
+        if (motion && (show == Show.PLUG || show == Show.INSERT)) repeat(2) { go.snapTo(0f); kotlinx.coroutines.delay(500); go.animateTo(1f, tween(900, easing = FastOutSlowInEasing)); kotlinx.coroutines.delay(1400) }
     }
-    val hop = remember { Animatable(0f) }
-    val turn = remember { Animatable(0f) }
-    val paper = remember { Animatable(1f) }
-    LaunchedEffect(mood) {
-        if (!motion) { paper.snapTo(if (pose && mood == Mood.PROUD) 0.3f else 1f); return@LaunchedEffect }
-        if (mood == Mood.PROUD) {
-            launch { paper.snapTo(0f); paper.animateTo(1f, tween(2600, easing = LinearEasing)) }
-            repeat(2) { hop.animateTo(1f, tween(190, easing = FastOutSlowInEasing)); hop.animateTo(0f, tween(170, easing = FastOutLinearInEasing)) }
-        } else if (mood == Mood.WORRIED) repeat(3) { turn.animateTo(5f, tween(70)); turn.animateTo(-5f, tween(70)); turn.animateTo(0f, tween(70)) }
-    }
-    val scope = rememberCoroutineScope()
-    val glow by animateFloatAsState(if (show == Show.BYE) 0.35f else if (mood == Mood.SLEEPY) 0.8f else 1f, tween(500), label = "glow")
-    val bits = remember { Random(4).let { r -> List(46) { Bit(r.nextFloat(), r.nextFloat(), r.nextFloat(), r.nextInt(5), r.nextFloat()) } } }
+    val mark = remember(mood) { Animatable(if (motion && mood == Mood.VERIFIED) 0f else 1f) }
+    LaunchedEffect(mood) { mark.animateTo(1f, tween(300)) }
 
-    Canvas(modifier.semantics { contentDescription = words }.clickable(remember { MutableInteractionSource() }, null) {
-        if (motion) scope.launch { hop.animateTo(0.5f, tween(120)); hop.animateTo(0f, spring(0.35f, 300f)) }
-    }) {
-        val w = size.width; val h = size.height
-        val r = min(w * 0.36f, h * 0.40f)
-        val k = r / 150f
-        // lantern and light stay together, in the middle of the room there is
-        val far = min(h - 50 * k - r * 1.1f, r * 2.05f)
-        val top = r * 1.1f + max(0f, (h - 50 * k - r * 1.1f - far) * 0.55f)
-        val c = Offset(w * 0.5f + r * 0.22f, top)
-        val lens = Offset(w * 0.5f - r * 0.62f, top + far)
-        val flicker = 1f + if (motion) 0.03f * sin(t * 9f) * sin(t * 3.1f) else 0f
-        light(p, lens, c, r, glow * flicker)
-        lantern(p, lens, k, t, mood, motion)
-
-        val lift = if (motion) sin(t * 1.7f) * 3 * k else 0f
-        when {
-            here.value > 0.01f -> translate(c.x, c.y + lift - hop.value * 34 * k + (1 - here.value) * -r * 1.6f) {
-                rotate(turn.value + if (mood == Mood.WORKING && motion) sin(t * 14f) * 1.2f else 0f, Offset.Zero) {
-                    val sq = 1f + hop.value * 0.05f
-                    scale(1f / sq, sq, Offset.Zero) { card(p, k, mood, label, t, motion, measurer) }
-                }
-            }
-            show == Show.PLUG || show == Show.INSERT -> plug(p, c, k, t, show == Show.INSERT, motion)
-            show == Show.BYE -> rest(c, k, p)
+    Canvas(modifier.semantics { contentDescription = words }) {
+        when (show) {
+            Show.PLUG, Show.INSERT -> connect(p, show == Show.INSERT, go.value, mood == Mood.UNREADABLE)
+            else -> if (compact) single(p, mood, label, mark.value, measurer) else projector(p, show, mood, label, mark.value, measurer)
         }
-        if (mood == Mood.LOOKING && here.value > 0.5f) clip(c, r) { scan(p, c, r, t, progress, motion) }
-        if (mood == Mood.WORKING) { sparks(p, c, r, t); if (progress != null) ring(p, c, r, progress) }
-        if (mood == Mood.LOOKING && progress != null) ring(p, c, r, progress)
-        if (paper.value < 1f) confetti(p, c, r, paper.value, bits)
     }
 }
 
-private class Bit(val a: Float, val b: Float, val c: Float, val kind: Int, val d: Float)
+// ---- the reader. One unit is a millimeter
 
-private inline fun DrawScope.clip(c: Offset, r: Float, block: DrawScope.() -> Unit) {
-    drawContext.canvas.save(); drawContext.canvas.clipPath(Path().apply { addOval(Rect(c, r)) }); block(); drawContext.canvas.restore()
+private const val PHONE_W = 79f; private const val PHONE_H = 62f; private const val PLUG_H = 7f
+private const val READER_W = 28f; private const val READER_H = 45f; private const val CARD_W = 24f; private const val CARD_H = 32f
+
+private fun DrawScope.connect(p: Paint, insert: Boolean, a: Float, stuck: Boolean) {
+    val travel = 20f
+    val high = PHONE_H + READER_H + (if (insert) CARD_H * 0.36f + travel else travel) + 6f
+    val u = min(size.height / high, size.width / (PHONE_W + 30f))
+    val x = size.width / 2; val top = (size.height - high * u) / 2
+    val edge = if (p.dark) Color(0xFF6B737A) else Color(0xFF7A828A)
+    val metal = if (p.dark) Color(0xFFB8BEC4) else Color(0xFF9BA2A9)
+    val case = if (p.dark) Color(0xFF363C42) else Color(0xFF454C53)
+    val pen = 1.1f * u
+    translate(x, top) {
+        // the lower part of a phone, seen from the front
+        val w = PHONE_W * u; val h = PHONE_H * u; val r = 10f * u
+        val outline = Path().apply { moveTo(-w / 2, 0f); lineTo(-w / 2, h - r); quadraticTo(-w / 2, h, -w / 2 + r, h); lineTo(w / 2 - r, h); quadraticTo(w / 2, h, w / 2, h - r); lineTo(w / 2, 0f) }
+        val fade = Brush.verticalGradient(listOf(Color.Transparent, p.raised), 0f, h * 0.7f)
+        drawPath(Path().apply { addPath(outline); close() }, fade)
+        drawPath(outline, Brush.verticalGradient(listOf(Color.Transparent, edge), 0f, h * 0.7f), style = Stroke(pen))
+        val b = 3.2f * u // the glass begins a little inside
+        val glass = Path().apply { moveTo(-w / 2 + b, 0f); lineTo(-w / 2 + b, h - r); quadraticTo(-w / 2 + b, h - b, -w / 2 + r, h - b); lineTo(w / 2 - r, h - b); quadraticTo(w / 2 - b, h - b, w / 2 - b, h - r); lineTo(w / 2 - b, 0f) }
+        drawPath(glass, Brush.verticalGradient(listOf(Color.Transparent, edge.copy(alpha = 0.45f)), 0f, h * 0.7f), style = Stroke(pen * 0.6f))
+        // the bar for gestures, which every such phone shows there
+        drawRoundRect(edge.copy(alpha = 0.6f), Offset(-11f * u, h - 8f * u), Size(22f * u, 1.2f * u), CornerRadius(u))
+        // the port, in the middle of the lower edge
+        drawRoundRect(p.room, Offset(-4.6f * u, h - 1.6f * u), Size(9.2f * u, 3.2f * u), CornerRadius(1.6f * u))
+        drawRoundRect(edge, Offset(-4.6f * u, h - 1.6f * u), Size(9.2f * u, 3.2f * u), CornerRadius(1.6f * u), style = Stroke(pen * 0.7f))
+
+        // the reader, with its plug upwards
+        val gap = if (insert) 0f else (1 - a) * travel * u
+        val y = h + gap + 0.8f * u
+        clipBelow(h) {
+            drawRoundRect(metal, Offset(-4.2f * u, y - PLUG_H * u), Size(8.4f * u, (PLUG_H + 1) * u), CornerRadius(1.4f * u))
+        }
+        if (insert) {
+            // the card goes in from below. A third of it stays outside
+            val out = CARD_H * 0.36f + (1 - a) * travel
+            clipBelow(y + READER_H * u - 1f * u) { translate(0f, y + (READER_H + out - CARD_H) * u) { sd(p, u, "", null) } }
+        }
+        drawRoundRect(case, Offset(-READER_W / 2 * u, y), Size(READER_W * u, READER_H * u), CornerRadius(3.5f * u))
+        drawRoundRect(edge, Offset(-READER_W / 2 * u, y), Size(READER_W * u, READER_H * u), CornerRadius(3.5f * u), style = Stroke(pen * 0.7f))
+        // its slot, in the lower edge
+        drawRoundRect(Color(0xFF0B0D0E), Offset(-(CARD_W / 2 + 0.9f) * u, y + (READER_H - 1.5f) * u), Size((CARD_W + 1.8f) * u, 1.9f * u), CornerRadius(0.7f * u))
+        val on = insert || a > 0.98f
+        drawCircle(if (stuck) p.stop else if (on) p.good else p.quiet.copy(alpha = 0.5f), 1.1f * u, Offset(0f, y + 7f * u))
+    }
 }
 
-private fun DrawScope.light(p: Paint, lens: Offset, c: Offset, r: Float, glow: Float) {
+private inline fun DrawScope.clipBelow(y: Float, block: DrawScope.() -> Unit) {
+    drawContext.canvas.save(); drawContext.canvas.clipRect(-10_000f, y, 10_000f, 10_000f); block(); drawContext.canvas.restore()
+}
+
+/**
+ * An SD card from its labelled side, 24 by 32 mm, its upper edge at zero and its middle at x = 0: the cut corner at the
+ * top right, the lock on the left. The contacts are on the other side, so they aren't seen.
+ */
+private fun DrawScope.sd(p: Paint, u: Float, label: String, measurer: TextMeasurer?) {
+    val w = CARD_W * u; val h = CARD_H * u; val cut = 4.2f * u; val r = 1.2f * u; val l = -w / 2
+    val body = Path().apply {
+        moveTo(l + r, 0f); lineTo(l + w - cut, 0f); lineTo(l + w, cut); lineTo(l + w, h - r); quadraticTo(l + w, h, l + w - r, h)
+        lineTo(l + r, h); quadraticTo(l, h, l, h - r); lineTo(l, 12.2f * u)
+        // the notch that the lock slides in
+        lineTo(l + 0.9f * u, 11.6f * u); lineTo(l + 0.9f * u, 6.4f * u); lineTo(l, 5.8f * u); lineTo(l, r); quadraticTo(l, 0f, l + r, 0f); close()
+    }
+    drawPath(body, if (p.dark) Color(0xFF3F464D) else Color(0xFF3A4147))
+    drawPath(body, if (p.dark) Color(0xFF79828A) else Color(0xFF22272B), style = Stroke(0.45f * u))
+    drawRoundRect(Color(0xFFD9DDE0), Offset(l - 0.1f * u, 6.6f * u), Size(1.1f * u, 2.3f * u), CornerRadius(0.3f * u))
+    // the label
+    drawRoundRect(Color(0xFFE9EBED), Offset(l + 2.6f * u, 6f * u), Size(w - 5.2f * u, 21f * u), CornerRadius(0.8f * u))
+    drawRect(p.lamp, Offset(l + 2.6f * u, 21.6f * u), Size(w - 5.2f * u, 1.3f * u))
+    if (measurer != null && label.isNotEmpty()) text(measurer, label, 16.5f * u, w - 7f * u, 5.2f * u, Color(0xFF1B1F22))
+}
+
+/** A CompactFlash card, 43 by 36 mm, as the first EOS 5D uses. */
+private fun DrawScope.cf(p: Paint, u: Float, label: String, measurer: TextMeasurer?) {
+    val w = 43f * u; val h = 36.4f * u; val l = -w / 2
+    drawRoundRect(if (p.dark) Color(0xFF3F464D) else Color(0xFF3A4147), Offset(l, 0f), Size(w, h), CornerRadius(1f * u))
+    drawRoundRect(if (p.dark) Color(0xFF79828A) else Color(0xFF22272B), Offset(l, 0f), Size(w, h), CornerRadius(1f * u), style = Stroke(0.45f * u))
+    drawRoundRect(Color(0xFFE9EBED), Offset(l + 3f * u, 4f * u), Size(w - 6f * u, 25f * u), CornerRadius(0.8f * u))
+    drawRect(p.lamp, Offset(l + 3f * u, 24f * u), Size(w - 6f * u, 1.3f * u))
+    if (measurer != null && label.isNotEmpty()) text(measurer, label, 14f * u, w - 8f * u, 7f * u, Color(0xFF1B1F22))
+}
+
+private fun DrawScope.text(m: TextMeasurer, s: String, y: Float, room: Float, high: Float, c: Color) {
+    var z = high / density / fontScale
+    var t = m.measure(s, TextStyle(fontFamily = Narrow, fontWeight = FontWeight.Bold, fontSize = z.sp, color = c), maxLines = 1)
+    if (t.size.width > room) { z *= room / t.size.width; t = m.measure(s, TextStyle(fontFamily = Narrow, fontWeight = FontWeight.Bold, fontSize = z.sp, color = c), maxLines = 1) }
+    drawText(t, topLeft = Offset(-t.size.width / 2f, y - t.size.height / 2f))
+}
+
+// ---- the card
+
+/** Only the card and its state, for where there is little room. */
+private fun DrawScope.single(p: Paint, mood: Mood, label: String, mark: Float, m: TextMeasurer) {
+    val u = size.height / 38f
+    translate(size.width / 2, 2f * u) { cardIn(p, u, mood, label, mark, m) }
+}
+
+private fun DrawScope.cardIn(p: Paint, u: Float, mood: Mood, label: String, mark: Float, m: TextMeasurer) {
+    val five = label.startsWith("CF ")
+    if (five) cf(p, u, label.drop(3), m) else sd(p, u, label, m)
+    val w = if (five) 43f else CARD_W; val h = if (five) 36.4f else CARD_H
+    badge(p, mood, Offset((w / 2 - 1.5f) * u, (h - 2f) * u), 5.2f * u, mark)
+}
+
+private fun DrawScope.badge(p: Paint, mood: Mood, c: Offset, r: Float, a: Float) {
+    val color = when (mood) { Mood.PROBLEMS -> p.care; Mood.UNREADABLE -> p.stop; Mood.READY, Mood.VERIFIED -> p.good; Mood.CHECKING, Mood.WRITING -> p.lamp; Mood.UNKNOWN -> return }
+    drawCircle(p.room, r * 1.22f, c); drawCircle(color, r, c)
+    val ink = if (p.dark || mood == Mood.CHECKING || mood == Mood.WRITING) Color(0xFF14171A) else Color.White
+    val pen = Stroke(r * 0.24f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    fun line(vararg q: Float) = drawPath(Path().apply { moveTo(c.x + q[0] * r, c.y + q[1] * r); for (i in 2 until q.size step 2) lineTo(c.x + q[i] * r, c.y + q[i + 1] * r) }, ink, style = pen)
+    when (mood) {
+        Mood.PROBLEMS -> { line(0f, -0.5f, 0f, 0.1f); drawCircle(ink, r * 0.15f, Offset(c.x, c.y + r * 0.47f)) }
+        Mood.UNREADABLE -> { line(-0.36f, -0.36f, 0.36f, 0.36f); line(0.36f, -0.36f, -0.36f, 0.36f) }
+        Mood.READY, Mood.VERIFIED -> {
+            val b = min(1f, a / 0.4f); val e = max(0f, (a - 0.4f) / 0.6f)
+            if (a > 0f) line(-0.46f, 0.02f, -0.46f + 0.33f * b, 0.02f + 0.34f * b)
+            if (e > 0f) line(-0.13f, 0.36f, -0.13f + 0.61f * e, 0.36f - 0.7f * e)
+        }
+        Mood.CHECKING -> { drawCircle(ink, r * 0.33f, Offset(c.x - r * 0.1f, c.y - r * 0.1f), style = pen); line(0.17f, 0.17f, 0.48f, 0.48f) }
+        else -> { line(0f, -0.48f, 0f, 0.42f); line(-0.32f, 0.1f, 0f, 0.42f, 0.32f, 0.1f) }
+    }
+}
+
+/** The old projector that gives Magic Lantern its name, and the card in its light. */
+private fun DrawScope.projector(p: Paint, show: Show, mood: Mood, label: String, mark: Float, m: TextMeasurer) {
+    val w = size.width; val h = size.height
+    val r = min(w * 0.27f, h * 0.36f)
+    val c = Offset(w * 0.56f, r * 1.12f + max(0f, (h - r * 2.9f) * 0.4f))
+    val k = r / 150f
+    val lens = Offset(c.x - r * 1.42f, min(c.y + r * 1.25f, h - 44 * k))
+    val lit = if (show == Show.BYE) 0.25f else if (mood == Mood.UNKNOWN) 0.6f else 1f
+    // the beam
     val d = c - lens; val len = d.getDistance(); val n = Offset(-d.y / len, d.x / len)
     val beam = Path().apply {
-        moveTo(lens.x - n.x * r * 0.07f, lens.y - n.y * r * 0.07f); lineTo(c.x - n.x * r * 0.97f, c.y - n.y * r * 0.97f)
-        lineTo(c.x + n.x * r * 0.97f, c.y + n.y * r * 0.97f); lineTo(lens.x + n.x * r * 0.07f, lens.y + n.y * r * 0.07f); close()
+        moveTo(lens.x - n.x * r * 0.07f, lens.y - n.y * r * 0.07f); lineTo(c.x - n.x * r * 0.985f, c.y - n.y * r * 0.985f)
+        lineTo(c.x + n.x * r * 0.985f, c.y + n.y * r * 0.985f); lineTo(lens.x + n.x * r * 0.07f, lens.y + n.y * r * 0.07f); close()
     }
-    val lit = if (p.dark) p.lamp else Color(0xFFFFB92E)
-    drawPath(beam, Brush.linearGradient(listOf(lit.copy(alpha = 0.55f * glow.coerceIn(0f, 1f)), lit.copy(alpha = 0.05f)), lens, c))
-    drawCircle(Brush.radialGradient(listOf(lit.copy(alpha = (if (p.dark) 0.20f else 0.30f) * glow.coerceIn(0f, 1f)), Color.Transparent), c, r * 1.45f), r * 1.45f, c)
-    val dim = if (glow < 0.6f) 0.4f else 1f
-    drawCircle(lerp(p.raised, p.beam, dim * glow.coerceIn(0f, 1f)), r, c)
-    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.55f * dim), Color.Transparent), c - Offset(r * 0.25f, r * 0.3f), r * 1.1f), r, c)
+    drawPath(beam, Brush.linearGradient(listOf(p.lamp.copy(alpha = 0.34f * lit), p.lamp.copy(alpha = 0.04f)), lens, c))
+    val wall = if (p.dark) lerp(p.raised, p.lamp, 0.16f * lit) else lerp(p.raised, p.lamp, 0.13f * lit)
+    drawCircle(wall, r, c)
+    drawCircle(p.lamp.copy(alpha = 0.5f * lit), r, c, style = Stroke(1.6f * k))
+    lantern(p, lens, k)
+    val u = r * 1.42f / 36f
+    val z = if (label.startsWith("CF ")) u * 0.8f else u // the wider card fits the light, too
+    translate(c.x, c.y - (if (z == u) 16.5f else 18.2f) * z) { cardIn(p, z, mood, label, mark, m) }
 }
 
-private val Brass = Color(0xFFC98A3A); private val BrassDark = Color(0xFF8E5B22); private val Iron = Color(0xFF3D3A44); private val IronLight = Color(0xFF5A5664)
-
-/** The magic lantern: a tin box on feet, a chimney, a window with a flame, a brass tube with a lens. */
-private fun DrawScope.lantern(p: Paint, lens: Offset, k: Float, t: Float, mood: Mood, motion: Boolean) {
+private fun DrawScope.lantern(p: Paint, lens: Offset, k: Float) {
+    val iron = if (p.dark) Color(0xFF454C53) else Color(0xFF4A5158); val light = if (p.dark) Color(0xFF5B636B) else Color(0xFF636B73)
+    val brass = Color(0xFFB98A45); val deep = Color(0xFF856030)
     translate(lens.x, lens.y) {
-        rotate(-28f, Offset.Zero) {
-            drawRoundRect(BrassDark, Offset(-46 * k, -13 * k), Size(34 * k, 26 * k), CornerRadius(3 * k))
-            drawRoundRect(Brass, Offset(-20 * k, -17 * k), Size(18 * k, 34 * k), CornerRadius(4 * k))
-            drawRoundRect(p.lamp, Offset(-4 * k, -14 * k), Size(6 * k, 28 * k), CornerRadius(3 * k))
+        rotate(-24f, Offset.Zero) {
+            drawRoundRect(deep, Offset(-40 * k, -11 * k), Size(30 * k, 22 * k), CornerRadius(2 * k))
+            drawRoundRect(brass, Offset(-16 * k, -14 * k), Size(14 * k, 28 * k), CornerRadius(2 * k))
+            drawRoundRect(p.lamp, Offset(-3 * k, -11 * k), Size(4 * k, 22 * k), CornerRadius(2 * k))
         }
-        val x = -108 * k; val y = -28 * k
-        // smoke
-        if (motion && mood != Mood.SLEEPY) for (i in 0 until 3) {
-            val a = (t * 0.45f + i / 3f) % 1f
-            drawCircle(p.quiet.copy(alpha = 0.28f * (1 - a)), (4 + 8 * a) * k, Offset(x + 34 * k + sin(a * 5 + i) * 6 * k, y - 42 * k - a * 46 * k))
-        }
-        drawRoundRect(Iron, Offset(x + 25 * k, y - 34 * k), Size(18 * k, 38 * k), CornerRadius(3 * k))
-        drawRoundRect(Brass, Offset(x + 20 * k, y - 40 * k), Size(28 * k, 9 * k), CornerRadius(4 * k))
-        val roof = Path().apply { moveTo(x + 4 * k, y + 8 * k); quadraticTo(x + 34 * k, y - 16 * k, x + 64 * k, y + 8 * k); close() }
-        drawPath(roof, IronLight)
-        drawRoundRect(Iron, Offset(x, y + 6 * k), Size(68 * k, 56 * k), CornerRadius(6 * k))
-        drawRoundRect(Brass, Offset(x - 3 * k, y + 60 * k), Size(74 * k, 6 * k), CornerRadius(3 * k))
-        for (f in listOf(4f, 54f)) drawRoundRect(BrassDark, Offset(x + f * k, y + 65 * k), Size(10 * k, 6 * k), CornerRadius(2 * k))
-        // the window and its flame
-        val m = Offset(x + 32 * k, y + 34 * k)
-        drawCircle(Brass, 18 * k, m); drawCircle(Color(0xFF3A1F08), 14 * k, m)
-        val s = if (motion) 1f + 0.10f * sin(t * 11f) + 0.06f * sin(t * 17f) else 1f
-        val lean = if (motion) sin(t * 6f) * 1.6f * k else 0f
-        fun flame(c: Color, z: Float) = drawPath(Path().apply {
-            moveTo(m.x + lean, m.y - 11 * k * z * s); cubicTo(m.x + 9 * k * z, m.y - 1 * k, m.x + 7 * k * z, m.y + 9 * k, m.x, m.y + 9 * k)
-            cubicTo(m.x - 7 * k * z, m.y + 9 * k, m.x - 9 * k * z, m.y - 1 * k, m.x + lean, m.y - 11 * k * z * s); close()
-        }, c)
-        flame(Color(0xFFFF9A3C), 1f); flame(Color(0xFFFFE08A), 0.6f)
-    }
-}
-
-private fun body(k: Float): Path = Path().apply {
-    val r = 11 * k; val x = 62 * k; val top = -84 * k; val bottom = 84 * k; val cut = 30 * k
-    moveTo(-x + r, top); lineTo(x - cut - 3 * k, top); quadraticTo(x - cut + 2 * k, top, x - cut + 6 * k, top + 4 * k)
-    lineTo(x - 3 * k, top + cut - 5 * k); quadraticTo(x, top + cut - 1 * k, x, top + cut + 4 * k)
-    lineTo(x, bottom - r); quadraticTo(x, bottom, x - r, bottom); lineTo(-x + r, bottom); quadraticTo(-x, bottom, -x, bottom - r)
-    lineTo(-x, top + r); quadraticTo(-x, top, -x + r, top); close()
-}
-
-/** The card, with its middle at zero. */
-private fun DrawScope.card(p: Paint, k: Float, mood: Mood, label: String, t: Float, motion: Boolean, measurer: TextMeasurer) {
-    val b = body(k)
-    translate(5 * k, 8 * k) { drawPath(b, Color(0x33000000)) }
-    val skin = when (mood) { Mood.DIZZY -> Color(0xFF6E6A7C); else -> Color(0xFF2F6F73) }
-    drawPath(b, Brush.verticalGradient(listOf(lerp(skin, Color.White, 0.10f), skin), -84 * k, 84 * k))
-    // contacts
-    for (i in 0 until 6) drawRoundRect(Color(0xFFF0C766), Offset((-50 + i * 13f) * k, -76 * k), Size(8 * k, 22 * k), CornerRadius(2 * k))
-    // the sticker, with the face on it
-    drawRoundRect(Color(0xFFFBF7EA), Offset(-50 * k, -44 * k), Size(100 * k, 92 * k), CornerRadius(12 * k))
-    val ink = Color(0xFF1D2B2B)
-    val blink = motion && (t % 3.7f) < 0.13f
-    val look = if (motion) when (mood) { Mood.LOOKING -> sin(t * 3f) * 7f; Mood.HAPPY -> sin(t * 0.7f) * 2.5f; else -> 0f } else if (mood == Mood.LOOKING) 5f else 0f
-    val eyeY = -12f
-    val pen = Stroke(4.5f * k, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    for (side in listOf(-1f, 1f)) {
-        val e = Offset(side * 22 * k, eyeY * k)
-        fun arc(up: Boolean) = drawArc(ink, if (up) 200f else 20f, 140f, false, e - Offset(8 * k, 8 * k), Size(16 * k, 16 * k), style = pen)
-        when {
-            mood == Mood.PROUD -> arc(true)
-            mood == Mood.SLEEPY || blink -> arc(false)
-            mood == Mood.WORKING -> drawLine(ink, e + Offset(-side * 8 * k, 4 * k), e + Offset(side * 7 * k, -4 * k), 4.5f * k, StrokeCap.Round)
-            mood == Mood.DIZZY -> for (d in listOf(-1f, 1f)) drawLine(ink, e + Offset(-7 * k, -7 * d * k), e + Offset(7 * k, 7 * d * k), 4.5f * k, StrokeCap.Round)
-            else -> { drawCircle(ink, 8 * k, e + Offset(look * k, 0f)); drawCircle(Color.White, 2.6f * k, e + Offset((look + 2.8f) * k, -3 * k)) }
-        }
-        if (mood == Mood.WORRIED) drawLine(ink, e + Offset(-side * 7 * k, -19 * k), e + Offset(side * 9 * k, -13 * k), 4 * k, StrokeCap.Round)
-        if (mood == Mood.PROUD || mood == Mood.HAPPY) drawOval(Color(0x44FF7A5C), Offset(side * 35 * k - 7 * k, 1 * k), Size(14 * k, 8 * k))
-    }
-    val m = Offset(0f, 14 * k)
-    when (mood) {
-        Mood.HAPPY -> drawArc(ink, 20f, 140f, false, m - Offset(13 * k, 14 * k), Size(26 * k, 20 * k), style = pen)
-        Mood.PROUD -> drawPath(Path().apply { moveTo(-15 * k, 8 * k); quadraticTo(0f, 12 * k, 15 * k, 8 * k); quadraticTo(12 * k, 27 * k, 0f, 27 * k); quadraticTo(-12 * k, 27 * k, -15 * k, 8 * k); close() }, ink)
-        Mood.WORRIED -> drawArc(ink, 205f, 130f, false, m - Offset(11 * k, 0f), Size(22 * k, 16 * k), style = pen)
-        Mood.DIZZY -> drawPath(Path().apply { moveTo(-15 * k, 17 * k); for (i in 0 until 3) { val x = (-15 + i * 10f) * k; quadraticTo(x + 2.5f * k, 9 * k, x + 5 * k, 17 * k); quadraticTo(x + 7.5f * k, 25 * k, x + 10 * k, 17 * k) } }, ink, style = pen)
-        Mood.WORKING -> drawLine(ink, m + Offset(-9 * k, 3 * k), m + Offset(9 * k, 3 * k), 4.5f * k, StrokeCap.Round)
-        Mood.LOOKING -> drawCircle(ink, 5 * k, m + Offset(0f, 3 * k), style = Stroke(4 * k))
-        Mood.SLEEPY -> drawLine(ink, m + Offset(-6 * k, 3 * k), m + Offset(6 * k, 3 * k), 4 * k, StrokeCap.Round)
-    }
-    // a plaster for a card that has been mended
-    if (mood == Mood.PROUD) rotate(-38f, Offset(-40 * k, -34 * k)) {
-        drawRoundRect(Color(0xFFF2B38A), Offset(-60 * k, -42 * k), Size(40 * k, 16 * k), CornerRadius(8 * k))
-        drawRoundRect(Color(0xFFE39B6E), Offset(-47 * k, -42 * k), Size(14 * k, 16 * k), CornerRadius(1 * k))
-        for (i in 0 until 4) drawCircle(Color(0xFFF2B38A), 1.2f * k, Offset((-43 + (i % 2) * 6f) * k, (-37 + (i / 2) * 6f) * k))
-    }
-    if (label.isNotEmpty()) {
-        val l = measurer.measure(label, TextStyle(fontFamily = Narrow, fontWeight = FontWeight.Bold, fontSize = (17 * k / density / fontScale).sp, color = Color(0xFFFBF7EA)))
-        drawText(l, topLeft = Offset(-l.size.width / 2f, 54 * k))
-    }
-}
-
-/** How to begin, without words: the reader goes into the phone, then the card into the reader. */
-private fun DrawScope.plug(p: Paint, c: Offset, k: Float, t: Float, insert: Boolean, motion: Boolean) {
-    val a = if (motion) (t % 3.2f) / 3.2f else 0.62f
-    fun ease(from: Float, to: Float) = FastOutSlowInEasing.transform(((a - from) / (to - from)).coerceIn(0f, 1f))
-    val fade = if (motion) (1f - ((a - 0.9f) / 0.1f).coerceIn(0f, 1f)) else 1f
-    val ink = Color(0xFF1D2B2B)
-    translate(c.x, c.y) {
-        val phoneX = -112 * k
-        drawRoundRect(ink, Offset(phoneX, -74 * k), Size(74 * k, 148 * k), CornerRadius(14 * k))
-        drawRoundRect(Color(0xFF9CC7BF), Offset(phoneX + 7 * k, -64 * k), Size(60 * k, 128 * k), CornerRadius(8 * k))
-        val face = Offset(phoneX + 37 * k, -6 * k)
-        for (s in listOf(-1f, 1f)) drawCircle(ink, 4 * k, face + Offset(s * 11 * k, 0f))
-        drawArc(ink, 20f, 140f, false, face + Offset(-9 * k, 2 * k), Size(18 * k, 13 * k), style = Stroke(3.5f * k, cap = StrokeCap.Round))
-        val gap = if (insert) 0f else (1 - ease(0.08f, 0.38f)) * 34 * k
-        val x = phoneX + 74 * k + gap
-        drawRect(Color(0xFFB9BDC2), Offset(x - 9 * k, -7 * k), Size(12 * k, 14 * k))
-        val cardIn = if (insert) ease(0.1f, 0.5f) else 0f
-        if (insert) translate(x + 62 * k + (1 - cardIn) * 62 * k, 0f) { rotate(-90f, Offset.Zero) { scale(0.5f, 0.5f, Offset.Zero) {
-            drawPath(body(k), Color(0xFF2F6F73).copy(alpha = fade)); drawRoundRect(Color(0xFFFBF7EA).copy(alpha = fade), Offset(-46 * k, -20 * k), Size(92 * k, 84 * k), CornerRadius(12 * k))
-        } } }
-        drawRoundRect(Color(0xFF4A4654), Offset(x + 1 * k, -34 * k), Size(58 * k, 68 * k), CornerRadius(10 * k))
-        drawRoundRect(Color(0xFF2B2833), Offset(x + 53 * k, -26 * k), Size(6 * k, 52 * k), CornerRadius(2 * k))
-        val on = if (insert) cardIn >= 1f else ease(0.38f, 0.42f) >= 1f
-        drawCircle(if (on) Color(0xFF6EE59B) else Color(0xFF77727F), 4 * k, Offset(x + 14 * k, -20 * k))
-        if (on && motion) drawCircle(Color(0xFF6EE59B).copy(alpha = 0.35f * (1 - ((a * 6) % 1f))), (4 + 10 * ((a * 6) % 1f)) * k, Offset(x + 14 * k, -20 * k))
-    }
-}
-
-private fun DrawScope.rest(c: Offset, k: Float, p: Paint) = translate(c.x, c.y) {
-    val pen = Stroke(9 * k, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    drawPath(Path().apply { moveTo(-40 * k, 2 * k); lineTo(-10 * k, 32 * k); lineTo(46 * k, -32 * k) }, p.good, style = pen)
-}
-
-private fun DrawScope.scan(p: Paint, c: Offset, r: Float, t: Float, progress: Float?, motion: Boolean) {
-    val y = c.y + (if (motion) sin(t * 2.4f) else 0.2f) * r * 0.72f
-    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x66FFB92E), Color.Transparent), y - r * 0.22f, y + r * 0.22f), Offset(c.x - r, y - r * 0.22f), Size(2 * r, r * 0.44f))
-    drawLine(Color(0xFFE98A15), Offset(c.x - r, y), Offset(c.x + r, y), r * 0.018f)
-}
-
-private fun DrawScope.sparks(p: Paint, c: Offset, r: Float, t: Float) {
-    for (i in 0 until 9) {
-        val a = (t * 1.3f + i * 0.37f) % 1f
-        val ang = i * 2.399f + (t * 1.3f + i * 0.37f).toInt() * 1.7f
-        val from = Offset(c.x + cos(ang) * r * 0.42f, c.y + sin(ang) * r * 0.52f)
-        val d = Offset(cos(ang), sin(ang)) * (r * 0.42f * a)
-        star(from + d, r * 0.055f * (1 - a) + 1f, listOf(Color(0xFFE98A15), Color(0xFFD5543F), Color(0xFF2F8C86))[i % 3], ang + t * 3)
-    }
-}
-
-private fun DrawScope.star(o: Offset, r: Float, c: Color, turn: Float) = drawPath(Path().apply {
-    for (i in 0 until 8) { val q = if (i % 2 == 0) r else r * 0.4f; val a = turn + i * PI.toFloat() / 4; val x = o.x + cos(a) * q; val y = o.y + sin(a) * q; if (i == 0) moveTo(x, y) else lineTo(x, y) }
-    close()
-}, c)
-
-private fun DrawScope.ring(p: Paint, c: Offset, r: Float, f: Float) {
-    val q = r * 1.07f; val pen = Stroke(r * 0.045f, cap = StrokeCap.Round)
-    drawCircle(p.line, q, c, style = Stroke(r * 0.045f))
-    drawArc(p.lamp, -90f, 360f * f, false, c - Offset(q, q), Size(2 * q, 2 * q), style = pen)
-}
-
-/** Little frames of film, stars and dots. */
-private fun DrawScope.confetti(p: Paint, c: Offset, r: Float, a: Float, bits: List<Bit>) {
-    val colors = listOf(Color(0xFFFFC857), Color(0xFFE9695A), Color(0xFF4FB3A5), Color(0xFF7D8FE0), Color(0xFFF3F1E8))
-    val fade = (1f - ((a - 0.7f) / 0.3f).coerceIn(0f, 1f))
-    for (b in bits) {
-        val ang = -PI.toFloat() / 2 + (b.a - 0.5f) * 2.9f
-        val v = r * (1.5f + 1.7f * b.b)
-        val o = Offset(c.x + cos(ang) * v * a * 1.5f, c.y + sin(ang) * v * a * 2f + r * 3.6f * a * a * (0.7f + 0.6f * b.c))
-        val s = r * (0.045f + 0.045f * b.d); val col = colors[(b.a * 5).toInt().coerceIn(0, 4)].copy(alpha = fade)
-        when (b.kind) {
-            0 -> star(o, s * 1.2f, col, a * 9 * b.c)
-            1 -> drawCircle(col, s * 0.6f, o)
-            2, 3 -> rotate(360 * a * (b.c * 2 - 1) * 2 + b.d * 90, o) {
-                drawRoundRect(Color(0xFF2B2833).copy(alpha = fade), o - Offset(s * 1.3f, s), Size(s * 2.6f, s * 2), CornerRadius(s * 0.2f))
-                drawRect(col, o - Offset(s * 0.95f, s * 0.55f), Size(s * 1.9f, s * 1.1f))
-            }
-            else -> rotate(300 * a * b.c, o) { drawRoundRect(col, o - Offset(s * 0.35f, s), Size(s * 0.7f, s * 2 * abs(cos(a * 12 * b.d)).coerceAtLeast(0.2f)), CornerRadius(s * 0.2f)) }
-        }
+        val x = -92 * k; val y = -24 * k
+        drawRect(iron, Offset(x + 21 * k, y - 26 * k), Size(16 * k, 32 * k))
+        drawRoundRect(light, Offset(x + 17 * k, y - 31 * k), Size(24 * k, 7 * k), CornerRadius(2 * k))
+        drawPath(Path().apply { moveTo(x + 3 * k, y + 7 * k); lineTo(x + 14 * k, y - 4 * k); lineTo(x + 44 * k, y - 4 * k); lineTo(x + 55 * k, y + 7 * k); close() }, light)
+        drawRoundRect(iron, Offset(x, y + 6 * k), Size(58 * k, 48 * k), CornerRadius(3 * k))
+        drawRoundRect(brass, Offset(x - 3 * k, y + 52 * k), Size(64 * k, 5 * k), CornerRadius(2 * k))
+        val o = Offset(x + 27 * k, y + 29 * k)
+        drawCircle(brass, 14 * k, o); drawCircle(Color(0xFF33230F), 11 * k, o)
+        drawPath(Path().apply {
+            moveTo(o.x, o.y - 8 * k); cubicTo(o.x + 7 * k, o.y - 1 * k, o.x + 5.5f * k, o.y + 7 * k, o.x, o.y + 7 * k)
+            cubicTo(o.x - 5.5f * k, o.y + 7 * k, o.x - 7 * k, o.y - 1 * k, o.x, o.y - 8 * k); close()
+        }, p.lamp)
     }
 }

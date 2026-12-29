@@ -1,20 +1,30 @@
 package com.au12.mlm
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import com.au12.mlm.core.*
 import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/** What the app did, line by line, for a report. No names, no serial numbers, no photos. */
+/**
+ * What the app did, line by line, for a report. No names, no serial numbers, no photos. Each line is in the file as
+ * soon as it is written: what a job was doing when the app was closed is there afterwards.
+ */
 class Record(private val context: Context) {
     private val prefs = context.getSharedPreferences("app", Context.MODE_PRIVATE)
     private val file = File(context.filesDir, "record.txt")
-    private val lines = ArrayDeque<String>()
+    private val older = File(context.filesDir, "record.1.txt")
+    private val running = File(context.filesDir, "running.txt")
     private val stamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+    /** What was going on when the app was closed last time. Null: nothing. */
+    var cutOff: String? = null; private set
 
     /** Every command to the reader too. Switches itself off after a week. */
     var detailed: Boolean
@@ -22,40 +32,68 @@ class Record(private val context: Context) {
         set(v) { prefs.edit().putLong("detailed", if (v) System.currentTimeMillis() + 7L * 24 * 3600 * 1000 else 0).apply() }
 
     init {
-        try { if (file.exists()) lines += file.readLines().takeLast(KEEP) } catch (_: java.io.IOException) {}
         val before = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
-            add("crash", e.stackTraceToString().take(4000)); save()
+            add("crash", e.stackTraceToString().take(4000))
             before?.uncaughtException(t, e)
         }
     }
 
-    @Synchronized fun add(what: String, text: String) {
-        lines += "${stamp.format(Date())} $what: ${text.replace("\n", "\n    ")}"
-        while (lines.size > KEEP) lines.removeFirst()
+    fun start() {
+        add("start", "${BuildConfig.VERSION_NAME}, Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}")
+        val job = try { if (running.exists()) running.readText() else null } catch (_: IOException) { null }
+        running.delete()
+        if (Build.VERSION.SDK_INT >= 30) try {
+            context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 1).firstOrNull()?.let {
+                val why = when (it.reason) {
+                    ApplicationExitInfo.REASON_ANR -> "it did not respond"; ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE -> "crash"
+                    ApplicationExitInfo.REASON_LOW_MEMORY -> "low memory"; ApplicationExitInfo.REASON_USER_REQUESTED -> "closed by the user"; else -> "reason ${it.reason}"
+                }
+                add("exit", "the app ended before: $why, ${it.description ?: ""}, ${it.pss / 1024} MB, ${stamp.format(Date(it.timestamp))}")
+            }
+        } catch (_: RuntimeException) {}
+        if (job != null) { cutOff = job; add("exit", "it was in the middle of: $job") }
     }
 
-    @Synchronized fun save() { try { file.writeText(lines.joinToString("\n")) } catch (_: java.io.IOException) {} }
-    @Synchronized fun clear() { lines.clear(); file.delete() }
-    @Synchronized private fun all() = lines.joinToString("\n")
+    /** A job begins or ends. */
+    fun job(name: String?) { try { if (name == null) running.delete() else running.writeText(name) } catch (_: IOException) {} }
 
-    /** One file that says how things stand, and then everything that happened. */
-    fun report(s: UiState, sectors: (Long, Int) -> ByteArray?): File {
+    @Synchronized fun add(what: String, text: String) {
+        try {
+            if (file.length() > LIMIT) { older.delete(); file.renameTo(older) }
+            file.appendText("${stamp.format(Date())} $what: ${text.replace("\n", "\n    ")}\n")
+        } catch (_: IOException) {}
+    }
+
+    @Synchronized private fun all(): String {
+        fun tail(f: File, n: Long) = try { if (!f.exists()) "" else RandomAccessFile(f, "r").use { r -> val from = maxOf(0, r.length() - n); r.seek(from); ByteArray((r.length() - from).toInt()).also { r.readFully(it) }.toString(Charsets.UTF_8).let { if (from > 0) it.substringAfter('\n') else it } } } catch (_: IOException) { "" }
+        val new = tail(file, LIMIT)
+        return tail(older, LIMIT - new.length) + new
+    }
+
+    /** One file that says how things stand, and then everything that happened. It doesn't wait for the reader. */
+    fun report(s: UiState, last: List<String> = emptyList(), sectors: (Long, Int) -> ByteArray?): File {
         val b = StringBuilder()
         b.append("MAGIC LANTERN MOBILE ${BuildConfig.VERSION_NAME}, report of ${stamp.format(Date())}\n")
         b.append("It holds no names, no photos and no serial numbers.\n\nSUMMARY\n")
         b.append("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n")
-        b.append("Reader: ${s.reader}${s.readerName.let { if (it.isEmpty()) "" else ", $it" }}\n")
+        b.append("Reader: ${s.reader}${s.readerName.let { if (it.isEmpty()) "" else ", $it" }}${if (s.practice) ", PRACTICE CARD" else ""}\n")
+        if (s.busy != null) b.append("Right now: ${s.busy.title}\n")
         val c = s.card
-        if (c == null) b.append("Card: none looked at\n") else {
+        if (c == null) b.append("Card: ${s.disk?.let { "${it.sectors} sectors, not checked" } ?: "none"}\n") else {
             b.append("Card: ${c.sectors} sectors, ${c.kind}, clusters of ${c.clusterBytes / 1024} KB, ${c.free / 1_000_000} MB free${if (c.locked) ", LOCKED" else ""}\n")
             b.append("Photos: ${c.photos}, other files: ${c.files - c.photos}, camera: ${c.model ?: "unknown"}\n")
-            b.append("Marked for Magic Lantern: ${c.starts}\n")
-            b.append(if (c.findings.isEmpty()) "Nothing is wrong with it.\n" else "Found:\n")
-            for (f in c.findings) b.append("  [${f.weight}] ${f.id}: ${f.what}${if (f.detail.isEmpty()) "" else " (${f.detail})"}${if (f.fixed) "" else " NOT FIXABLE"}\n")
+            b.append("Boot flag set: ${c.starts}\n")
+            if (c.incomplete) b.append("CHECK INCOMPLETE: a part of the lists can't be read\n")
+            if (c.needsSearch) b.append("The map of used space is wrong. A search is needed first\n")
+            if (c.unseen > 0) b.append("Belongs to no file, not searched: ${c.unseen / 1_000_000} MB\n")
+            if (c.spare > 0) b.append("Marked as used, nothing found there: ${c.spare / 1_000_000} MB\n")
+            b.append(if (c.findings.isEmpty()) "No problems found.\n" else "Found:\n")
+            for (f in c.findings) b.append("  [${f.weight}] ${f.id}: ${f.what} (${f.tech})${if (f.fixed) "" else " NOT FIXABLE"}\n")
         }
         if (s.trouble != null) b.append("Trouble: ${s.trouble}\n")
-        b.append("\nWHAT HAPPENED\n").append(all()).append("\n")
+        b.append("\nWHAT HAPPENED (times in UTC)\n").append(all()).append("\n")
+        if (last.isNotEmpty()) b.append("\nLAST COMMANDS TO THE READER\n").append(last.joinToString("\n")).append("\n")
         if (c != null) {
             b.append("\nFIRST SECTORS (names and serial number left out)\n")
             fun dump(name: String, lba: Long, hide: List<IntRange>) {
@@ -71,5 +109,5 @@ class Record(private val context: Context) {
         return File(dir, "magic-lantern-mobile-report-${SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date())}.txt").apply { writeText(b.toString()) }
     }
 
-    private companion object { const val KEEP = 4000 }
+    private companion object { const val LIMIT = 1_500_000L }
 }
