@@ -41,16 +41,16 @@ object Practice {
     }
 
     /** Looks like a raw from an EOS R from the outside: the same boxes, a small picture, and noise where the photo would be. */
-    fun raw(thumb: ByteArray, size: Int, r: Random): ByteArray {
+    fun raw(thumb: ByteArray, size: Int, r: Random, model: String = "Canon EOS R"): ByteArray {
         val id = ByteArray(16).also { it[0] = 0x85.toByte(); it[1] = 0xC0.toByte() }
         val small = ByteArray(16).also { it[4] = 1; it[5] = 0x40; it[6] = 0; it[7] = 0xD5.toByte(); it[10] = (thumb.size shr 8).toByte(); it[11] = thumb.size.toByte(); it[13] = 1 } + thumb
         val head = box("ftyp", "crx ".toByteArray(), ByteArray(4) { if (it == 3) 1 else 0 }, "crx isom".toByteArray()) +
-            box("moov", box("uuid", id, box("CMT1", words(0x110, "Canon EOS R")), box("CMT3", words(7, "Firmware Version 1.8.0")), box("THMB", small)))
+            box("moov", box("uuid", id, box("CMT1", words(0x110, model)), box("CMT3", words(7, "Firmware Version 1.8.0")), box("THMB", small)))
         return head + box("mdat", ByteArray((size - head.size - 8).coerceAtLeast(16)).also { r.nextBytes(it) })
     }
 
     /** The photos of [card], in folders like a camera's. */
-    fun fill(card: Blocks, count: Int, seed: Long = 1, size: Int = 400_000) {
+    fun fill(card: Blocks, count: Int, seed: Long = 1, size: Int = 400_000, model: String = "Canon EOS R") {
         val r = Random(seed)
         val o = Overlay(card)
         val v = Opening(o).volume!!
@@ -58,7 +58,7 @@ object Practice {
         v.mkdirs("DCIM/100CANON"); v.mkdirs("DCIM/CANONMSC"); v.mkdirs("MISC")
         for (i in 0 until count) {
             val name = if (i % 7 == 6) "IMG_%04d.JPG" else "IMG_%04d.CR3"
-            v.write("DCIM/${100 + i / 60}CANON/" + name.format(1700 + i), if (i % 7 == 6) jpeg(pics[i % pics.size], size / 3 + r.nextInt(size / 3), r) else raw(pics[i % pics.size], size / 2 + r.nextInt(size), r))
+            v.write("DCIM/${100 + i / 60}CANON/" + name.format(1700 + i), if (i % 7 == 6) jpeg(pics[i % pics.size], size / 3 + r.nextInt(size / 3), r) else raw(pics[i % pics.size], size / 2 + r.nextInt(size), r, model))
         }
         v.finish()
         for (c in o.changes()) card.write(c.lba, c.count, c.data)
@@ -71,10 +71,10 @@ object Practice {
         return out + pic.copyOfRange(2, pic.size)
     }
 
-    /** The app's practice card: Magic Lantern and Filmback on it, and the troubles that a phone can cause. */
-    fun card(kit: Kit, broken: Boolean): MemoryBlocks {
+    /** The app's practice card: Magic Lantern on it, and the troubles that a phone can cause. */
+    fun card(kit: Kit, broken: Boolean, model: String = "Canon EOS R"): MemoryBlocks {
         val card = blank("exfat-128")
-        fill(card, 24, size = 300_000)
+        fill(card, 24, size = 300_000, model = model)
         val o = Overlay(card)
         val v = Opening(o).volume as ExFat
         kit.install(v)
@@ -82,7 +82,7 @@ object Practice {
         v.finish()
         if (broken) {
             v.mkdirs("Android/data"); v.mkdirs("LOST.DIR")
-            v.write("ML/modules/filmback.mo", ByteArray(4096))
+            v.write("ML/modules/${if ("filmback" in kit.modules) "filmback" else "lua"}.mo", ByteArray(4096))
             val dir = v.find("DCIM/100CANON")!!
             val lost = v.list(dir).nodes.takeLast(3)
             for (n in lost) v.drop(n, free = false)

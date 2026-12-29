@@ -23,8 +23,9 @@ import com.au12.mlm.core.Pack
 internal fun about(p: Pack) = listOf(if (p.version != null && !p.name.contains(p.version!!)) p.version!! else "", modules(p), if (p.bundle && p.own.isNotEmpty()) count(p.own.size, "file") + " of your own" else "").filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { "Firmware ${p.firmware ?: "not known"}" }
 
 @Composable internal fun LibraryPage(s: UiState, a: Actions, way: Way) = Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-    val all = s.packs.orEmpty()
-    val cameras = Cameras.all.filter { c -> all.any { it.camera == c.id } }
+    // the app's own are shown to whoever has their camera
+    val all = s.packs.orEmpty().filter { !it.builtIn } + s.fits(s.chosen?.id).filter { it.builtIn }
+    val cameras = (Cameras.all + Cameras.OTHER).filter { c -> all.any { it.camera == c.id } }
     var only by rememberSaveable { mutableStateOf("") }
     val shown = if (cameras.none { it.id == only }) all else all.filter { it.camera == only }
     var saving by remember { mutableStateOf(false) }
@@ -33,7 +34,7 @@ internal fun about(p: Pack) = listOf(if (p.version != null && !p.name.contains(p
         Body(if (s.packs == null) "Looking at what is there" else s.shelving ?: "What can go on a card. It stays on this phone.", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         if (cameras.size > 1) Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             Pick("All", cameras.none { it.id == only }) { only = "" }
-            for (c in cameras) Pick(c.name.removePrefix("EOS "), only == c.id) { only = c.id }
+            for (c in cameras) Pick(if (c === Cameras.OTHER) "Other" else c.name.removePrefix("EOS "), only == c.id) { only = c.id }
         }
         @Composable fun row(p: Pack) = RowItem(if (p.bundle) Sign.BUNDLE else Sign.LAMP, p.name, listOf(name(p.camera), if (s.card?.installed?.id == p.id) "on this card" else about(p)).joinToString(", "), if (s.card?.installed?.id == p.id) paint.good else null) { way.open(if (p.bundle) Page.BUNDLE else Page.BUILD, p.id) }
         Group("Bundles")
@@ -44,12 +45,12 @@ internal fun about(p: Pack) = listOf(if (p.version != null && !p.name.contains(p
         Sheet {
             val builds = shown.filter { !it.bundle }
             builds.forEachIndexed { i, p -> if (i > 0) Divider(); row(p) }
-            if (builds.isEmpty()) Small(if (s.packs == null) "One moment" else "None", Modifier.padding(16.dp))
+            if (builds.isEmpty()) Small(if (s.packs == null) "One moment" else "None yet. Get one below.", Modifier.padding(16.dp))
         }
         What("What are builds and bundles?", "builds", way, Modifier.padding(top = 6.dp))
         Group("Add")
         Sheet {
-            RowItem(Sign.OUT, "Get a build", "For about 30 cameras, from the makers' page") { way.open(Page.CAMERA, "get") }; Divider()
+            RowItem(Sign.OUT, "Get a build", "From the makers' page, for your camera") { way.open(Page.GET) }; Divider()
             RowItem(Sign.ADD, "Add a file", "Build or bundle as a zip, or a module (.mo)") { a.file(null) }
             if (s.card?.installed != null) { Divider(); if (saving) SaveCard(s, a) { saving = false } else RowItem(Sign.CARD, "Save what is on the card", s.card.installed.name + ", as a bundle", end = Sign.DOWN) { saving = true } }
         }
@@ -110,6 +111,10 @@ private enum class Ask { NAME, COPY, SHARE, DELETE }
             }
             if (!p.bundle) Small("A build stays as its makers have zipped it. Make a bundle to choose modules before they are on a card.", Modifier.padding(4.dp, 10.dp))
         }
+        if (p.extras.isNotEmpty()) {
+            Group("Optional")
+            Sheet { p.extras.forEachIndexed { i, m -> if (i > 0) Divider(16); ModuleLine(m, null, { way.open(Page.MODULE, "$m@${p.id}") }) { if (p.bundle) Switch(false, plain(m), idle) { a.moduleIn(p.id, m, true) } else SignIcon(Sign.NEXT, paint.quiet, 16) } } }
+        }
         if (p.bundle) {
             Group("Your own files")
             Sheet {
@@ -148,16 +153,16 @@ private enum class Ask { NAME, COPY, SHARE, DELETE }
                 if (p != null) {
                     Sheet { Line("Camera", name(p.camera), true); Line("Firmware", p.firmware ?: "Not known", if (p.firmware == null) false else null); p.version?.let { Line("Version", it) }; Line("Modules", "${x.modules}"); Line("Size", size(p.bytes)) }
                     Body("The zip is whole. Magic Lantern starts only if the camera has this firmware, so check it in the camera's MENU.", Modifier.padding(4.dp, 14.dp))
-                    if (s.camera != null && s.card != null && s.camera.id != p.camera) Care("Not for this card's camera", "The card in the reader is for the ${s.camera.name}.")
+                    if (s.named != null && s.card != null && s.camera?.id != p.camera) Care("Not for this card's camera", "The card in the reader is for ${the(s.camera)}.")
                 } else {
-                    Care("For which camera?", "Neither the zip nor its name says it. The wrong build doesn't start and can freeze a camera, so look it up where you got it.")
-                    CameraList(cam?.id, null) { cam = it }
+                    Care("For which camera?", "Neither the zip nor its name says it. If yours isn't on the list, take Other camera. The wrong build doesn't start and can freeze a camera, so look it up where you got it.")
+                    CameraField(cam, start = true) { cam = it }
                 }
             }
             Arrival.Kind.BUNDLE -> {
                 Sheet { Line("Camera", name(x.camera), Cameras.byId(x.camera) != null); x.build?.let { Line("Build", it) }; if (x.modules > 0) Line("Modules", "${x.modules}") }
                 Spacer(Modifier.height(14.dp))
-                if (s.camera != null && s.card != null && x.camera != null && s.camera.id != x.camera) Care("Not for this card's camera", "The card in the reader is for the ${s.camera.name}.")
+                if (s.named != null && s.card != null && x.camera != null && s.camera?.id != x.camera) Care("Not for this card's camera", "The card in the reader is for ${the(s.camera)}.")
                 Body("Somebody's choice of modules and files, with the build they belong to. Look at it in the library before it goes on a card.")
             }
             Arrival.Kind.MODULE -> {
@@ -167,7 +172,7 @@ private enum class Ask { NAME, COPY, SHARE, DELETE }
                 if (!onCard && into.isEmpty()) Body("There is no bundle yet, and no card with Magic Lantern in the reader. Make a bundle from a build first, or check a card.")
                 else Sheet {
                     if (onCard) Choice("On the card in the reader", s.card?.installed?.name ?: "", pick == CARD) { pick = CARD }
-                    into.forEachIndexed { i, b -> if (i > 0 || onCard) Divider(56); Choice(b.name, "Bundle for the ${name(b.camera)}", pick == b.id) { pick = b.id } }
+                    into.forEachIndexed { i, b -> if (i > 0 || onCard) Divider(56); Choice(b.name, "Bundle for ${the(Cameras.byId(b.camera))}", pick == b.id) { pick = b.id } }
                 }
             }
             Arrival.Kind.NO -> Body(x.why.orEmpty().trimEnd('.') + ".")

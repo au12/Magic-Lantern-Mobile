@@ -25,8 +25,8 @@ import androidx.compose.ui.unit.sp
 import com.au12.mlm.*
 import kotlinx.coroutines.delay
 
-enum class Page { HOME, OPTIONS, LOG, FIX, PHOTOS, MODULES, LANTERN, PICK, CARD, FINISH, LIBRARY, CAMERA, GET, BUILD, BUNDLE, MORE, SWITCH, HELP, REPORT, ABOUT, LEARN, TOPIC, MODULE, ALL, START, CONNECT }
-enum class Tab(val title: String, val sign: Sign, val page: Page) { CARD("Card", Sign.CARD, Page.HOME), LIBRARY("Library", Sign.LIBRARY, Page.LIBRARY), LEARN("Learn", Sign.BOOK, Page.LEARN), MORE("More", Sign.MORE, Page.MORE) }
+enum class Page { HOME, OPTIONS, LOG, FIX, PHOTOS, MODULES, LANTERN, PICK, CARD, FINISH, LIBRARY, GET, BUILD, BUNDLE, MORE, SWITCH, HELP, REPORT, ABOUT, LEARN, TOPIC, MODULE, ALL, START, CONNECT }
+enum class Tab(val title: String, val sign: Sign, val page: Page) { CARD("Card", Sign.CARD, Page.HOME), LIBRARY("Library", Sign.LIBRARY, Page.LIBRARY), LEARN("Learn", Sign.BOOK, Page.LEARN), MORE("Settings", Sign.GEAR, Page.MORE) }
 
 /** Where somebody is, and how to go on. A place is a page, and what it is about. */
 class Way(private val trail: List<String>, private val set: (List<String>) -> Unit) {
@@ -94,12 +94,11 @@ private val SHOWS = setOf(Page.PHOTOS, Page.MODULES, Page.MODULE, Page.LOG)
 @Composable private fun NewsPage(a: Actions, way: Way) = Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = 520.dp).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Stage(Show.ALONE, Act.LOOK, "", Modifier.fillMaxWidth().height(210.dp).padding(top = 12.dp), "A lantern shines through an aperture")
-        Title("New in version 1.0", Modifier.padding(top = 8.dp, bottom = 12.dp).semantics { heading() }, 30, true)
+        Title("New in version 1.1", Modifier.padding(top = 8.dp, bottom = 12.dp).semantics { heading() }, 30, true)
         Sheet {
-            for ((i, x) in listOf(Triple(Sign.LAMP, "Install and manage", "For ${com.au12.mlm.core.Cameras.all.count { it.stage != com.au12.mlm.core.CameraModel.Stage.EARLY }} Canon cameras now, and more with your own zip. Repairing is still here, under Card health"),
-                Triple(Sign.LIBRARY, "Library", "Keep builds, make bundles with your own modules, and share them"),
-                Triple(Sign.BOOK, "Learn", "What Magic Lantern does and how to use it, without a connection"),
-                Triple(Sign.DOCTOR, "It doesn't start", "The app looks for the reason and reads the crash logs")).withIndex()) { if (i > 0) Divider(56); Now(x.first, x.second, x.third) }
+            for ((i, x) in listOf(Triple(Sign.CAMERA, "Your camera", "Choose it once from the list, and every page fits it. There is a choice for cameras that aren't on the list, too"),
+                Triple(Sign.MODULES, "Optional modules", "Extras that a camera can have are at the end of its modules. Add them with a tap"),
+                Triple(Sign.GEAR, "Settings", "Your camera, the reader, help and the app itself, in one short list")).withIndex()) { if (i > 0) Divider(56); Now(x.first, x.second, x.third) }
         }
     }
     Column(Modifier.widthIn(max = 520.dp).padding(horizontal = 20.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -120,8 +119,7 @@ private val SHOWS = setOf(Page.PHOTOS, Page.MODULES, Page.MODULE, Page.LOG)
     Page.CARD -> CardPage(s, a, way)
     Page.FINISH -> FinishPage(s, a, way)
     Page.LIBRARY -> LibraryPage(s, a, way)
-    Page.CAMERA -> CameraPage(s, a, way, about)
-    Page.GET -> GetPage(s, a, way, about)
+    Page.GET -> GetPage(s, a, way)
     Page.BUILD, Page.BUNDLE -> PackPage(s, a, way, about)
     Page.MORE -> MorePage(s, a, way)
     Page.SWITCH -> SwitchPage(s, a, way)

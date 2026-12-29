@@ -68,7 +68,7 @@ class Bench(private val context: Context, private val record: Record, private va
     interface Screen { fun pickFile(many: Boolean); fun makeFile(name: String); fun open(i: Intent); fun askForNotes() }
 
     init {
-        state.update { it.copy(possible = ports.possible, detailed = record.detailed, ran = ran.toSet(), news = updated() && prefs.getString("news", null) != NEWS) }
+        state.update { it.copy(possible = ports.possible, detailed = record.detailed, ran = ran.toSet(), mine = Cameras.byId(prefs.getString("camera", null)), news = updated() && prefs.getString("news", null) != NEWS) }
         if (!state.value.news) prefs.edit().putString("news", NEWS).apply()
         scope.launch(Dispatchers.IO) { moveIn(); shelf(); state.update { it.copy(backups = backups()) } }
         ports.listen({ d, here -> if (here) plugged(d, false) else unplugged(d) }, { d -> if (ports.allowed(d)) plugged(d, false) else if (pipe == null) state.update { it.copy(reader = ReaderState.REFUSED) } })
@@ -259,21 +259,26 @@ class Bench(private val context: Context, private val record: Record, private va
     // ---- looking
 
     /** What belongs on the card: what somebody picked, what the app has put there, or what this camera had the last time. */
-    private fun packFor(c: CameraModel?, had: Manifest?): Pack? {
+    private fun packFor(c: CameraModel?, had: Manifest?, v: Volume): Pack? {
         val s = state.value
         if (s.pick == NONE) return null
         s.pick?.let { p -> library.find(p)?.let { return it } }
         if (had != null) return library.find(had.id)
         if (c == null) return null
+        if (c === Cameras.PRACTICE) return library.all().firstOrNull { it.builtIn && it.camera == c.id }
+        // put there by a computer: the one that has what the card has
+        if (v.find("ML/modules/filmback.mo") != null) library.all().firstOrNull { it.builtIn && it.camera == c.id && "filmback" in it.modules }?.let { return it }
         return library.find(prefs.getString("pack ${c.id}", null)) ?: library.all().firstOrNull { it.builtIn && it.camera == c.id }
     }
 
-    private fun cameraFor(model: String?, v: Volume, had: Manifest?): CameraModel? = state.value.asked
+    private fun cameraFor(model: String?, v: Volume, had: Manifest?): CameraModel? = if (state.value.practice) Cameras.PRACTICE else state.value.asked
         ?: state.value.pick?.let { library.find(it) }?.let { Cameras.byId(it.camera) }
         ?: had?.let { Cameras.byId(it.camera) }
         ?: v.find("ML/modules")?.takeIf { it.dir }?.let { d -> v.list(d).nodes.filter { it.name.endsWith(".sym", true) }.mapNotNull { Cameras.byName(it.name)?.first }.distinct().singleOrNull() }
         ?: Cameras.byExif(model)
-        ?: if (v.find("FILMBACK/FILMBACK.BIN") != null) Cameras.byId("5D") else null // otherwise the person says it: a wrong guess would put the wrong program on the card
+        ?: if (v.find("FILMBACK/FILMBACK.BIN") != null) Cameras.byId("5D") else null
+        // the person says it: a wrong guess would put the wrong program on the card. Photos of a camera that the app doesn't know speak against theirs, unless theirs isn't on the list
+        ?: state.value.mine?.takeIf { model == null || it === Cameras.OTHER }
 
     override fun check() {
         if (state.value.busy != null) return
@@ -315,11 +320,11 @@ class Bench(private val context: Context, private val record: Record, private va
         val pick = state.value.pick
         fun look(wish: Wish) = Checkup(c, { model, v ->
             val had = OnCard.installed(v)
-            cam = cameraFor(model, v, had); firmware = firmware(v); pack = packFor(cam, had)
+            cam = cameraFor(model, v, had); firmware = firmware(v); pack = packFor(cam, had, v)
             bare = had == null && v.find("autoexec.bin") == null && v.find("ML") == null && v.find("FILMBACK") == null
-            whose = model?.takeIf { m -> pick != null && pack != null && Cameras.byExif(m)?.id != pack!!.camera }
-            // this Magic Lantern would only hang an EOS R with the newer build
-            refused = if (pack?.camera == "R" && firmware?.contains("7.4.0") == true) "This EOS R has firmware build 7.4.0. Magic Lantern only runs on build 7.3.9" else null
+            whose = model?.takeIf { m -> (pick != null || state.value.asked != null) && pack != null && Cameras.byExif(m)?.id.let { if (pack!!.camera == Cameras.OTHER.id) it != null else it != pack!!.camera } }
+            // this Magic Lantern would only hang a camera with the newer build
+            refused = if (pack?.camera == "R" && firmware?.contains("7.4.0") == true) "The camera has firmware build 7.4.0. Magic Lantern only runs on build 7.3.9" else null
             if (refused != null) { t.say("WARN", refused!!, "nothing is installed"); null } else pack?.let { p -> t.say("INFO", "Compared with ${p.name}", "for the ${Cameras.byId(p.camera)?.name}"); library.kit(p.id) }
         }, wish, seen, t)
         var up = look(if (pick != null && pick != NONE) wish.copy(replace = true) else wish)
@@ -360,7 +365,7 @@ class Bench(private val context: Context, private val record: Record, private va
         val had = OnCard.installed(v)
         if (!start && had == null) return null
         val m = Modules(v).list()
-        val name = had?.name ?: if (v.find("ML/modules/filmback.mo") != null) "Magic Lantern with Filmback" else if (v.find("FILMBACK/FILMBACK.BIN") != null) "Filmback" else "Magic Lantern"
+        val name = had?.let { library.find(it.id)?.name ?: it.name } ?: if (v.find("ML/modules") == null && v.find("FILMBACK/FILMBACK.BIN") != null) "Filmback" else "Magic Lantern"
         return OnIt(had?.id, name, m.size, m.count { it.on })
     }
 
@@ -369,7 +374,14 @@ class Bench(private val context: Context, private val record: Record, private va
         when { "7.3.9" in t -> "1.8.0, build 7.3.9"; "7.4.0" in t -> "1.8.0, build 7.4.0"; else -> Regex("<FirmwareVer[^>]*>([^<]{1,40})<").find(t)?.groupValues?.get(1) ?: "unknown" }
     }
 
-    override fun camera(c: CameraModel?) { if (state.value.busy != null) return; state.update { it.copy(asked = c, camera = c ?: it.camera, pick = it.pick?.takeIf { p -> p == NONE || c == null || it.packs?.firstOrNull { x -> x.id == p }?.camera == c.id }) }; replan() }
+    override fun camera(c: CameraModel?) {
+        if (state.value.busy != null) return
+        if (c != null) prefs.edit().putString("camera", c.id).apply()
+        // without a checked card it is only known who is asking; the card may say something else
+        if (state.value.card == null) { state.update { it.copy(mine = c ?: it.mine) }; return }
+        state.update { it.copy(mine = c ?: it.mine, asked = c, camera = c ?: it.camera, pick = it.pick?.takeIf { p -> p == NONE || c == null || it.packs?.firstOrNull { x -> x.id == p }?.camera == c.id }) }
+        replan()
+    }
     override fun pick(id: String?) {
         if (state.value.busy != null) return
         asked = true
@@ -520,11 +532,11 @@ class Bench(private val context: Context, private val record: Record, private va
             state.update { it.copy(practice = true, readerName = "Practice", message = null) }
             job("Making a practice card", quiet = true) {
                 pipe?.let { ports.close(it) }; pipe = null; reader = null; port = null
-                insert(Practice.card(library.kit("eosr"), true), false)
+                insert(Practice.card(library.kit("practice"), true, Cameras.PRACTICE.exif[0]), false)
             }
         } else {
             nothing(ReaderState.NONE)
-            state.update { UiState(possible = it.possible, packs = it.packs, ran = it.ran, backups = it.backups, detailed = it.detailed) }
+            state.update { UiState(possible = it.possible, packs = it.packs, mine = it.mine, ran = it.ran, backups = it.backups, detailed = it.detailed) }
             ports.find()?.let { plugged(it, true) }
         }
     }
@@ -653,7 +665,11 @@ class Bench(private val context: Context, private val record: Record, private va
     }
     override fun openModules() { if (state.value.modules == null) job("Reading the modules", quiet = true) { readModules() } }
     override fun switchModule(name: String, on: Boolean) = change(if (on) "Switching $name on" else "Switching $name off", "switching $name ${if (on) "on" else "off"}", ::readModules) { Modules(it).switch(name, on) }
-    override fun removeModule(name: String) = change("Removing $name", "removing $name", ::readModules) { Modules(it).remove(name) }
+    override fun removeModule(name: String) = change("Removing $name", "removing $name", { examine(); readModules() }) { OnCard.remove(it, name) }
+    override fun addOptional(name: String) {
+        val p = state.value.packs?.firstOrNull { it.builtIn && it.camera == state.value.camera?.id && name in it.extras } ?: return
+        change("Adding $name", "adding $name", { examine(); readModules() }) { v -> OnCard.addFilmback(v, library.kit(p.twin!!), p.twin.takeIf { OnCard.installed(v)?.id == p.id }) }
+    }
     private fun addModule(name: String, data: ByteArray) {
         var missing: List<String>? = emptyList()
         change("Adding $name", "adding $name", { readModules(); if (missing!!.isNotEmpty()) state.update { it.copy(message = "$name is on the card, but it asks for things that this Magic Lantern doesn't have. It is made for another version") } }) {
@@ -680,7 +696,7 @@ class Bench(private val context: Context, private val record: Record, private va
         val v = Opening(Overlay(card ?: throw CardGone())).volume ?: throw CardError("There is no file system on this card that the app knows")
         val s = state.value; val had = OnCard.installed(v)
         val cam = s.camera ?: cameraFor(null, v, had)
-        val steps = Start.check(v, cam, s.card?.firmware, packFor(cam, had)?.let { library.kit(it.id) }); val logs = Start.logs(v)
+        val steps = Start.check(v, cam, s.card?.firmware, packFor(cam, had, v)?.let { library.kit(it.id) }); val logs = Start.logs(v)
         for (x in steps) trace.say(when (x.ok) { true -> "OK"; false -> "WARN"; null -> "INFO" }, x.what)
         state.update { it.copy(start = steps, logs = logs) }
     }
@@ -860,12 +876,13 @@ class Bench(private val context: Context, private val record: Record, private va
 
     companion object {
         /** The version that [ui.NewsPage] is about. Raise it with the page. */
-        private const val NEWS = "1.0"
+        private const val NEWS = "1.1"
         /** What comes with the app. docs/third-party.md says which versions they are. */
         val BUILT_IN = listOf(
-            Library.Built("eosr", "eosr.zip", "Magic Lantern with Filmback", "R", "5.130, Filmback test 3"),
             Library.Built("eosr-ml", "eosr.zip", "Magic Lantern", "R", "5.130", true),
+            Library.Built("eosr", "eosr.zip", "Magic Lantern", "R", "5.130"), // the same, with the optional module Filmback
             Library.Built("5d", "5d.zip", "Filmback", "5D", "0.5.0"),
+            Library.Built("practice", "eosr.zip", "Magic Lantern", "practice", "5.130", true),
         )
     }
 }

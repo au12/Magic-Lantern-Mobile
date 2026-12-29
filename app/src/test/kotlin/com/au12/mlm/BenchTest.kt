@@ -116,14 +116,18 @@ class BenchTest {
         assertEquals("Card set up and verified", b.ui.value.done)
         val v = Opening(Overlay(card)).volume!!
         assertEquals(Flags.State.START, Flags.read(v))
-        for ((n, d) in kit().files) assertArrayEquals(n, d, v.bytes(v.find(n)!!))
+        for ((n, d) in kit().mlOnly().files) assertArrayEquals(n, d, v.bytes(v.find(n)!!))
         b.openModules(); wait(b, "the modules") { it.modules != null && it.busy == null }
-        assertTrue(b.ui.value.modules!!.single { it.name == "filmback" }.on); assertTrue(b.ui.value.modules!!.all { it.fits })
-        assertEquals("eosr", b.ui.value.card!!.installed!!.id); assertTrue(b.ui.value.justSet)
+        assertTrue(b.ui.value.modules!!.all { it.fits }); assertEquals(listOf("filmback"), b.ui.value.optional); assertEquals(Cameras.byId("R"), b.ui.value.mine)
+        assertEquals("eosr-ml", b.ui.value.card!!.installed!!.id); assertTrue(b.ui.value.justSet)
 
         // why doesn't it start? Nothing is wrong
         b.diagnose(); wait(b, "the look") { it.start != null && it.busy == null }
         assertTrue(b.ui.value.start!!.joinToString { it.what + it.ok }, b.ui.value.start!!.size > 4 && b.ui.value.start!!.none { it.ok == false }); assertNotNull("the page stays", b.ui.value.done)
+        // the optional module, on its own tap
+        b.addOptional("filmback"); wait(b, "Filmback") { it.busy == null && it.modules.orEmpty().any { m -> m.name == "filmback" && m.on } }; assertNull(b.ui.value.trouble)
+        assertTrue(b.ui.value.card!!.good); assertTrue(b.ui.value.card!!.filmback); assertEquals("eosr", b.ui.value.card!!.installed!!.id); assertEquals("Magic Lantern", b.ui.value.card!!.installed!!.name); assertEquals(emptyList<String>(), b.ui.value.optional)
+
         fun on() = Modules(Opening(Overlay(card)).volume!!).list().filter { it.on }.map { it.name }.toSet()
         b.safe(true); wait(b, "all modules off") { it.busy == null && it.resting.isNotEmpty() }; assertEquals(emptySet<String>(), on())
         b.safe(false); wait(b, "the modules on") { it.busy == null && it.resting.isEmpty() }; assertEquals(setOf("filmback"), on())
@@ -146,12 +150,12 @@ class BenchTest {
 
     /** A download from the browser, a bundle made of it, on a card for the 6D, and saved from there. */
     @Test fun fromTheBrowserToTheCard() {
-        val s = Socket(); val b = Bench(app, app.record, s); val card = Practice.blank("fat32-1"); wait(b, "the library") { it.packs?.size == 3 }
+        val s = Socket(); val b = Bench(app, app.record, s); val card = Practice.blank("fat32-1"); wait(b, "the library") { it.packs?.size == 4 }
         val zip = java.io.File.createTempFile("build", ".zip"); val auto = ByteArray(300_000) { (it * 7).toByte() }
         java.util.zip.ZipOutputStream(zip.outputStream()).use { z -> for ((n, d) in listOf("autoexec.bin" to auto, "ML-SETUP.FIR" to ByteArray(900) { 3 }, "ML/modules/6D_116.sym" to "00001000 printf\n".toByteArray(), "ML/fonts/argnor23.rbf" to ByteArray(999) { 1 }, "ML/scripts/hello.lua" to ByteArray(9) { 65 })) { z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(d); z.closeEntry() } }
         b.arrived(listOf(android.net.Uri.fromFile(zip) to "magiclantern.2025-06-20.6D.116.zip"), true)
-        wait(b, "the look at it") { it.arrival != null }; assertEquals("6D", b.ui.value.arrival!!.pack!!.camera); assertEquals(3, b.ui.value.packs!!.size)
-        b.keep(); wait(b, "the shelf") { it.packs?.size == 4 && it.arrival == null && it.shelving == null }; val build = b.ui.value.made!!; b.opened()
+        wait(b, "the look at it") { it.arrival != null }; assertEquals("6D", b.ui.value.arrival!!.pack!!.camera); assertEquals(4, b.ui.value.packs!!.size)
+        b.keep(); wait(b, "the shelf") { it.packs?.size == 5 && it.arrival == null && it.shelving == null }; val build = b.ui.value.made!!; b.opened()
         b.bundle(build, "Mine"); wait(b, "the bundle") { it.made != null && it.shelving == null }; val mine = b.ui.value.made!!
         b.file(mine); b.arrived(listOf(android.net.Uri.fromFile(java.io.File.createTempFile("mine", ".lua").also { it.writeText("x") }) to "mine.lua"), false); wait(b, "my script") { it.shelving == null && it.packs!!.first { p -> p.id == mine }.own.size == 1 }
 
@@ -159,11 +163,26 @@ class BenchTest {
         b.pick(mine); wait(b, "the plan") { it.busy == null && it.pack?.id == mine }; assertEquals("6D", b.ui.value.camera!!.id)
         b.fix(); wait(b, "the set-up") { it.busy == null && it.done != null }
         val v = Opening(Overlay(card)).volume!!; assertArrayEquals(auto, v.bytes(v.find("autoexec.bin")!!)); assertNotNull(v.find("ML/scripts/mine.lua")); assertEquals(Flags.State.START, Flags.read(v))
-        b.saveCard("Copy", true); wait(b, "the copy") { it.busy == null && it.packs!!.size == 6 }; assertEquals(build, b.ui.value.packs!!.first { it.name == "Copy" }.base)
+        b.saveCard("Copy", true); wait(b, "the copy") { it.busy == null && it.packs!!.size == 7 }; assertEquals(build, b.ui.value.packs!!.first { it.name == "Copy" }.base)
         // the next card for this camera gets the same one offered
         s.reader!!.swap(Practice.blank("fat32-1")); wait(b, "another card") { it.disk != null && it.card == null }; b.check(); wait(b, "its check") { it.card != null && it.busy == null }
         b.camera(Cameras.byId("6D")); wait(b, "its plan") { it.busy == null && it.pack != null }; assertEquals(mine, b.ui.value.pack!!.id); assertTrue(b.ui.value.card!!.fresh)
-        b.delete(build); wait(b, "the empty shelf") { it.shelving == null && it.packs!!.size == 3 }
+        b.delete(build); wait(b, "the empty shelf") { it.shelving == null && it.packs!!.size == 4 }
+    }
+
+    /** The camera is chosen once, and the card has the last word. */
+    @Test fun myCamera() {
+        val s = Socket(); val b = Bench(app, app.record, s); wait(b, "the library") { it.packs?.size == 4 }
+        assertNull(b.ui.value.mine); assertEquals("nobody asked for these", emptyList<Pack>(), b.ui.value.fits(null))
+        b.camera(Cameras.byId("5D3")); assertEquals("5D3", b.ui.value.mine!!.id)
+        s.ok = true; s.plug(FakeReader(Practice.card(kit(), false))); wait(b, "the card") { it.disk != null }; b.check(); wait(b, "the check") { it.card != null && it.busy == null }
+        assertEquals("the photos say it", "R", b.ui.value.camera!!.id); assertEquals("5D3", b.ui.value.mine!!.id); assertNull(b.ui.value.asked)
+        s.reader!!.swap(Practice.blank("exfat-8")); wait(b, "an empty card") { it.disk != null && it.card == null }; b.check(); wait(b, "its check") { it.card != null && it.busy == null }
+        assertEquals("5D3", b.ui.value.camera!!.id)
+        b.practice(true); wait(b, "practice") { it.practice && it.disk != null }; Thread.sleep(300); b.check(); wait(b, "its check") { it.card != null && it.busy == null }
+        assertSame(Cameras.PRACTICE, b.ui.value.camera); assertEquals("practice", b.ui.value.pack!!.id); assertTrue(b.ui.value.card!!.fixable); assertFalse(b.ui.value.card!!.filmback)
+        b.practice(false); wait(b, "the end") { !it.practice }; assertEquals("5D3", b.ui.value.mine!!.id)
+        assertEquals("kept for the next start", "5D3", Bench(app, app.record, Socket()).ui.value.mine!!.id); b.camera(Cameras.OTHER); assertSame(Cameras.OTHER, b.ui.value.mine)
     }
 
     /** What held up 0.1.0: a reader that says nothing any more, in the middle of a check. */

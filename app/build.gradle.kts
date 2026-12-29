@@ -53,7 +53,7 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     packaging { dex { useLegacyPackaging = true } }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions { unitTests.isIncludeAndroidResources = true; unitTests.all { it.maxHeapSize = "2g"; it.setForkEvery(1); it.maxParallelForks = 2 } }
     lint { warningsAsErrors = false; abortOnError = true }
 }
 

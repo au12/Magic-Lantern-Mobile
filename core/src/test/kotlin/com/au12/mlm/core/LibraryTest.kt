@@ -15,7 +15,7 @@ class LibraryTest {
     private fun t(s: String) = s.toByteArray()
     private fun six(tag: String = "a") = zip("autoexec.bin" to ByteArray(300_000) { (it + tag[0].code).toByte() }, "ML-SETUP.FIR" to ByteArray(1000) { 5 }, "ML/modules/6D_116.sym" to t("00001000 printf\n"),
         "ML/modules/mlv_lite.mo" to module(1), "ML/modules/dual_iso.mo" to module(2), "ML/modules/lua.mo" to module(3), "ML/fonts/argnor23.rbf" to ByteArray(5000) { 3 }, "ML/scripts/hello.lua" to t("print($tag)"))
-    private fun lib(d: File = dir) = Library(d, listOf(Library.Built("eosr", "eosr.zip", "Magic Lantern with Filmback", "R", "5.130"), Library.Built("eosr-ml", "eosr.zip", "Magic Lantern", "R", "5.130", true), Library.Built("5d", "5d.zip", "Filmback", "5D", "0.5.0"))) { File(Rig.root, "kits/$it").inputStream() }
+    private fun lib(d: File = dir) = Library(d, listOf(Library.Built("eosr-ml", "eosr.zip", "Magic Lantern", "R", "5.130", true), Library.Built("eosr", "eosr.zip", "Magic Lantern", "R", "5.130"), Library.Built("5d", "5d.zip", "Filmback", "5D", "0.5.0"))) { File(Rig.root, "kits/$it").inputStream() }
     private fun add(l: Library, f: File, n: String) = l.add(f, l.inspect(f, n) as Incoming.Build)
 
     @Test fun cameras() {
@@ -30,7 +30,7 @@ class LibraryTest {
     }
 
     @Test fun fromADownload() {
-        val l = lib(); assertEquals(listOf("eosr", "eosr-ml", "5d"), l.all().map { it.id })
+        val l = lib(); assertEquals(listOf("eosr-ml", "eosr", "5d"), l.all().map { it.id })
         assertTrue("filmback" in l.find("eosr")!!.on); assertFalse("filmback" in l.find("eosr-ml")!!.modules); assertTrue("lua" in l.find("eosr-ml")!!.modules)
         val f = six(); val p = add(l, f, "magiclantern.2025-06-20.6D.116.zip")
         assertEquals(listOf("6D", "1.1.6", "2025-06-20", "true"), listOf(p.camera, p.firmware, p.version, p.fir.toString())); assertEquals(listOf("dual_iso", "lua", "mlv_lite"), p.modules)
@@ -154,6 +154,47 @@ class LibraryTest {
         assertEquals(mapOf("bad" to listOf("fire")), p.unfit)
         val b = l.copy(p.id, "B"); assertEquals(setOf("bad", "mine"), l.addFile(b.id, "mine.mo", module("water")).unfit.keys); assertEquals(setOf("mine"), l.addFile(b.id, "bad.mo", module("printf")).unfit.keys)
         assertEquals(emptyMap(), add(l, zip("autoexec.bin" to exe, "ML/modules/bad.mo" to module("fire")), "x.6D.116.zip").unfit)
+    }
+
+    /** The optional module: added to the Magic Lantern on a card or in a bundle, and taken off again. */
+    @Test fun optional() {
+        val l = lib(); assertEquals(listOf("filmback"), l.find("eosr-ml")!!.extras); assertEquals(emptyList(), l.find("eosr")!!.extras); assertEquals("eosr", l.find("eosr-ml")!!.twin); assertNull(l.find("5d")!!.twin)
+        val b = l.copy("eosr-ml", "Mine"); assertEquals(listOf("filmback"), b.extras); assertFalse("filmback" in b.modules)
+        l.switch(b.id, "filmback", true); val c = l.find(b.id)!!; assertEquals("eosr", c.base); assertTrue("filmback" in c.on); assertTrue(l.kit(b.id).on("filmback")); assertEquals(emptyList(), c.extras)
+        for (blank in listOf("exfat-8", "fat32-1")) for (removed in listOf("filmback", "lua")) {
+            val card = Practice.blank(blank); Practice.fill(card, 6, 3, 90_000); val quiet = Wish(restore = false, phone = false, install = false, flags = false)
+            fun vol() = Opening(Overlay(card)).volume!!
+            fun change(what: (Volume) -> Unit) { val up = Checkup(card, null as Kit?, quiet, change = what); assertTrue(up.changed); Rig.apply(up.overlay, card); assertEquals("", Rig.fsck(card)) }
+            fun fine(id: String) { val u = Checkup(card, l.kit(id)); assertTrue(u.healthy, "$blank $id " + u.findings.map { it.id + it.detail }); assertEquals(6, u.photos) }
+            Rig.apply(Checkup(card, l.kit("eosr-ml"), Wish(replace = true)).overlay, card); fine("eosr-ml")
+            change { OnCard.addFilmback(it, l.kit("eosr"), "eosr") }; fine("eosr"); assertEquals("eosr", OnCard.installed(vol())!!.id); assertTrue(Modules(vol()).list().single { it.on }.name == "filmback")
+            assertEquals(Manifest.of(l.kit("eosr")).files.toSortedMap(), OnCard.installed(vol())!!.files.toSortedMap())
+            change { it.write("FILMBACK/MINE.DAT", ByteArray(10)) }
+            change { OnCard.remove(it, removed) }; assertNull(vol().find("ML/modules/$removed.mo")); fine("eosr"); assertNotNull(vol().find("FILMBACK/MINE.DAT")); assertEquals(removed != "filmback", vol().find("FILMBACK/FILMS.PAK") != null)
+            // a damaged one comes back, and what was taken off doesn't
+            change { it.write("autoexec.bin", ByteArray(20)); it.drop(it.find("ML/modules/bench.mo")!!) }
+            val u = Checkup(card, l.kit("eosr")); assertFalse(u.healthy); Rig.apply(u.overlay, card); assertNull(vol().find("ML/modules/$removed.mo")); assertNotNull(vol().find("ML/modules/bench.mo")); fine("eosr")
+        }
+        // nothing to stand on
+        val bare = Practice.blank("exfat-8"); assertFailsWith<CardError> { Checkup(bare, null as Kit?, Wish(restore = false, phone = false, install = false, flags = false)) { OnCard.addFilmback(it, l.kit("eosr"), null) } }
+    }
+
+    /** Filmback as it is downloaded from its own pages. */
+    @Test fun filmbackFromOutside() {
+        val l = lib(); val r = l.inspect(File(Rig.root, "kits/eosr.zip"), "Filmback-EOSR.zip"); val five = l.inspect(File(Rig.root, "kits/5d.zip"), "Filmback-5DC.zip")
+        assertEquals("R", (r as Incoming.Build).pack!!.camera); assertTrue(r.kit.hasFilmback); assertEquals("5D", (five as Incoming.Build).pack!!.camera)
+        val p = add(l, File(Rig.root, "kits/eosr.zip"), "Filmback-EOSR.zip"); assertTrue("filmback" in p.modules)
+        val m = File.createTempFile("filmback", ".mo"); m.writeBytes(l.kit("eosr").files.getValue("ML/modules/filmback.mo")); assertTrue(l.inspect(m, "filmback.mo") is Incoming.Module)
+    }
+
+    /** A camera that isn't on the list, and the list itself. */
+    @Test fun otherCamera() {
+        assertSame(Cameras.OTHER, Cameras.byId("other")); assertFalse(Cameras.OTHER in Cameras.all); assertFalse(Cameras.PRACTICE in Cameras.sorted); assertEquals(Cameras.all.toSet(), Cameras.sorted.toSet())
+        assertSame(Cameras.PRACTICE, Cameras.byExif("Canon practice camera"))
+        val l = lib(); val f = zip("autoexec.bin" to ByteArray(300_000) { 9 }, "ML/fonts/argnor23.rbf" to t("x"), "ML/modules/lua.mo" to module(3), "ML/modules/X9_100.sym" to t("00001000 printf\n")); val i = l.inspect(f, "something.zip") as Incoming.Build; assertNull(i.pack)
+        val p = l.add(f, i, Cameras.OTHER); assertEquals("other", p.camera); assertEquals("other", l.copy(p.id, "Mine").camera)
+        val card = Practice.blank("fat32-1"); Rig.apply(Checkup(card, l.kit(p.id), Wish(replace = true)).overlay, card); assertTrue(Checkup(card, l.kit(p.id)).healthy)
+        val s = Start.check(Opening(Overlay(card)).volume!!, Cameras.OTHER, null, l.kit(p.id)); assertTrue(s.none { it.ok == false }, s.joinToString { it.what }); assertTrue(s.none { "Other camera" in it.what + it.why })
     }
 
     /** Magic Lantern without Filmback goes out without it. */

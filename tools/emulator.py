@@ -17,7 +17,7 @@ def screen():
 def shot(name):
     with open(f"{out}/{name}.png", "wb") as f: f.write(adb("exec-out", "screencap", "-p", binary=True))
 def find(text, x):
-    # the whole text first, then only its beginning: there is "More", and "More that can be done"
+    # the whole text first, then only its beginning: there is "Magic Lantern", and "Magic Lantern is ready"
     nodes = [m[0] for m in re.finditer(r"<node [^>]*>", x)]
     for n, end in [(n, e) for e in ('"', "") for n in nodes]:
         if f'text="{text}{end}' in n or f'content-desc="{text}{end}' in n:
@@ -49,7 +49,9 @@ try:
         if "isn't responding" not in screen(): break
         adb("shell", "input", "keyevent", "4"); time.sleep(2)
     print(adb("shell", "am", "start", "-W", "-n", f"{APP}/com.au12.mlm.MainActivity"))
-    see("Magic Lantern for your camera"); time.sleep(2); shot("00-first"); tap("Try it with a practice card") # it says something else on a phone without USB
+    see("Magic Lantern for your camera"); time.sleep(2); shot("00-first"); 
+    tap("Choose your camera"); see("Other camera"); time.sleep(1); shot("00-camera"); tap("EOS 6D"); see("Get a build for it"); time.sleep(1); shot("00-chosen")
+    tap("Settings"); time.sleep(1); shot("00-settings"); tap("Practice card") # an emulator has no USB
     see("128 GB card connected"); shot("01-connected"); tap("Check card"); see("This card needs a repair"); time.sleep(1); shot("02-found")
     tap("Log"); see("Share"); shot("03-log"); tap("Back")
     tap("Photos"); see("Copy all 24"); time.sleep(3); shot("04-photos")
@@ -59,12 +61,13 @@ try:
     assert len(n.split()) == 24, n
     tap("Back"); tap("Review the repair"); time.sleep(1); shot("06-review"); tap("Write the changes")
     see("Card repaired and verified"); time.sleep(2); shot("07-verified")
-    tap("Modules"); see("Filmback"); time.sleep(1); shot("08-modules"); tap("Lua scripts"); time.sleep(1); shot("09-module"); tap("Back"); tap("Back")
-    # another one in its place
-    tap("Magic Lantern with Filmback"); see("Replace it"); shot("10-lantern"); tap("Replace it"); see("What goes on the card"); shot("11-pick"); tap("Magic Lantern")
+    tap("Modules"); see("Lua scripts"); time.sleep(1); shot("08-modules"); tap("Lua scripts"); time.sleep(1); shot("09-module"); tap("Back"); tap("Back")
+    # off the card, and on it again
+    tap("Magic Lantern"); see("Replace it"); shot("10-lantern"); swipe(); tap("Take it off the card"); tap("Remove"); see("No problems found"); time.sleep(1); shot("10-off")
+    tap("Magic Lantern"); tap("Put Magic Lantern on it"); see("What goes on the card"); time.sleep(1); shot("11-pick"); tap("Magic Lantern")
     see("What happens now"); time.sleep(1); shot("12-install"); tap("Install"); see("Magic Lantern is on the card"); time.sleep(2); shot("13-installed")
     tap("Next: in the camera"); time.sleep(1); shot("14-camera"); tap("Back")
-    tap("More"); tap("It doesn't start"); tap("Look at this card"); see("The card looks right"); time.sleep(2); shot("15-start"); tap("Back")
+    tap("Settings"); tap("It doesn't start"); tap("Look at this card"); see("The card looks right"); time.sleep(2); shot("15-start"); tap("Back")
     tap("Learn"); time.sleep(1); shot("16-learn"); tap("How it starts"); time.sleep(1); shot("17-topic"); tap("Back")
     # a build that a browser has downloaded, opened with the app
     import zipfile
@@ -89,7 +92,7 @@ try:
         if not find("magiclantern", screen()): tap("Show roots"); tap("Downloads"); time.sleep(2); shot("files-2")
         tap("magiclantern")
     see("Keep it in the library"); see("EOS 6D"); shot("18-arrived"); tap("Keep it in the library"); see("Make a bundle from it"); time.sleep(1); shot("19-build"); tap("Back"); tap("Library"); time.sleep(1); shot("20-library")
-    tap("More"); time.sleep(1); shot("21-more"); tap("Send this app"); tap("Share the report"); time.sleep(4); shot("22-share")
+    tap("Settings"); time.sleep(1); shot("21-settings"); tap("Send a report"); tap("Share the report"); time.sleep(4); shot("22-share")
     adb("shell", "input", "keyevent", "4"); time.sleep(1)
     adb("shell", "am", "start", "-n", f"{APP}/com.au12.mlm.MainActivity"); tap("Back"); tap("Card"); tap("Leave practice"); see("Magic Lantern for your camera")
     crash = adb("logcat", "-d", "-b", "crash"); print(crash)

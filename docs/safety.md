@@ -12,7 +12,7 @@ Checking only reads. Nothing is written before you have seen the plan and tapped
 
 The last twelve changes can be told apart by the card they belong to; the newest one can be undone.
 
-**The camera.** The app never talks to it. The one lasting thing a camera can be asked to do is turning its start-up switch on or off, under *Prepare an EOS R*. Canon's own firmware does that, from a script of two lines, as Magic Lantern's installers have done it for years.
+**The camera.** The app never talks to it. The one lasting thing a camera can be asked to do is turning its start-up switch on or off, under *Settings*, *Let it start from a card*, and only for cameras that need it that way. Canon's own firmware does that, from a script of two lines, as Magic Lantern's installers have done it for years.
 
 **Privacy.** The app has no permission to use the internet. Photos go to your gallery, and reports go where you send them.
 

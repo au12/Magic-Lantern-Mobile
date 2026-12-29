@@ -9,6 +9,8 @@ class ModuleInfo(val file: String, val name: String, val line: String, val more:
 object Learn {
     fun topic(id: String) = topics.firstOrNull { it.id == id }
     fun module(file: String) = modules.firstOrNull { it.file.equals(file, true) }
+    /** Found by a search and from the module's page, but not up front: only some cameras have it. */
+    val aside = setOf("film")
     val shelves get() = topics.map { it.shelf }.distinct()
     fun search(text: String): Pair<List<Topic>, List<ModuleInfo>> {
         val w = text.lowercase().split(' ').filter { it.isNotEmpty() }
@@ -47,7 +49,7 @@ object Learn {
             "! The other way round it can hang: if the switch is on, a card with the boot flag, but without autoexec.bin, stops the camera at its start. Take the card out then, and the battery for a moment. This app removes both together."), listOf("nostart", "firmware")),
         Topic("firmware", BASIC, "Why the firmware has to match", "Each build fits one version of Canon's software", listOf(
             "Magic Lantern works hand in hand with Canon's software in the camera. It has to know exactly where each part of that software is, and with every version Canon moves things around.",
-            "So a build is made for one camera and one firmware version, and says so in its name. “6D.116” means: EOS 6D, firmware 1.1.6. With another version it doesn't start.",
+            "So a build is made for one camera and one firmware version, and says both in its name. A name that ends in .116 means firmware 1.1.6. With another version it doesn't start.",
             "# Where to see yours",
             "Open the camera's MENU and look for Firmware ver. in the yellow tabs. On most cameras it only shows with the mode dial on P, Tv, Av or M.",
             "If yours is older, update it with Canon's own file for that version. If yours is newer, some cameras can go back and some can't. Look for your camera on Magic Lantern's forum before you try."), listOf("builds", "start")),
@@ -60,7 +62,7 @@ object Learn {
 
         Topic("first", USE, "Your first five minutes", "Open the menu and try something harmless", listOf(
             "1. Put the card in and switch the camera on. The start may take a second longer than before.",
-            "2. Press the trash button. Magic Lantern's menu opens. Press it again to close it. The EOS M has no such button: tap the screen with two fingers. With Filmback switched on, trash opens Filmback.",
+            "2. Press the trash button. Magic Lantern's menu opens. Press it again to close it. On a camera without that button, tap the screen with two fingers.",
             "3. Go through the tabs with the wheel or with left and right, and through a tab with up and down.",
             "4. Go to Overlay and switch on Focus Peak with SET.",
             "5. Close the menu and go to Live View. What is sharp gets colored dots.",
@@ -112,12 +114,12 @@ object Learn {
             "3. Close the menu. It begins after a few seconds. Turning the mode dial or opening the menu stops it.",
             "For a sunset, where the light changes, look at Auto ETTR, Deflicker and the advanced intervalometer among the modules."), listOf("ettr", "modules")),
         Topic("dualiso", MAKE, "More range: Dual ISO", "Two ISO values in one photo", listOf(
-            "Only on some cameras. The Magic Lantern for the EOS R in this app doesn't have it.",
+            "Only on some cameras. The build's page says which.",
             "Half of the sensor's lines are read at a low ISO, the other half at a high one. The low one keeps the highlights, the high one lifts the shadows out of the noise.",
             "The raw file looks striped until a program on a computer has put it together, for example MLV App or cr2hdr. The resolution is a little lower in the brightest and darkest parts.",
             "It is worth it for still scenes with strong contrast, and not for everyday photos."), listOf("modules")),
         Topic("rawvideo", MAKE, "Raw video", "What made Magic Lantern famous", listOf(
-            "Only on some cameras. The Magic Lantern for the EOS R in this app doesn't have it.",
+            "Only on some cameras. The build's page says which.",
             "Canon's movies are compressed. The module mlv_lite records the raw data of each frame instead, with all the room for color and exposure that a raw photo has.",
             "# What it takes",
             "- A fast card. How large a picture is possible depends on the card and on the camera's connection to it. The module Benchmarks measures both.",
@@ -128,12 +130,12 @@ object Learn {
             "Shoot tab, Bulb Timer: set the time, set the camera to bulb (B on the dial, or in M the time after 30 seconds), and hold the shutter button half pressed for a moment. The camera does the rest. Not every camera has it.",
             "In Live View, exposure simulation can show the result beforehand, up to a limit."), listOf("timelapse")),
         Topic("film", MAKE, "Filmback", "Shoot raw, develop rolls of film in the camera", listOf(
-            "Filmback turns the EOS R and the first EOS 5D into film cameras: you choose a film, shoot a roll in raw, and the camera develops the prints itself, with the colors and the grain of that film.",
-            "On the EOS R it is a module of Magic Lantern. On the EOS 5D of 2005 it starts by itself, without Magic Lantern.",
+            "Filmback is an optional module for some cameras: you choose a film, shoot a roll in raw, and the camera develops the prints itself, with the colors and the grain of that film.",
+            "If your camera can have it, it is in the list of modules, under Optional. It opens with the trash button, in place of Magic Lantern's menu. For cameras without a Magic Lantern of their own there is a Filmback that starts by itself.",
             "The raws stay on the card untouched. Filmback is made by the same person as this app, and is still a test version."), listOf("what")),
 
         Topic("nostart", HELP, "It doesn't start", "The usual reasons, in the order to check them", listOf(
-            "Let the app look first: open More, then “It doesn't start”. It checks everything that a card can say.",
+            "Let the app look first: open Settings, then “It doesn't start”. It checks everything that a card can say.",
             "1. Is it the right card? With two slots, it has to be in the one that the camera starts from. Try the other one, with only this card in the camera.",
             "2. Does the camera have the firmware that the build is made for?",
             "3. Has the first installation been done in this camera? Without its switch, no card starts.",
@@ -151,7 +153,7 @@ object Learn {
             "Take the battery out for a moment, then switch off modules that you don't use. Games and tests go first."), listOf("modules", "freeze")),
         Topic("ask", HELP, "Where to ask", "The people who know", listOf(
             "Magic Lantern's forum at magiclantern.fm has a section for each camera. Before you ask, note three things: the camera, its firmware, and the name of the build. The app shows all three under Magic Lantern on the first page.",
-            "If the trouble is with this app, a card that it repaired, or Filmback, use the report under More. It goes to this app's maker, and not to the Magic Lantern team."), listOf("nostart")),
+            "If the trouble is with this app, or a card that it repaired, use the report under Settings. It goes to this app's maker, and not to the Magic Lantern team."), listOf("nostart")),
     )
 
     private const val PHOTO = "Photos"; private const val VIDEO = "Video"; private const val TOOL = "Tools"; private const val FUN = "Games and tests"

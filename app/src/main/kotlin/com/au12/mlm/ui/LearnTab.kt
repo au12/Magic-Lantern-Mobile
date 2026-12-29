@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
@@ -41,7 +42,7 @@ internal fun <T> groups(all: List<T>, name: (T) -> String): List<Pair<String, Li
     modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { way.open(Page.TOPIC, topic) }.heightIn(min = 44.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically,
 ) { SignIcon(Sign.HELP, amber(), 17); Text(text, Modifier.padding(start = 8.dp), color = amber(), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold) }
 
-@Composable internal fun SearchField(text: String, hint: String, label: String, change: (String) -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(paint.raised).padding(horizontal = 16.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+@Composable internal fun SearchField(text: String, hint: String, label: String, ground: Color = paint.raised, change: (String) -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ground).padding(horizontal = 16.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
     SignIcon(Sign.SEARCH, paint.quiet, 20)
     Box(Modifier.weight(1f).padding(start = 12.dp), Alignment.CenterStart) {
         if (text.isEmpty()) Text(hint, color = paint.quiet, modifier = Modifier.clearAndSetSemantics {})
@@ -69,7 +70,7 @@ private val signs = listOf(Sign.LAMP, Sign.CAMERA, Sign.PHOTOS, Sign.DOCTOR)
             for (shelf in Learn.shelves) {
                 Group(shelf)
                 Sheet {
-                    Learn.topics.filter { it.shelf == shelf }.forEachIndexed { i, t -> if (i > 0) Divider(); TopicRow(t, way) }
+                    Learn.topics.filter { it.shelf == shelf && it.id !in Learn.aside }.forEachIndexed { i, t -> if (i > 0) Divider(); TopicRow(t, way) }
                     if (shelf == Learn.topic("peaking")?.shelf) { Divider(); RowItem(Sign.MODULES, "All modules", "${Learn.modules.size} extras, and what each one is good for") { way.open(Page.ALL) } }
                     if (shelf == Learn.topic("nostart")?.shelf) { Divider(); RowItem(Sign.SEARCH, "Let the app look", "Goes through everything that a card needs to start") { way.open(Page.START) } }
                 }
@@ -119,7 +120,9 @@ private val signs = listOf(Sign.LAMP, Sign.CAMERA, Sign.PHOTOS, Sign.DOCTOR)
     // taken off the card, or the card was taken out
     var was by remember { mutableStateOf(here != null) }
     LaunchedEffect(here != null, busy == null) { if (here != null) was = true else if (was && busy == null) way.back() }
-    Sub(m?.name ?: file, way::back) {
+    // could be added to the card, or to a build
+    val could = if (place == CARD) here == null && file in s.optional else pack != null && !pack.bundle && file in pack.extras
+    Sub(m?.name ?: file, way::back, foot = if (!could || place != CARD) null else ({ Big(busy?.title ?: "Put it on the card", Modifier.fillMaxWidth(), enabled = busy == null) { a.addOptional(file) } })) {
         Text(m?.line ?: "The app doesn't know this module", Modifier.padding(bottom = 10.dp), color = amber(), fontWeight = FontWeight.SemiBold)
         Reading(m?.more ?: "It came with the build, or somebody added it. The page you got it from says what it does.")
         if (here != null || pack != null) {
@@ -129,11 +132,13 @@ private val signs = listOf(Sign.LAMP, Sign.CAMERA, Sign.PHOTOS, Sign.DOCTOR)
             Sheet {
                 if (here != null) Option("On this card", if (here.on) "Loads when the camera is switched on" else "Off. It takes none of the camera's memory", here.on, busy == null) { a.switchModule(file, it) }
                 else if (pack != null && pack.bundle) Option("In “${pack.name}”", if (file in pack.on) "Switched on in this bundle" else "In the bundle, but off", file in pack.on, s.shelving == null) { a.moduleIn(pack.id, file, it) }
+                else if (could) Column(Modifier.padding(16.dp)) { Strong("Not part of this build"); Small("Add it to a card under Modules, or to a bundle made from this build.", Modifier.padding(top = 2.dp)) }
                 else if (pack != null) Line("In this build", if (file in pack.on) "On" else "Off")
             }
             if (busy != null) Small(busy.title + if (busy.writing) ". Leave the card in" else "", Modifier.padding(4.dp, 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
         }
         m?.care?.let { Spacer(Modifier.height(16.dp)); Care("Good to know", it) }
+        if (file == "filmback" && place == CARD && (here != null || s.card?.report == true)) { Spacer(Modifier.height(16.dp)); Sheet { FilmReport(s, a) } }
         Group("Details")
         Sheet { Line("File", "ML/modules/$file.mo"); here?.let { Line("Size", size(it.size)) }; m?.let { Line("Kind", it.group) } }
         if (here != null) {

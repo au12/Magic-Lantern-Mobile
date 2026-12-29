@@ -14,8 +14,9 @@ object Start {
     private const val REPLACE = "Put Magic Lantern on the card again with this app. Photos and settings stay."
 
     /** The steps in the order in which a camera needs them. Nothing is written. */
-    fun check(v: Volume, camera: CameraModel?, firmware: String?, kit: Kit?): List<StartStep> {
+    fun check(v: Volume, which: CameraModel?, firmware: String?, kit: Kit?): List<StartStep> {
         val out = ArrayList<StartStep>()
+        val camera = which.takeIf { it !== Cameras.OTHER } // then only the files can say something
         fun step(id: String, ok: Boolean?, what: String, why: String, help: String? = null, fix: Boolean = false) { out += StartStep(id, ok, what, why, if (ok == true) null else help, fix && ok != true) }
         fun dir(p: String) = v.find(p)?.takeIf { it.dir }?.let { v.list(it).nodes }.orEmpty()
         val name = camera?.name ?: "camera"
@@ -59,7 +60,7 @@ object Start {
         // what this build is made for
         val all = dir("ML/modules").filter { !it.dir && !it.name.startsWith("._") }
         val syms = all.filter { it.name.endsWith(".sym", true) }.map { it.name to Cameras.byName(it.name) }
-        val fits = syms.firstOrNull { it.second != null && it.second!!.first.id == camera?.id }
+        val fits = syms.firstOrNull { it.second != null && (it.second!!.first.id == camera?.id || camera === Cameras.PRACTICE) }
         val made = fits?.second ?: syms.singleOrNull()?.second
         if (!alone) {
             val sym = "In ML/modules, a file that ends in .sym says which camera and firmware the build is for. The modules need it, too."
@@ -79,9 +80,9 @@ object Start {
         if (wants.isNotEmpty()) {
             if (now == null) step("firmware", null, "The camera needs firmware $need", fw, look)
             else if (now !in wants) step("firmware", false, "The card says that the camera has firmware $now, but $need is needed", fw, "Check it. $look If it has another version, you need a build for that one, or the right firmware from Canon.")
-            else if ((made?.first ?: camera)?.id == "R" && "build 7.3.9" !in firmware) {
-                if ("build" in firmware) step("firmware", false, "This EOS R has another build of firmware 1.8.0 than 7.3.9", fw, "Canon made two builds of 1.8.0, and Magic Lantern only runs on 7.3.9.")
-                else step("firmware", null, "The camera has firmware 1.8.0. Its build has to be 7.3.9", fw, "Canon made two builds of 1.8.0, and the menu doesn't show which one it is. The app can make a card that finds out: Prepare an EOS R.")
+            else if ((made?.first ?: camera)?.id == "R" && camera !== Cameras.PRACTICE && "build 7.3.9" !in firmware) {
+                if ("build" in firmware) step("firmware", false, "This camera has another build of firmware 1.8.0 than 7.3.9", fw, "Canon made two builds of 1.8.0, and Magic Lantern only runs on 7.3.9.")
+                else step("firmware", null, "The camera has firmware 1.8.0. Its build has to be 7.3.9", fw, "Canon made two builds of 1.8.0, and the menu doesn't show which one it is. The app can make a card that finds out: Settings, Let it start from a card.")
             } else step("firmware", true, "The camera's firmware is $now, which is right", fw)
         }
 
@@ -107,7 +108,7 @@ object Start {
             val films = "Filmback reads its films from the folder FILMBACK/FILMS."
             if (dir("FILMBACK/FILMS").any { !it.dir && it.size > 0 }) step("films", true, "The films are there", films)
             else step("films", false, "The films are missing", films, REPLACE, gives { it.startsWith("FILMBACK/FILMS/", true) })
-            if (v.list(v.root).nodes.any { !it.dir && it.name.endsWith(".fir", true) && !it.name.startsWith("._") }) step("fir", null, "The installer is still on the card", "On the EOS 5D, running it a second time turns the camera's switch off again.", "Once Filmback starts, delete the file that ends in .fir.")
+            if (v.list(v.root).nodes.any { !it.dir && it.name.endsWith(".fir", true) && !it.name.startsWith("._") }) step("fir", null, "The installer is still on the card", "Running it a second time turns the camera's switch off again.", "Once Filmback starts, delete the file that ends in .fir.")
         }
 
         val free = v.freeClusters().toLong() * v.clusterBytes; val mb = free / 1_000_000
@@ -116,7 +117,7 @@ object Start {
 
         step("switch", null, "The switch inside the camera has to be on", "It tells the camera to look for a boot flag on the card. It is set once for each camera, and no card can show it.", when (camera?.id) {
             "5D" -> "If $it has started in this camera before, it is on. If not, run Magic Lantern's installer once. Not twice: that turns it off again."
-            "R" -> "If Magic Lantern has started in this camera before, it is on. If not, do Prepare an EOS R in this app."
+            "R" -> "If Magic Lantern has started in this camera before, it is on. If not, go to Settings, Let it start from a card."
             else -> "If Magic Lantern has started in this camera before, it is on. If not, do the first installation as the page of your build says."
         })
         return out

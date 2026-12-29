@@ -4,7 +4,7 @@ Nothing starts by itself, and nothing is written before you have seen it and tap
 
 ## The first page
 
-Without a card it offers Magic Lantern for your camera, an explanation of how it works, and a practice card. With one, the lantern's picture shows how things are: dim before anything was read, a line of light over the card while it is checked, a ring for how far a job is, and a badge for the result.
+Without a card it asks for your camera, once, and has an explanation of how it works and a practice card. The list of cameras can be searched, by the names in other countries too; *Other camera* is for one that isn't on it. No camera is assumed before you choose. If a card turns out to be from another one, the app goes by the card and says so. With one, the lantern's picture shows how things are: dim before anything was read, a line of light over the card while it is checked, a ring for how far a job is, and a badge for the result.
 
 - **Magic Lantern** has everything about what is installed: replace it, boot flag, settings, save it, take it off.
 - **Modules** switches the parts of Magic Lantern.
@@ -17,7 +17,7 @@ Without a card it offers Magic Lantern for your camera, an explanation of how it
 What can go on a card. It stays on the phone.
 
 - **Builds** are zips as their makers made them. The app never changes one.
-- **Bundles** are yours: a build with your choice of modules and your own files. The app takes modules (`.mo`), scripts (`.lua`), cropmarks (`.bmp`), fonts (`.rbf`) and Filmback's films (`.flm`), and puts each where Magic Lantern looks for it.
+- **Bundles** are yours: a build with your choice of modules and your own files. The app takes modules (`.mo`), scripts (`.lua`), cropmarks (`.bmp`), fonts (`.rbf`) and films (`.flm`), and puts each where Magic Lantern looks for it.
 - **Get a build** tells you which firmware your camera needs and opens the download page in your browser.
 - **Add a file** takes a zip or a module. Opening or sharing it with this app from a browser or a file manager does the same. The camera comes from the files in the zip; if they don't say, the app asks you.
 - **Share** makes one zip with the build in it. It opens in this app on another phone, and Magic Lantern Mobile's own list in it is plain text. Settings only go along if you switch that on.
@@ -49,8 +49,8 @@ Before the check:
 
 - **Quick check** looks at the partition table, the boot sectors, the map of used space, every folder and every file. It also looks for lost photos, but only for some seconds.
 - **Quick check and full search** looks into all space that no file owns, too. On a damaged card up to 10 seconds per GB.
-- **Camera** is found from the photos on the card. Choose it yourself if there are none.
-- **What goes on the card** can be chosen before, too.
+- **Camera** is the one you have chosen, unless the photos on the card say something else.
+- **Magic Lantern** can be left out of the check. Then only the file system is looked after.
 
 ## The log
 
@@ -83,9 +83,14 @@ Everything on the card, newest first. The button copies all that aren't on the p
 
 Every module on the card, with a switch. **Add a module** takes a `.mo` file from the phone. The app compares what it asks for with what the Magic Lantern on the card has, and tells you if they don't fit.
 
-## More
+**Optional**, at the end of the page, has modules that the app brings along for your camera and that aren't on the card. Tap one to read what it does, and *Put it on the card* to add it. Now that is [Filmback](https://github.com/au12/Filmback-EOSR) for the EOS R, which develops film-like prints in the camera. Take it off again on the same page; what it has made stays. A zip of Filmback's own works like any other build, too. The first EOS 5D has [one that starts by itself](https://github.com/au12/Filmback-5DC), in its library.
 
+## Settings
+
+- **Your camera** changes the choice. Below it, **Let it start from a card** says what a camera needs once before its first Magic Lantern.
+- **It doesn't start** and **The camera doesn't see the card** help you find the reason.
+- **Practice card** is a damaged card that isn't real.
+- **Send a report** makes one text file with what was found, every line of the log and the last commands to the reader. No photos, no names, no serial numbers.
+- **Card reader** says whether one is connected, and how to do it.
 - **Undo the last change** puts the card back exactly as it was, as long as the camera hasn't written to it since.
-- **Prepare an EOS R** is for a camera that has never run Magic Lantern. It needs a spare card of 32 GB or less, formatted in the camera. The camera runs Canon's own script and changes one switch in itself, the same one that Magic Lantern's installers use. The app only writes the card.
-- **Send this app's report** makes one text file with what was found, every line of the log and the last commands to the reader. No photos, no names, no serial numbers.
-- **Send Filmback's report** sends the one that Filmback has written on the card.
+- **About** has the version, and who made what.

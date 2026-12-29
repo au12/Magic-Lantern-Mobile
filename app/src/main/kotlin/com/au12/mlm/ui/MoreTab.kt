@@ -11,26 +11,37 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import com.au12.mlm.*
 
+/** One short list, and each line says how things stand. */
 @Composable internal fun MorePage(s: UiState, a: Actions, way: Way) = Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-    val c = s.card
     Column(Modifier.widthIn(max = 620.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-        Title("More", Modifier.padding(top = 16.dp).semantics { heading() }, 28)
-        Group("Camera")
+        Title("Settings", Modifier.padding(top = 16.dp).semantics { heading() }, 28)
+        Group("Your camera")
+        val cam = if (s.practice) s.camera else s.mine
+        CameraField(cam) { a.camera(it) }
+        if (s.mine != null && !s.practice) {
+            Spacer(Modifier.height(10.dp))
+            val ran = s.mine.id in s.ran
+            Sheet { RowItem(Sign.PLAY, "Let it start from a card", if (ran) "Done, it has run Magic Lantern" else "Needed once for each camera", if (ran) paint.good else null) { if (s.mine.id == "R") way.open(Page.SWITCH) else way.open(Page.TOPIC, "start") } }
+        }
+        Group("Help")
         Sheet {
             RowItem(Sign.DOCTOR, "It doesn't start", "The app looks for the reason, and shows Magic Lantern's logs") { way.open(Page.START) }; Divider()
-            RowItem(Sign.CAMERA, "Prepare an EOS R", "Once for each camera: check its firmware, let it start from cards") { way.open(Page.SWITCH) }; Divider()
-            RowItem(Sign.HELP, "The camera doesn't see the card", "What to try, in order") { way.open(Page.HELP) }
+            RowItem(Sign.HELP, "The camera doesn't see the card", "What to try, in order") { way.open(Page.HELP) }; Divider()
+            if (!s.practice) { RowItem(Sign.CARD, "Practice card", "A damaged card that isn't real, to try everything") { way.tab(Tab.CARD); a.practice(true) }; Divider() }
+            RowItem(Sign.REPORT, "Send a report", if (s.detailed) "Every command is being recorded" else "What the app found and did, without anything personal", if (s.detailed) paint.care else null) { way.open(Page.REPORT) }
         }
-        Group("The app")
+        Group("This app")
         Sheet {
+            val on = s.reader != ReaderState.NONE && !s.practice
+            RowItem(Sign.PLUG, "Card reader", if (!s.possible) "This phone can't talk to one" else if (on) s.readerName.ifEmpty { "Connected" } else "Not connected", if (on) paint.good else null) { if (on) way.tab(Tab.CARD) else way.open(Page.CONNECT) }; Divider()
             if (s.undo != null) { RowItem(Sign.UNDO, "Undo the last change", s.undo.replaceFirstChar { it.uppercase() }) { way.tab(Tab.CARD); a.undo() }; Divider() }
-            if (!s.practice) { RowItem(Sign.PLAY, "Practice card", "A damaged card that isn't real, to try everything") { way.tab(Tab.CARD); a.practice(true) }; Divider() }
-            RowItem(Sign.REPORT, "Send this app's report", "What it found and did, without anything personal") { way.open(Page.REPORT) }; Divider()
-            if (c?.filmback == true || c?.report == true) { RowItem(Sign.FILM, "Send Filmback's report", if (c.report) "It is on the card" else "Not written yet. In the camera: Settings, Help and report") { a.shareFilmback() }; Divider() }
             RowItem(Sign.LAMP, "About", "Version ${BuildConfig.VERSION_NAME}, and who made what") { way.open(Page.ABOUT) }
         }
     }
 }
+
+/** What Filmback has written down for its maker. */
+@Composable internal fun FilmReport(s: UiState, a: Actions) = RowItem(Sign.REPORT, "Send Filmback's report", if (s.card?.report == true) "It is on the card" else "Not written yet. In the camera: Settings, Help and report") { a.shareFilmback() }
 
 @Composable internal fun AboutPage(a: Actions, back: () -> Unit) = Sub("About", back) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -48,14 +59,15 @@ import com.au12.mlm.*
     Group("Made by others")
     Sheet {
         RowItem(Sign.LAMP, "Magic Lantern", "By its team and many helpers. GPL. magiclantern.fm", end = Sign.OUT) { a.link("https://www.magiclantern.fm") }; Divider()
-        RowItem(Sign.FILM, "Filmback", "The films in the camera, for the EOS R and the first EOS 5D", end = Sign.OUT) { a.link("https://github.com/au12/Filmback") }
+        RowItem(Sign.FILM, "Filmback", "An optional module for some cameras. GPL, films CC BY-SA", end = Sign.OUT) { a.link("https://github.com/au12/Filmback") }
     }
     Group("This app")
     Sheet { RowItem(Sign.FILE, "Source and help", "Free software, GPL 3. github.com/au12", end = Sign.OUT) { a.link("https://github.com/au12/Magic-Lantern-Mobile") } }
 }
 
-@Composable internal fun SwitchPage(s: UiState, a: Actions, way: Way) = Sub("Prepare an EOS R", way::back) {
-    Body("An EOS R only starts Magic Lantern after a switch inside it has been turned on once. Skip this if Magic Lantern has run in this camera before. The camera does the work, with its own scripts; this page writes them on a card.")
+@Composable internal fun SwitchPage(s: UiState, a: Actions, way: Way) = Sub("Let it start from a card", way::back) {
+    if (s.mine != null) { Sheet { Option("Magic Lantern has run in this camera", "Then this is done, and you can skip the rest", s.mine.id in s.ran) { a.ran(s.mine, it) } }; Spacer(Modifier.height(16.dp)) }
+    Body("This camera only starts Magic Lantern after a switch inside it has been turned on once. The camera does the work, with its own scripts; this page writes them on a card.")
     Group("What you need")
     Sheet { Column(Modifier.padding(16.dp), Arrangement.spacedBy(6.dp)) {
         Body("A spare card of 32 GB or less, formatted in the camera, without Magic Lantern on it.", color = paint.ink)

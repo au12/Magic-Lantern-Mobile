@@ -26,6 +26,8 @@ data class Pack(
     val fir: Boolean = false,
     /** Modules that ask for functions which this Magic Lantern doesn't have, and for which. Empty as well if it doesn't say what it has. */
     val unfit: Map<String, List<String>> = emptyMap(),
+    /** The same build with or without its optional modules, and those that this one leaves out. */
+    val twin: String? = null, val extras: List<String> = emptyList(),
 )
 
 /** What a file from outside turned out to be. */
@@ -64,7 +66,10 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
     fun find(id: String?) = id?.let { i -> all().firstOrNull { it.id == i } }
 
     private fun look(id: String): Pack {
-        builtIn.firstOrNull { it.id == id }?.let { b -> return describe(id, b.name, b.camera, Cameras.byId(b.camera)?.firmware?.firstOrNull(), b.version, base(id)).copy(builtIn = true) }
+        builtIn.firstOrNull { it.id == id }?.let { b -> return describe(id, b.name, b.camera, Cameras.byId(b.camera)?.firmware?.firstOrNull(), b.version, base(id)).let { p ->
+            val twin = builtIn.firstOrNull { it.file == b.file && it.camera == b.camera && it.lantern != b.lantern }
+            p.copy(builtIn = true, twin = twin?.id, extras = if (twin == null || !b.lantern) emptyList() else base(twin.id).modules.filter { it !in p.modules })
+        } }
         if (id.startsWith("s")) return bundle(id).pack
         val m = lines(File(dir, "$id.txt").readText())
         return describe(id, m["name"] ?: id, m["camera"] ?: "", m["firmware"]?.ifEmpty { null }, m["version"]?.ifEmpty { null }, base(id))
@@ -169,7 +174,7 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
         val i = zip(f).use { z -> list(z).also { own(z, it) } }
         val b = if (i.base == NONE) null else (known.getOrPut(i.base) { look(i.base) })
         val mods = (b?.modules.orEmpty() + i.own.keys.filter { isModule(it) }.map { short(it) }).distinct().sorted()
-        return Whole(i, Pack(id, i.name, true, i.camera, b?.firmware ?: Cameras.byId(i.camera)?.firmware?.firstOrNull(), b?.version, mods, i.on.filter { it in mods }.toSet(), i.own.mapValues { it.value.size.toLong() }, i.base, (b?.bytes ?: 0) + i.own.values.sumOf { it.size.toLong() }, fir = b?.fir == true || i.own.keys.any { it.endsWith(".fir", true) }, unfit = unfit(b?.let { base(it.id).files.filterKeys { p -> p.startsWith("ML/modules/", true) && i.own.keys.none { it.equals(p, true) } } }.orEmpty() + i.own)))
+        return Whole(i, Pack(id, i.name, true, i.camera, b?.firmware ?: Cameras.byId(i.camera)?.firmware?.firstOrNull(), b?.version, mods, i.on.filter { it in mods }.toSet(), i.own.mapValues { it.value.size.toLong() }, i.base, (b?.bytes ?: 0) + i.own.values.sumOf { it.size.toLong() }, fir = b?.fir == true || i.own.keys.any { it.endsWith(".fir", true) }, unfit = unfit(b?.let { base(it.id).files.filterKeys { p -> p.startsWith("ML/modules/", true) && i.own.keys.none { it.equals(p, true) } } }.orEmpty() + i.own), extras = b?.extras.orEmpty().filter { it !in mods }))
     }
     /** All that is in [z] under [OWN], and nothing that doesn't belong on a card. */
     private fun own(z: ZipFile, i: Inside) {
@@ -204,7 +209,11 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
         val i = if (p.bundle) bundle(from).inside.also { it.name = one(name) } else Inside(one(name), p.camera, from, LinkedHashSet(p.on), LinkedHashMap())
         val id = fresh(); store(id, i); return find(id)!!
     }
-    fun switch(id: String, module: String, on: Boolean) = edit(id) { if (on) it.on += module else it.on -= module }
+    fun switch(id: String, module: String, on: Boolean) = edit(id) {
+        // an optional module comes with the other half of the same build
+        if (on && module in find(id)?.extras.orEmpty()) find(it.base)?.twin?.let { t -> it.base = t }
+        if (on) it.on += module else it.on -= module
+    }
     /** Puts a file where Magic Lantern looks for its kind. */
     fun addFile(id: String, name: String, data: ByteArray): Pack {
         val n = name.substringAfterLast('/').filter { it.isLetterOrDigit() || it in "._-~" }
@@ -212,7 +221,7 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
         val folder = when (n.substringAfterLast('.', "").lowercase()) {
             "mo" -> { if (!Modules.isModule(data)) throw IllegalArgumentException("“$name” isn't a module for these cameras"); if (short(n).length !in 1..8) throw IllegalArgumentException("A module's name has 8 letters at the most"); "ML/modules" }
             "lua" -> "ML/scripts"; "rbf" -> "ML/fonts"; "bmp" -> "ML/cropmks"; "flm" -> "FILMBACK/FILMS"
-            else -> throw IllegalArgumentException("The app doesn't know where Magic Lantern looks for “$name”. It takes modules (.mo), scripts (.lua), cropmarks (.bmp), fonts (.rbf) and Filmback's films (.flm)")
+            else -> throw IllegalArgumentException("The app doesn't know where Magic Lantern looks for “$name”. It takes modules (.mo), scripts (.lua), cropmarks (.bmp), fonts (.rbf) and films (.flm)")
         }
         if (data.isEmpty() || data.size > MODULE) throw IllegalArgumentException("“$name” is ${if (data.isEmpty()) "empty" else "too large"}")
         return edit(id) { i -> val p = "$folder/${if (folder == "ML/modules") n.lowercase() else n}"; i.own.keys.firstOrNull { it.equals(p, true) }?.let { i.own.remove(it) }; i.own[p] = data; if (folder == "ML/modules") i.on += short(n) }

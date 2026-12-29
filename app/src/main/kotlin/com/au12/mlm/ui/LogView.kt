@@ -122,5 +122,5 @@ private fun plainly(busy: Busy, step: String) = when {
 @Composable internal fun LogPage(s: UiState, a: Actions, back: () -> Unit) = Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
     Top("Log", back, 780) { Quiet("Share") { a.shareLog() } }
     LogView(s, a, Modifier.widthIn(max = 760.dp).weight(1f).padding(horizontal = 16.dp))
-    Small("Of the last job. Everything since the app was installed is in the report, under More.", Modifier.padding(16.dp))
+    Small("Of the last job. Everything since the app was installed is in the report, under Settings.", Modifier.padding(16.dp))
 }

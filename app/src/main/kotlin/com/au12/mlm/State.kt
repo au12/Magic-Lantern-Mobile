@@ -26,7 +26,7 @@ data class CardInfo(
     val locked: Boolean,
     val findings: List<Finding>,
     val starts: Boolean,
-    /** Magic Lantern or Filmback is on it, whole or not. */
+    /** Something that a camera can start is on it, whole or not. */
     val lantern: Boolean,
     val filmback: Boolean,
     val adopted: Boolean = false,
@@ -118,6 +118,8 @@ data class UiState(
     val busy: Busy? = null,
     /** The camera that the card is for: found out, or said. */
     val camera: CameraModel? = null,
+    /** The camera that somebody has chosen as theirs. It is kept, and a card that says something else goes before it. */
+    val mine: CameraModel? = null,
     /** All builds and bundles. Null: they are still being looked at. */
     val packs: List<Pack>? = null,
     /** What the plan compares the card with, and puts on it. */
@@ -169,6 +171,16 @@ data class UiState(
     /** The card can be taken out. */
     val released: Boolean = false,
 ) {
+    /** The card's camera, if it may be called by its name: no camera is spoken of before somebody has chosen one. */
+    val named get() = camera?.takeIf { mine != null || asked != null || practice }
+    /** What the list of cameras shows as chosen. */
+    val chosen get() = asked ?: if (card != null || practice) named else mine
+    /** Modules that could be added to the Magic Lantern on this card. */
+    val optional get() = if ((card?.installed?.modules ?: 0) == 0) emptyList() else packs.orEmpty().firstOrNull { it.builtIn && it.camera == camera?.id && it.extras.isNotEmpty() }?.extras.orEmpty().filter { m -> modules.orEmpty().none { it.name == m } }
+    /** Builds and bundles for [cam], one of each: of the app's own, the one that is on the card already. */
+    fun fits(cam: String?): List<Pack> { val now = setOf(pick, card?.installed?.id)
+        return packs.orEmpty().filter { p -> p.camera == cam && (p.twin == null || if (p.extras.isEmpty()) p.id in now else p.twin !in now) } }
+
     val mood get() = when {
         busy?.writing == true -> Mood.WRITING
         busy != null && !busy.quiet -> Mood.CHECKING
@@ -205,6 +217,7 @@ interface Actions {
     fun fix() {}
     fun finish(rest: Boolean) {}
     fun undo() {}
+    /** This is the camera: from now on, and for the card that is looked at. */
     fun camera(c: CameraModel?) {}
     /** Plans to put just this on the card, in place of what is there. Null: back to what the app finds out. Nothing is written yet. */
     fun pick(id: String?) {}
@@ -246,6 +259,8 @@ interface Actions {
     fun openModules() {}
     fun switchModule(name: String, on: Boolean) {}
     fun removeModule(name: String) {}
+    /** Puts one of [UiState.optional] on the card. */
+    fun addOptional(name: String) {}
     fun newCamera(what: String) {}
     fun rescue() {}
     fun stop() {}

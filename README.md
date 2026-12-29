@@ -11,13 +11,13 @@
 
 [Magic Lantern](https://magiclantern.fm) gives Canon cameras what Canon left out: focus peaking, raw histograms, time lapses, raw video and more. It starts from the memory card. This app puts it there, keeps it in order, and explains what is going on, also to somebody who has never heard of it.
 
-> **What has been tried:** every step runs in tests with pretend card readers, thousands of damaged card images, and on Android 10 and 15 in an emulator. The same files run in a real EOS R, from a card made on a Mac. Installing from this app has not been reported on any real camera yet. [Tell me](https://github.com/au12/Magic-Lantern-Mobile/issues) how it went, and copy your photos to the phone first; the app offers it.
+> **What has been tried:** every step runs in tests with pretend card readers, thousands of damaged card images, and on Android 10 and 15 in an emulator. The files that come inside the app run in a real camera, from a card made on a Mac. Installing from this app has not been reported on any real camera yet. [Tell me](https://github.com/au12/Magic-Lantern-Mobile/issues) how it went, and copy your photos to the phone first; the app offers it.
 
 ## What it does
 
-- **Installs Magic Lantern** for [21 Canon cameras](docs/cameras.md), and for more with your own zip. For the EOS R, Magic Lantern and [Filmback](https://github.com/au12/Filmback-EOSR) are inside the app, for the first EOS 5D [its own Filmback](https://github.com/au12/Filmback-5DC). For the others it opens the Magic Lantern team's download page in your browser, takes the zip from there, and checks that it is whole and made for your camera and its firmware.
+- **Installs Magic Lantern** for [21 Canon cameras](docs/cameras.md), and for others with your own zip. You choose yours once, from a list. It opens the Magic Lantern team's download page in your browser, takes the zip from there, and checks that it is whole and made for your camera and its firmware. For a few cameras the files are inside the app already.
 - **Keeps a library.** Every build you add stays on the phone. Make bundles with your choice of modules, scripts and films, switch between them, and share them with a friend as one file.
-- **Manages the card:** modules on, off, added and removed; replace a build, go back to an older one, or take Magic Lantern off; save its settings and put them back.
+- **Manages the card:** modules on, off, added and removed, with [optional ones](docs/using.md#modules) for cameras that can have them; replace a build, go back to an older one, or take Magic Lantern off; save its settings and put them back.
 - **Finds out why it doesn't start.** The app goes through everything a camera needs, one by one, puts right what it can, reads Magic Lantern's crash logs, and can switch all modules off for a try.
 - **Explains it.** *Learn* has what Magic Lantern is, first steps in the camera, what each module does, and what to do when it hangs. It works without a connection.
 - **Repairs cards,** if you ever need it: also what Android does to a camera card. [How it repairs](docs/repair.md)
@@ -36,7 +36,7 @@
 
 ## Use
 
-1. Tap **Get it for your camera** and choose it. For most cameras you download a zip in the browser, and open it with this app.
+1. Tap **Choose your camera**. If it isn't on the list, take *Other camera*. Then **Get a build**: for most cameras you download a zip in the browser, and open it with this app.
 2. Plug the reader in **without the card**, and say yes when Android asks to open the app. Then slide the card in. If Android offers to set up or format it, say no.
 3. Tap **Check card**. It only reads, and takes some seconds.
 4. Tap **Put Magic Lantern on it**, look at what is going to happen, and tap **Install**.
@@ -50,7 +50,7 @@ No card at hand? **Try it with a practice card** on the first page has one that 
 <img src="docs/screenshots/mobile-light-76-start-bad.png" width="24%" alt="It doesn't start: the app shows what is wrong and puts it right">
 <img src="docs/screenshots/mobile-light-51-library.png" width="24%" alt="The library with bundles and builds">
 <img src="docs/screenshots/mobile-dark-32-topic-first.png" width="24%" alt="Your first five minutes">
-<img src="docs/screenshots/mobile-dark-10-review.png" width="24%" alt="A repair, with a switch for each part">
+<img src="docs/screenshots/mobile-dark-01-camera.png" width="24%" alt="The list of cameras, with one line for a camera that isn't on it">
 </p>
 <p align="center"><img src="docs/screenshots/tablet-15-fine.png" width="70%" alt="On a tablet"></p>
 

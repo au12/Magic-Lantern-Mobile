@@ -132,7 +132,7 @@ private fun Modifier.rotated() = graphicsLayer { rotationZ = 180f } // the i of 
 }
 
 internal fun name(camera: String?) = Cameras.byId(camera)?.name ?: "an unknown camera"
-internal fun firmwares(c: CameraModel) = "Firmware " + c.firmware.joinToString(" or ")
+internal fun firmwares(c: CameraModel) = if (c.firmware.isEmpty()) "Any firmware" else "Firmware " + c.firmware.joinToString(" or ")
 internal fun medium(c: CameraModel) = when (c.medium) { Medium.SD -> "SD card"; Medium.CF -> "CompactFlash card"; Medium.BOTH -> "CompactFlash and SD card" }
 /** “6 of 21 modules on”, and nothing if there are none. */
 internal fun modules(p: Pack) = if (p.modules.isEmpty()) "" else "${p.on.size} of ${p.modules.size} modules on"
@@ -143,7 +143,7 @@ internal fun warnings(s: UiState): List<Warning> {
     val c = s.card ?: return emptyList(); val p = s.pack
     c.refused?.let { return listOf(Warning("Not for this camera", it.trimEnd('.') + ". It won't be installed.", true)) }
     if (p == null || !s.wish.install || c.findings.any { it.id == "ml-own" }) return emptyList()
-    c.otherCamera?.let { return listOf(Warning("Is this the right camera?", "The newest photo was taken with a $it. This build is for the ${name(p.camera)}, and runs in no other.")) }
+    c.otherCamera?.let { return listOf(Warning("Is this the right camera?", "The newest photo was taken with a $it. This build is for ${if (p.camera == Cameras.OTHER.id) "a camera that isn't on the list" else "the ${name(p.camera)}"}, and runs in no other.")) }
     val has = c.firmware?.let { Regex("\\d+\\.\\d+\\.\\d+").find(it)?.value }
     if (has != null && p.firmware != null && has != p.firmware) return listOf(Warning("Another firmware", "The camera has firmware $has. This build is made for ${p.firmware}, and doesn't start with any other."))
     return emptyList()

@@ -55,8 +55,16 @@ object Cameras {
         c("RP", "EOS RP", "1.6.0", Medium.SD, "RP", stage = EARLY),
     )
 
-    fun byId(id: String?) = all.firstOrNull { it.id.equals(id, true) }
-    fun byExif(model: String?) = model?.trim()?.let { m -> all.firstOrNull { c -> c.exif.any { it.equals(m, true) } } }
+    /** A camera that isn't on the list: whoever has a build for it can use the app all the same. */
+    val OTHER = CameraModel("other", "Other camera", emptyList(), Medium.BOTH, emptyList(), EARLY)
+    /** What the practice card is from. */
+    val PRACTICE = CameraModel("practice", "Practice camera", listOf("1.8.0"), Medium.SD, listOf("Canon practice camera"), IN)
+
+    /** For a list to choose from: by number, as people look for them. */
+    val sorted by lazy { all.sortedWith(compareBy({ c -> c.name.removePrefix("EOS ").takeWhile { it.isDigit() }.toIntOrNull() ?: 9999 }, { it.name })) }
+
+    fun byId(id: String?) = (all + OTHER + PRACTICE).firstOrNull { it.id.equals(id, true) }
+    fun byExif(model: String?) = model?.trim()?.let { m -> (all + PRACTICE).firstOrNull { c -> c.exif.any { it.equals(m, true) } } }
 
     /** The camera and the version in names such as magiclantern.2025-06-20.6D.116.zip, mfilm-eosm-202-0.2.zip or 5D3_113.sym. */
     fun byName(name: String): Pair<CameraModel, String>? {
@@ -74,6 +82,6 @@ object Cameras {
 
     fun search(text: String): List<CameraModel> {
         val t = text.filter { it.isLetterOrDigit() }
-        return if (t.isEmpty()) all else all.filter { c -> (listOf(c.name, c.id) + c.also.split(',') + c.exif).any { x -> x.filter { it.isLetterOrDigit() }.contains(t, true) } }
+        return if (t.isEmpty()) sorted else sorted.filter { c -> (listOf(c.name, c.id) + c.also.split(',') + c.exif).any { x -> x.filter { it.isLetterOrDigit() }.contains(t, true) } }
     }
 }

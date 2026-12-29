@@ -40,7 +40,7 @@ import com.au12.mlm.core.Weight
         if (put) {
             Group("What happens now")
             Sheet {
-                Now(Sign.FILE, "The files go onto the card", if (s.pack!!.id == "5d") "autoexec.bin and the folder FILMBACK, beside your photos" else "autoexec.bin, which is Magic Lantern itself, and the folder ML beside it"); Divider(62)
+                Now(Sign.FILE, "The files go onto the card", if (s.pack!!.modules.isEmpty() && s.pack.camera == "5D") "autoexec.bin and the folder FILMBACK, beside your photos" else "autoexec.bin, which is Magic Lantern itself, and the folder ML beside it"); Divider(62)
                 Now(Sign.PLAY, if (c.starts) "The boot flag is set already" else if (w.flags) "The card gets its boot flag" else "The boot flag stays off", if (c.starts || w.flags) "A small mark that tells the camera: start from me" else "The camera won't start from this card then"); Divider(62)
                 Now(Sign.PHOTOS, "Your photos stay untouched", "What is overwritten is saved on the phone first, so you can undo it")
             }
@@ -73,11 +73,11 @@ import com.au12.mlm.core.Weight
             val own = l.firstOrNull { it.id == "ml-own" }
             val p = s.pack
             when {
-                s.camera == null -> RowItem(Sign.CAMERA, "Choose the camera", c.model?.let { "The photos are from a $it, which the app doesn't know" } ?: "No photo says which one this card is for") { way.open(Page.CAMERA, "pick") }
+                s.camera == null -> RowItem(Sign.CAMERA, "Choose your camera", c.model?.let { "The photos are from one that isn't on the app's list" } ?: "Then the app shows what fits it") { way.open(Page.PICK) }
                 s.pick == NONE -> RowItem(Sign.LAMP, "Nothing is installed", "Only the file system is repaired. Tap to change that") { way.open(Page.PICK) }
                 c.refused != null -> RowItem(Sign.LAMP, "Nothing is installed", "${p?.name ?: "This build"} doesn't run in this camera. Tap to choose another one") { way.open(Page.PICK) }
                 own != null -> RowItem(Sign.LAMP, "${c.installed?.name ?: "Magic Lantern"} stays as it is", (if (c.installed?.id == null) "It wasn't installed by this app" else "It isn't as it is in the library now") + ". Tap to replace it") { way.open(Page.PICK) }
-                p == null -> RowItem(Sign.LAMP, if (c.installed != null) "${c.installed.name} stays as it is" else "Nothing is installed", "The library has no build for the ${s.camera.name} yet. Tap to get one") { way.open(Page.PICK) }
+                p == null -> RowItem(Sign.LAMP, if (c.installed != null) "${c.installed.name} stays as it is" else "Nothing is installed", "The library has no build for ${the(s.named)} yet. Tap to get one") { way.open(Page.PICK) }
                 else -> {
                     val before = c.installed?.takeIf { s.pick != null && it.id != p.id }
                     Option("Install ${p.name}", when { !w.install -> "Files on the card stay as they are"; l.isEmpty() -> "All its files are there and right"; else -> l.filter { it.id != "swap" }.joinToString(". ") { f -> f.what }.ifEmpty { "Your settings and photos stay" } } +
@@ -86,7 +86,7 @@ import com.au12.mlm.core.Weight
                     Divider(16)
                     Option("Set the boot flag", if (c.starts) "It is set: the camera starts from this card" else "The camera only starts Magic Lantern from a card with this mark", c.starts || w.flags, !planning && !c.starts) { set(w.copy(flags = it)) }
                     Divider(16)
-                    RowItem(Sign.CAMERA, "For the ${name(p.camera)}", listOfNotNull(p.firmware?.let { "Firmware $it" }, "tap to choose something else").joinToString(", ")) { way.open(Page.PICK) }
+                    RowItem(Sign.CAMERA, "For ${the(com.au12.mlm.core.Cameras.byId(p.camera).takeIf { s.named != null })}", listOfNotNull(p.firmware?.let { "Firmware $it" }, "tap to choose something else").joinToString(", ")) { way.open(Page.PICK) }
                 }
             }
         }
@@ -104,21 +104,22 @@ import com.au12.mlm.core.Weight
 
 /** What of the library goes on this card. A tap plans it and shows the plan. */
 @Composable internal fun PickPage(s: UiState, a: Actions, way: Way) = Sub("What goes on the card", way::back) {
-    val cam = s.camera
-    val fit = s.packs.orEmpty().filter { it.camera == cam?.id }
+    val cam = s.chosen
+    val fit = s.fits(cam?.id)
     val now = s.pick ?: s.card?.installed?.id
     fun choose(id: String) { a.pick(id); way.turn(Page.FIX) }
-    Sheet { RowItem(Sign.CAMERA, cam?.name ?: "Choose the camera", if (cam == null) "Then the app shows what fits" else if (s.asked != null) "You have chosen it" else "Found on the card. Tap to choose another one") { way.open(Page.CAMERA, "card") } }
+    val found = com.au12.mlm.core.Cameras.byExif(s.card?.model)
+    CameraField(cam, found, start = cam == null, note = if (cam != null && cam === found && s.mine != null && s.mine !== cam) "This card is from it, and not from ${the(s.mine)}" else null) { a.camera(it) }
     if (cam != null) {
         for ((title, l) in listOf("Bundles" to fit.filter { it.bundle }, "Builds" to fit.filter { !it.bundle })) if (l.isNotEmpty()) {
             Group(title)
             Sheet { l.forEachIndexed { i, p -> if (i > 0) Divider(56); Choice(p.name, listOf(about(p), if (s.card?.installed?.id == p.id) "On the card now" else "").filter { it.isNotEmpty() }.joinToString(". "), now == p.id) { choose(p.id) } } }
         }
         What("What are builds and bundles?", "builds", way, Modifier.padding(top = 6.dp))
-        if (fit.isEmpty()) Body("The library has nothing for the ${cam.name} yet. Get a build first; it is kept on the phone from then on.", Modifier.padding(4.dp, 16.dp))
+        if (fit.isEmpty()) Body("The library has nothing for ${the(cam)} yet. Get a build first; it is kept on the phone from then on.", Modifier.padding(4.dp, 16.dp))
         Group("Something else")
         Sheet {
-            RowItem(Sign.OUT, "Get a build", if (cam.page != null) "From the Magic Lantern team" else "Where they come from") { way.open(Page.GET, cam.id) }; Divider()
+            RowItem(Sign.OUT, "Get a build", if (cam.page != null) "From the Magic Lantern team" else "Where they come from") { way.open(Page.GET) }; Divider()
             RowItem(Sign.ADD, "Add a file", "A build or a bundle on this phone, as a zip") { a.file(null) }; Divider()
             RowItem(Sign.REMOVE, "Nothing", "Only repair the file system") { choose(NONE) }
         }
@@ -132,12 +133,12 @@ import com.au12.mlm.core.Weight
     val what = s.card?.let { program(it) } ?: "Magic Lantern"
     if (s.justSet) Stage(Show.CARD, Act.DONE, label(s), Modifier.fillMaxWidth().height(150.dp).padding(bottom = 8.dp), "Card in order")
     Body("A camera starts from a card only after a switch inside it has been turned on. That is needed once for each camera, not for each card.")
-    if (cam != null) { Spacer(Modifier.height(14.dp)); Sheet { Option("Magic Lantern has run in this ${cam.name}", "Then the switch is on, and the card is ready", cam.id in s.ran) { a.ran(cam, it) } } }
+    if (cam != null) { Spacer(Modifier.height(14.dp)); Sheet { Option("Magic Lantern has run in this camera", "Then the switch is on, and the card is all it needs", cam.id in s.ran) { a.ran(cam, it) } } }
     if (cam == null || cam.id !in s.ran) {
         Group("The first time")
         when {
             cam?.id == "R" -> {
-                Sheet { RowItem(Sign.CAMERA, "Prepare the EOS R", "With a second card of 32 GB or less. The app writes it, and the camera does the rest") { way.tab(Tab.MORE, Page.SWITCH) } }
+                Sheet { RowItem(Sign.CAMERA, "Let it start from a card", "With a second card of 32 GB or less. The app writes it, and the camera does the rest") { way.tab(Tab.MORE, Page.SWITCH) } }
                 Group("Then")
                 Sheet {
                     Step(1, "Put this card in and switch on", "Leave the camera alone for two minutes the first time."); Divider(60)
@@ -168,7 +169,7 @@ import com.au12.mlm.core.Weight
     Group("When it runs")
     Sheet {
         if (what != "Filmback") { RowItem(Sign.BOOK, "Your first five minutes", "Open the menu and try something harmless") { way.open(Page.TOPIC, "first") }; Divider() }
-        if (s.card?.filmback == true) { RowItem(Sign.FILM, "Filmback", "Shoot a roll, and develop it in the camera") { way.open(Page.TOPIC, "film") }; Divider() }
+        if (what == "Filmback") { RowItem(Sign.FILM, "Filmback", "Shoot a roll, and develop it in the camera") { way.open(Page.TOPIC, "film") }; Divider() }
         RowItem(Sign.DOCTOR, "It doesn't start", "The app looks at the card and tells you what to try") { way.open(Page.START) }
     }
 }

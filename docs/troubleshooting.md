@@ -16,11 +16,11 @@
 
 **"Formatted by Android".** A phone has formatted it as its own storage, scrambled. Only that phone could read what it has written since. Search it for older photos, then format it in the camera.
 
-**The card is fine, but Magic Lantern doesn't start.** Under *More*, *It doesn't start*. The app looks for the reason.
+**The card is fine, but Magic Lantern doesn't start.** Under *Settings*, *It doesn't start*. The app looks for the reason.
 
 **A zip isn't taken.** The app says why. Most often the download was cut short, or it is the source code instead of a build.
 
-**The card is fine, and the camera still doesn't see it.** Under *More*, *The camera doesn't see the card*:
+**The card is fine, and the camera still doesn't see it.** Under *Settings*, *The camera doesn't see the card*:
 
 1. Camera off, battery out for ten seconds.
 2. Clean the contacts with a dry cloth.
@@ -32,4 +32,4 @@
 
 **"The card doesn't keep what is written to it."** It is worn out, or a fake with less room than it says. Copy your photos and don't use it any more.
 
-**Something else.** Under *More*, *Send this app's report*, and put it into an [issue](https://github.com/au12/Magic-Lantern-Mobile/issues).
+**Something else.** Under *Settings*, *Send a report*, and put it into an [issue](https://github.com/au12/Magic-Lantern-Mobile/issues).

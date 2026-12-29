@@ -108,7 +108,7 @@ class ChangeTest {
 
     /** Magic Lantern alone, then with Filmback: the same version, so nothing has to be replaced, and all of it can go. */
     @Test fun partsOfOne() {
-        val card = card(Rig.eosr.mlOnly()); val up = Checkup(card, Rig.eosr); assertTrue(up.findings.any { it.id == "fb-missing" }); Rig.apply(up.overlay, card)
+        val card = card(Rig.eosr.mlOnly()); assertTrue(Checkup(card, Rig.eosr).healthy, "left out on purpose"); val up = Checkup(card, Rig.eosr, Wish(replace = true)); assertTrue(up.findings.any { it.id == "fb-missing" }); Rig.apply(up.overlay, card)
         assertTrue(Checkup(card, Rig.eosr.mlOnly()).healthy)
         val v = Opening(Overlay(card)).volume!!; assertTrue(OnCard.installed(v)!!.files.keys.containsAll(Rig.eosr.files.keys.filter { !Kit.personal(it) }))
         assertTrue(Modules(v).list().single { it.on }.name == "filmback")

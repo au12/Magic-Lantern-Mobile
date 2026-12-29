@@ -4,11 +4,10 @@ Each build of Magic Lantern is made for one camera and one version of Canon's fi
 
 ## With builds
 
-For the EOS R and the first EOS 5D, everything is inside the app. For the others, *Get a build* opens the team's download page in your browser.
+*Get a build* opens the team's download page in your browser. For the EOS R and the first EOS 5D it isn't needed: their files are inside the app, and show once you have chosen that camera.
 
 | Camera | Also called | Firmware | Card |
 |---|---|---|---|
-| EOS R |  | 1.8.0 | SD |
 | EOS 5D (2005) |  | 1.1.1 | CompactFlash |
 | EOS 5D Mark II |  | 2.1.2 | CompactFlash |
 | EOS 5D Mark III |  | 1.1.3 or 1.2.3 | CompactFlash and SD |
@@ -29,6 +28,7 @@ For the EOS R and the first EOS 5D, everything is inside the app. For the others
 | EOS 750D | Rebel T6i, Kiss X8i | 1.1.0 | SD |
 | EOS 1100D | Rebel T3, Kiss X50 | 1.0.5 | SD |
 | EOS M |  | 2.0.2 | SD |
+| EOS R |  | 1.8.0 | SD |
 
 The first EOS 5D has no Magic Lantern build of its own. It gets [Filmback](https://github.com/au12/Filmback-5DC), which starts the same way.
 
@@ -48,6 +48,8 @@ Somebody works on these, or has shown a build. There may be no download from the
 | EOS M50 | Kiss M | 1.1.0 | SD |
 | EOS RP |  | 1.6.0 | SD |
 
-Another camera? The app takes any zip for the cameras above. For one that isn't here, open an [issue](https://github.com/au12/Magic-Lantern-Mobile/issues).
+## Other camera
+
+The last line of the list in the app is for everything that isn't on it. Bring a build made for your camera, and the app installs and manages it like any other. It can't compare the firmware then, so make sure that it is the one the build names. Tell me about it in an [issue](https://github.com/au12/Magic-Lantern-Mobile/issues), and your camera gets a line of its own.
 
 The versions come from the Magic Lantern team's pages for the 6D and 200D, and for the others from [a list at fotollection.org](https://fotollection.org/resources/canon/magic-lantern/), checked there on 5 December 2026, and from [M-Film's](https://github.com/HNGSeries/mfilm-canon-film-simulation). The download page always says which one its build needs.

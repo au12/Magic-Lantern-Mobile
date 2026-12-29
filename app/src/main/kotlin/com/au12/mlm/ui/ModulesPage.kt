@@ -22,6 +22,11 @@ import com.au12.mlm.*
             ModuleLine(m.name, if (m.fits) null else "Made for another Magic Lantern. It won't load", { way.open(Page.MODULE, "${m.name}@$CARD") }) { Switch(m.on, plain(m.name), s.busy == null) { a.switchModule(m.name, it) } }
         } }
     }
+    val more = s.optional
+    if (more.isNotEmpty() && s.modules != null) {
+        Group("Optional")
+        Sheet { more.forEachIndexed { i, m -> if (i > 0) Divider(16); ModuleLine(m, null, { way.open(Page.MODULE, "$m@$CARD") }) { Small("Not on the card", Modifier.padding(end = 8.dp)); SignIcon(Sign.NEXT, paint.quiet, 16) } } }
+    }
 }
 
 /** A module with its switch at the end. [wrong]: why it won't load. */

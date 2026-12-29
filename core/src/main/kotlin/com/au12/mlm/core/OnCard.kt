@@ -87,7 +87,37 @@ object OnCard {
         // one module that asks for something which isn't there keeps all of them from loading
         if (chosen) for (m in Modules(v).list()) if (m.on && !m.fits && m.name !in k.modules) Modules(v).switch(m.name, false)
         if (chosen) for ((m, on) in flips(v, k)) Modules(v).switch(m, on)
-        v.write(LIST, Manifest(now.id, now.name, now.camera, if (same) now.files + rest else now.files).text().toByteArray())
+        // a module that somebody has taken off stays off the list
+        val written = (state.missing + state.other).mapTo(HashSet()) { it.uppercase() } + old?.files?.keys.orEmpty().map { it.uppercase() }
+        val list = if (same && old!!.id == k.id) now.files.filterKeys { it.uppercase() in written } else now.files
+        v.write(LIST, Manifest(now.id, now.name, now.camera, if (same) list + rest else list).text().toByteArray())
+    }
+
+    /** What of [missing] isn't there because somebody has taken that module off. */
+    fun leftOut(k: Kit, had: Manifest?, missing: List<String>): Set<String> {
+        if (had == null || had.id != k.id) return emptySet()
+        val list = had.files.keys.mapTo(HashSet()) { it.uppercase() }
+        return missing.filter { p -> p.uppercase() !in list && (p.endsWith(".mo", true) || Kit.isFilmback(p) || (Kit.personal(p) && p.endsWith(".en", true))) }.toSet()
+    }
+
+    /** Takes a module off, with everything that only it needs, and off the list. What it has made stays. */
+    fun remove(v: Volume, module: String) {
+        Modules(v).remove(module)
+        val had = installed(v) ?: return
+        val its = { p: String -> p.equals("ML/modules/$module.mo", true) || (module == "filmback" && Kit.isFilmback(p)) }
+        take(v, had.files.filterKeys(its)); if (module == "filmback") clear(v, "FILMBACK")
+        v.write(LIST, Manifest(had.id, had.name, had.camera, had.files.filterKeys { !its(it) }).text().toByteArray())
+    }
+
+    /** Adds Filmback out of [k] to the Magic Lantern that is on the card, and switches it on. Films that somebody has changed stay. [id]: what the card has from then on. */
+    fun addFilmback(v: Volume, k: Kit, id: String?) {
+        val part = Kit(k.id, k.name, k.camera, k.files.filterKeys { Kit.isFilmback(it) && !Kit.personal(it) }, k, false)
+        val lacks = Modules(v).check(k.files.entries.first { it.key.equals("ML/modules/filmback.mo", true) }.value)
+        if (lacks == null || lacks.isNotEmpty() || v.find("ML/modules") == null) throw CardError("Filmback needs the Magic Lantern that comes with this app. Put that one on the card first")
+        part.install(v); Modules(v).switch("filmback", true)
+        val had = installed(v) ?: return
+        val new = Manifest.of(part).files; val names = new.keys.mapTo(HashSet()) { it.uppercase() }
+        v.write(LIST, Manifest(id ?: had.id, had.name, had.camera, had.files.filterKeys { it.uppercase() !in names } + new).text().toByteArray())
     }
 
     /** Drops those of [files] that are still as they were put there. */
