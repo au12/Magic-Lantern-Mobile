@@ -19,7 +19,7 @@ object Start {
         val camera = which.takeIf { it !== Cameras.OTHER } // then only the files can say something
         fun step(id: String, ok: Boolean?, what: String, why: String, help: String? = null, fix: Boolean = false) { out += StartStep(id, ok, what, why, if (ok == true) null else help, fix && ok != true) }
         fun dir(p: String) = v.find(p)?.takeIf { it.dir }?.let { v.list(it).nodes }.orEmpty()
-        val name = camera?.name ?: "camera"
+        val name = if (camera === Cameras.PRACTICE) "practice camera" else camera?.name ?: "camera"
         val had = OnCard.installed(v)
         val state = kit?.compare(v)
         val whose = if (kit == null) null else OnCard.whose(v, kit, had, state!!)

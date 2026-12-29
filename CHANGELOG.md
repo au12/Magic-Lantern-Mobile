@@ -1,5 +1,29 @@
 # Changes
 
+## v1.1.0 — 2026-12-29
+
+The app is for every camera now, and speaks of yours only after you have chosen it. Modules that only some cameras can have are optional, and settings have a page of their own.
+
+**What has been tried:** everything runs in tests with pretend card readers and damaged card images, and in an emulator with Android 10 and 15. Adding the optional module from the phone hasn't been tried on a real card and camera yet.
+
+### Added
+
+- **One list of cameras.** Choose yours once, on the first page or in the settings. The list can be searched, also by names such as Rebel or Kiss. The app remembers it, and every page fits it.
+- **Other camera.** For one that isn't on the list: bring a build made for it, and the app installs and manages it like any other.
+- **Optional modules.** At the end of a card's modules are those that your camera can have and the card hasn't. Tap one to read about it and to add it. For the EOS R that is Filmback. It comes off again on the same page, and what it has made stays.
+- **Settings** in place of *More*: your camera, help, and the app itself, in one short list where each line says how things stand.
+
+### Changed
+
+- No camera and no optional module is named before you have chosen that camera. If a card is from another one, the app goes by the card and says so.
+- The Magic Lantern that comes with the app for the EOS R goes on the card without Filmback, unless you add it. A card that has Filmback keeps it.
+- The practice card is from a made-up camera.
+- The app's icon has thinner leaves and a larger card.
+
+### Fixed
+
+- A card no longer counts as not whole after you have taken a module off it.
+
 ## v1.0.0 — 2026-12-29
 
 Magic Lantern from your phone: put it on a card, look after it, and learn what it does. For the EOS R and the first EOS 5D with Filmback, and for 28 more Canon cameras. The repair of version 0.2 is still here, and surer than before.
