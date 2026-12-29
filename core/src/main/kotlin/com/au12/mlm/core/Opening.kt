@@ -17,7 +17,7 @@ class Finding(val id: String, val weight: Weight, val what: String, val fix: Str
             "gap" to "end-of-directory marker inside a directory", "entry" to "invalid directory entries", "chain" to "cluster chain broken", "cut-folder" to "directory truncated, probably by fsck", "cut-photo" to "file truncated at a cluster boundary, probably by fsck", "empty" to "photo entries of size 0", "cut" to "file size longer than its chain", "folder" to "directory entry with a bad start cluster",
             "squatter" to "entry points into another file's clusters", "kind" to "directory attribute wrong", "twice" to "two entries for the same clusters", "crossed" to "cross-linked clusters", "crossed-many" to "cross-linked clusters",
             "lost" to "orphaned clusters with photos", "lost-folder" to "orphaned directory", "phone-photos" to "photos under LOST.DIR or FOUND.000", "phone" to "empty LOST.DIR, Android and the like", "names" to "duplicate file name",
-            "flags" to "EOS_DEVELOP and BOOTDISK not set", "autoexec" to "autoexec.bin", "full" to "not enough free clusters", "unread" to "file system sectors unreadable", "strange" to "used clusters, none of them recognized", "beside" to "volume start shifted against its FAT and data", "two" to "second set of directories at another data offset")
+            "flags" to "EOS_DEVELOP and BOOTDISK not set", "autoexec" to "autoexec.bin", "full" to "not enough free clusters", "unread" to "file system sectors unreadable", "strange" to "used clusters, none of them recognized", "beside" to "volume start shifted against its FAT and data", "two" to "second set of directories at another data offset", "other" to "not a camera's layout", "ml-own" to "autoexec.bin of another build")
     }
 }
 
@@ -32,6 +32,8 @@ class Opening(val dev: Overlay, private val trace: Trace = Trace()) {
     var empty = false; private set
     /** On an adopted card: where the camera's own file system was. */
     var oldStart = 0L; private set
+    /** This isn't a camera's card, but a whole one of another kind: its name. It is only read, if there is anything to read. */
+    var other: String? = null; private set
 
     private fun soft(lba: Long, n: Int): ByteArray = try { dev.read(lba, n) } catch (e: CardError) {
         ByteArray(n * SECTOR).also { b -> for (i in 0 until n) try { dev.read(lba + i, 1, b, i * SECTOR) } catch (e: CardError) { missed += lba + i } }
@@ -48,12 +50,15 @@ class Opening(val dev: Overlay, private val trace: Trace = Trace()) {
     private fun open() {
         val first = soft(0, 1)
         val parts = (0 until 4).map { 446 + it * 16 }.filter { first.u16(510) == 0xAA55 && first.u8(it + 4) != 0 }
-        if (parts.any { first.u8(it + 4) == 0xEE }) gpt()
+        if (gpt(parts.any { first.u8(it + 4) == 0xEE })) return
         // a card without a partition table at all
+        if (first.text(3, 8) == "NTFS    " || small(first, 0)) foreign(0)?.let { return stays(it) }
         if (boot(0)) return
         for (p in parts) {
             val at = first.u32(p + 8)
-            if (at in 1 until dev.sectors - 32 && boot(at)) {
+            if (at !in 1 until dev.sectors - 32) continue
+            foreign(at)?.let { return stays(it) }
+            if (boot(at)) {
                 val want = if (volume is ExFat) 0x07 else 0x0C
                 val type = first.u8(p + 4)
                 val length = first.u32(p + 12)
@@ -64,29 +69,69 @@ class Opening(val dev: Overlay, private val trace: Trace = Trace()) {
                 return
             }
         }
+        if (parts.isEmpty()) foreign(0)?.let { return stays(it) }
         // The table leads nowhere. The beginning of the file system says itself where it is
         trace.step("Searching for the beginning of the file system")
         val at = search()
+        if (other != null) return
         if (!adopted) stray?.let { place(at, it) }
         if (adopted) { oldStart = at; return }
         if (at > 0 && boot(at)) {
-            table(ByteArray(SECTOR), 446, if (volume is ExFat) 0x07 else 0x0C, at)
+            newTable(at)
             findings.add(0, Finding("table", Weight.STOPS, "The card has lost its table of contents, so the camera sees no files at all", "Write the table again. Your files are still where they were"))
             return
         }
         if (!adopted) empty = (0L until 64).all { k -> soft(k * 512, 8).all { it == 0.toByte() } }
     }
 
-    private fun gpt() {
-        val h = soft(1, 1)
-        if (h.text(0, 8) != "EFI PART") return
-        val e = soft(h.u64(72).coerceIn(2, 64), 32)
+    /**
+     * The newer kind of table, which cameras don't know. If it has one part only, the card gets the old kind. With more
+     * of them it is a computer's disk, and the first part is often not the one with the files. True: that's all there is to it.
+     */
+    private fun gpt(said: Boolean): Boolean {
+        val h = soft(1, 1).takeIf { it.text(0, 8) == "EFI PART" } ?: (if (said) soft(dev.sectors - 1, 1).takeIf { it.text(0, 8) == "EFI PART" } else null) ?: return false
+        // a camera that formats such a card leaves the new table where it was
+        if (!said && soft(0, 1).let { b -> b.u16(510) == 0xAA55 && (0 until 4).any { b.u8(450 + it * 16) != 0 } }) return false
+        val e = soft(h.u64(72).coerceIn(2, dev.sectors - 33), 32)
+        val all = ArrayList<LongRange>(); var system = false
         for (i in 0 until 128) {
             if (e.u32(i * 128) == 0L && e.u32(i * 128 + 4) == 0L) continue
+            // the part that a computer starts from
+            if (e.u32(i * 128) == 0xC12A7328L) system = true else all += e.u64(i * 128 + 32)..e.u64(i * 128 + 40)
             val name = StringBuilder()
             for (k in 0 until 36) { val c = e.u16(i * 128 + 56 + k * 2); if (c == 0) break; name.append(c.toChar()) }
             if (name.startsWith("android_")) adopted = true
         }
+        if (adopted || all.isEmpty()) return false
+        if (all.size == 1 && !system) { stays(foreign(all[0].first) ?: return false); return true }
+        stays("GPT, ${all.size + if (system) 1 else 0} partitions")
+        // so that its photos can be copied
+        all.sortedByDescending { it.last - it.first }.firstOrNull { it.first in 1 until dev.sectors - 32 && foreign(it.first) == null && boot(it.first) }
+        return true
+    }
+
+    private fun stays(what: String) {
+        other = what; findings.clear()
+        findings += if (what == FAT16) Finding("other", Weight.STOPS, "This is a small card with FAT16. The app can't work on those, so nothing will be changed on it", "Take a card of 4 GB or more. The photos on this one can be copied with a search", false, what)
+            else Finding("other", Weight.STOPS, "This was formatted by a computer ($what), and cameras don't read that. Nothing will be changed on it", "Copy what is on it, then format it in the camera", false, what)
+    }
+
+    /** Another file system that begins at [at], and is whole. It must never be "repaired" from what an older one has left inside. */
+    private fun foreign(at: Long): String? {
+        val b = soft(at, 3); val left = dev.sectors - at
+        if (ExFat.faults(b, left) == null || Fat32.faults(b, left) == null) return null
+        if (b.text(3, 8) == "NTFS    ") return "NTFS"
+        if (b.text(32, 4) == "NXSB") return "APFS"
+        if (small(b, at)) return FAT16
+        if (bootable(at)) return null
+        return when { b.text(1024, 2) == "H+" || b.text(1024, 2) == "HX" -> "Mac OS Extended"; b.u16(1024 + 56) == 0xEF53 && b.u32(1024) != 0L -> "Linux"; else -> null }
+    }
+
+    /** FAT12 or FAT16, as on cards of up to 2 GB. */
+    private fun small(b: ByteArray, at: Long): Boolean {
+        val spc = b.u8(13)
+        if (b.u16(510) != 0xAA55 || b.u16(11) != SECTOR || spc == 0 || spc and (spc - 1) != 0 || b.u8(16) !in 1..2 || b.u16(14) == 0 || b.u16(17) == 0 || b.u16(22) == 0 || b.u8(21) < 0xF0) return false
+        return at + b.u16(14) < dev.sectors && soft(at + b.u16(14), 1).let { it.u8(0) == b.u8(21) && it.u8(1) == 0xFF }
     }
 
     private fun table(b: ByteArray, p: Int, type: Int, at: Long) {
@@ -96,6 +141,26 @@ class Opening(val dev: Overlay, private val trace: Trace = Trace()) {
         b.p32(p + 8, at); b.p32(p + 12, len)
         b.p16(510, 0xAA55)
         dev.write(0, 1, b)
+    }
+
+    /** A new table that begins with the part at [at]. Others that it doesn't lie in stay behind it. */
+    private fun newTable(at: Long) {
+        val old = soft(0, 1); val b = ByteArray(SECTOR)
+        table(b, 446, if (volume is ExFat) 0x07 else 0x0C, at)
+        val end = at + b.u32(458); var n = 1
+        if (old.u16(510) == 0xAA55) for (p in 446 until 510 step 16) {
+            val s = old.u32(p + 8); val e = s + old.u32(p + 12); val type = old.u8(p + 4)
+            if (n == 4 || type == 0 || type == 0xEE || old.u8(p) and 0x7f != 0 || s < 1 || e <= s || e > dev.sectors || (s < end && e > at)) continue
+            old.copyInto(b, 446 + 16 * n++, p, p + 16)
+        }
+        dev.write(0, 1, b)
+    }
+
+    /** Do the first sector, the table and the main folder say the same? One of them at least has to bear out the first. */
+    fun agrees(): Boolean {
+        val v = volume ?: return false
+        val sec = soft(v.start, 1)
+        return proven(sec, v.start) || v.start == 0L && proven0(sec) || rooted(sec, v.start)
     }
 
     /** A first sector that doesn't lie where it belongs. */
@@ -122,6 +187,10 @@ class Opening(val dev: Overlay, private val trace: Trace = Trace()) {
         if (c <= 0 || c >= dev.sectors - 24) return false
         val ex = sec.text(3, 8) == "EXFAT   "
         if ((if (ex) ExFat.faults(sec, dev.sectors - c) else Fat32.faults(sec, dev.sectors - c)) != null) return false
+        return tabled(sec, c, ex)
+    }
+    private fun proven0(sec: ByteArray) = tabled(sec, 0, sec.text(3, 8) == "EXFAT   ")
+    private fun tabled(sec: ByteArray, c: Long, ex: Boolean): Boolean {
         val one = c + if (ex) sec.u32(80) else sec.u16(14).toLong()
         val two = one + if (ex) 0 else sec.u32(36)
         return listOf(one, two).any { t -> t < dev.sectors && soft(t, 1).let { b -> if (ex) b.u32(0) == 0xFFFFFFF8L && b.u32(4) >= 0xFFFFFFF8L else b.u32(0) and 0x0FFFFF00 == 0x0FFFFF00L && b.u8(0) >= 0xF0 && b.u32(4) and 0x03FFFFF8 == 0x03FFFFF8L } }
@@ -152,22 +221,24 @@ class Opening(val dev: Overlay, private val trace: Trace = Trace()) {
         // the wrong list's first sectors lie before the right one's, where nothing belongs
         if (v is Fat32) { val one = v.start + sec.u16(14); for (s in one until one + d) dev.write(s, 1, ByteArray(SECTOR)) }
         if (!boot(at)) { dev.forget(); findings.clear(); return false }
-        table(ByteArray(SECTOR), 446, if (volume is ExFat) 0x07 else 0x0C, at)
+        newTable(at)
         return true
     }
 
-    /** Is there a folder that fits in if everything lies [d] sectors further on? */
+    /** Are there a folder and a photo that fit in if everything lies [d] sectors further on? */
     private fun folderAt(v: Volume, d: Long): Boolean {
         val end = minOf(v.lba(v.last), v.heap + 262144)
-        var s = v.heap + d
+        var s = v.heap + d; var folder = false; var photo = false
         while (s + v.clusterSectors <= end) {
             trace.beat(s - v.heap, end - v.heap)
             val n = minOf(512L / v.clusterSectors, (end - s) / v.clusterSectors).toInt().coerceAtLeast(1)
             val b = soft(s, n * v.clusterSectors)
             for (i in 0 until n) {
                 val o = i * v.clusterSectors * SECTOR
+                if (Photos.starts(b, o)) { photo = true; if (folder) return true; continue }
                 if (b.text(o, 11) != ".          " || b.text(o + 32, 11) != "..         " || b.u8(o + 11) and 0x10 == 0) continue
-                if ((b.u16(o + 20).toLong() shl 16) + b.u16(o + 26) == (s + i * v.clusterSectors - v.heap - d) / v.clusterSectors + 2) return true
+                if ((b.u16(o + 20).toLong() shl 16) + b.u16(o + 26) != (s + i * v.clusterSectors - v.heap - d) / v.clusterSectors + 2) continue
+                folder = true; if (photo) return true
             }
             s += n * v.clusterSectors
         }
@@ -194,6 +265,7 @@ class Opening(val dev: Overlay, private val trace: Trace = Trace()) {
                 if (b.u16(o + 510) != 0xAA55) continue
                 val at = s + i
                 val sec = b.copyOfRange(o, o + SECTOR)
+                if (small(sec, at)) { stays(FAT16); return 0 }
                 if (sec.text(3, 8) == "EXFAT   ") {
                     val said = sec.u64(64)
                     begins(sec, at, said, 12)?.let { return it }
@@ -269,6 +341,9 @@ class Opening(val dev: Overlay, private val trace: Trace = Trace()) {
     private fun fat(at: Long): Fat32 {
         val b = dev.read(at)
         val len = b.u32(36); val one = at + b.u16(14); val two = one + len
+        // it can say that only one of them is kept up to date
+        val only = if (b.u16(40) and 0x80 != 0) b.u16(40) and 15 else -1
+        if (b.u8(16) == 2 && only in 0..1) return Fat32(dev, at, only)
         if (b.u8(16) == 2) {
             var n = 0; var s = 0L
             while (s < len) {
@@ -299,4 +374,6 @@ class Opening(val dev: Overlay, private val trace: Trace = Trace()) {
         }
         return n
     }
+
+    private companion object { const val FAT16 = "FAT16" }
 }

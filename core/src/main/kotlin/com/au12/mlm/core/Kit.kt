@@ -25,7 +25,8 @@ class Kit(val id: String, val name: String, val camera: String, val files: Map<S
         }
         for ((path, data) in files) {
             val n = at(path)
-            if (n == null) { if (!personal(path) || path.endsWith(".en")) missing += path; continue }
+            if (n == null) { // a module that somebody has switched off stays off
+                if (!personal(path) || (path.endsWith(".en", true) && at("ML/modules/${path.substringAfterLast('/').dropLast(3)}.mo") == null)) missing += path; continue }
             if (personal(path)) continue
             val key = "$id/$path/${n.first}/${n.size}/${data.size}"
             if (key in same) continue
@@ -60,9 +61,10 @@ class Kit(val id: String, val name: String, val camera: String, val files: Map<S
     private fun isKnown(name: String, b: ByteArray) = "${cksum(b)} ${b.size} $name" in known
 
     companion object {
-        private val STRAY = listOf("script.req", "extend.m", "ML/modules/LOADING.LCK")
+        private const val LARGEST = 200_000_000L
+        val STRAY = listOf("script.req", "extend.m", "ML/modules/LOADING.LCK")
         /** Settings belong to the person: they are only made if they aren't there. */
-        private fun personal(p: String) = p.startsWith("ML/SETTINGS/", true)
+        fun personal(p: String) = p.startsWith("ML/SETTINGS/", true)
         fun isFilmback(p: String) = p.startsWith("FILMBACK/", true) || p.substringAfterLast('/').startsWith("filmback.", true)
 
         /** A zip with a folder "card", like Filmback's, or one with autoexec.bin somewhere, like Magic Lantern's. */
@@ -74,9 +76,13 @@ class Kit(val id: String, val name: String, val camera: String, val files: Map<S
                     val e = z.nextEntry ?: break
                     val p = e.name.replace('\\', '/').trimStart('/')
                     if (e.isDirectory || p.split('/').any { it == ".." || it.startsWith("._") || it == ".DS_Store" || it == "__MACOSX" }) continue
-                    val b = z.readBytes(); sum += b.size
-                    if (sum > 200_000_000) throw IllegalArgumentException("That zip is too large to be Magic Lantern")
-                    all[p] = b
+                    val o = java.io.ByteArrayOutputStream(); val part = ByteArray(1 shl 16)
+                    while (true) {
+                        val n = z.read(part); if (n < 0) break
+                        sum += n; if (sum > LARGEST) throw IllegalArgumentException("That zip is too large to be Magic Lantern")
+                        o.write(part, 0, n)
+                    }
+                    all[p] = o.toByteArray()
                 }
             }
             val start = all.keys.filter { it.substringAfterLast('/').equals("autoexec.bin", true) }.minByOrNull { it.length }
@@ -123,7 +129,9 @@ class Modules(private val v: Volume) {
     }
 
     private fun symbols(all: List<Node>): Set<String>? {
-        val sym = all.firstOrNull { it.name.endsWith(".sym", true) } ?: return null
+        val syms = all.filter { it.name.endsWith(".sym", true) }
+        // an older version may have left its own
+        val sym = syms.takeIf { it.size > 1 }?.let { OnCard.installed(v)?.files?.keys?.let { k -> syms.firstOrNull { s -> k.any { it.equals("ML/modules/${s.name}", true) } } } } ?: syms.maxByOrNull { it.time } ?: return null
         val out = HashSet<String>()
         v.bytes(sym).let { it.text(0, it.size) }.lineSequence().forEach { l -> l.trim().substringAfter(' ', "").trim().let { if (it.isNotEmpty()) out += it } }
         return out

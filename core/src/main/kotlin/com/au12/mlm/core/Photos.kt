@@ -5,11 +5,25 @@ object Photos {
     /** Reads bytes of a file or of the card: from where, how many. Less than asked for at its end. */
     fun interface Source { fun get(at: Long, n: Int): ByteArray }
 
-    val ENDINGS = setOf("cr3", "cr2", "crw", "jpg", "jpeg", "heif", "hif", "mp4", "mov", "mlv", "raw", "dng", "wav")
-    fun isPhoto(name: String) = name.substringAfterLast('.', "").lowercase() in ENDINGS
+    val ENDINGS = setOf("cr3", "cr2", "crw", "jpg", "jpeg", "heif", "hif", "mp4", "mov", "mlv", "raw", "dng", "wav", "crm", "lrv", "thm")
+    /** Magic Lantern's clips go on after 4 GB in .M00, .M01 and so on, its old raws in .R00. */
+    private val SPAN = Regex("[mr]\\d\\d")
+    fun isPhoto(name: String) = name.substringAfterLast('.', "").lowercase().let { it in ENDINGS || SPAN.matches(it) }
+
+    /** The files out of [all] that [path] is nothing without, and itself: the parts of a clip, in order. */
+    fun family(path: String, all: Collection<String>): List<String> {
+        val base = path.substringBeforeLast('.'); val end = path.substringAfterLast('.', "").lowercase()
+        val first = when { end == "mlv" || end.matches(Regex("m\\d\\d")) -> "mlv"; end == "raw" || end.matches(Regex("r\\d\\d")) -> "raw"; else -> return listOf(path) }
+        return all.filter { it.substringBeforeLast('.').equals(base, true) && it.substringAfterLast('.', "").lowercase().let { e -> e == first || e.matches(Regex("${first[0]}\\d\\d")) } }
+            .sortedBy { it.substringAfterLast('.').lowercase().let { e -> if (e == first) "" else e } }.ifEmpty { listOf(path) }
+    }
 
     /** May be gigabytes long. */
-    fun isClip(name: String) = name.substringAfterLast('.', "").lowercase() in setOf("mp4", "mov", "mlv", "raw")
+    fun isClip(name: String) = name.substringAfterLast('.', "").lowercase().let { it in setOf("mp4", "mov", "mlv", "raw", "crm", "lrv") || SPAN.matches(it) }
+    private fun isTiff(h: ByteArray) = h.text(0, 4) == "II*\u0000" || h.text(0, 4) == "MM\u0000*"
+
+    /** A photo or a clip begins at [o] in [h]. */
+    fun starts(h: ByteArray, o: Int = 0) = h.size >= o + 32 && (h.text(o + 4, 4) == "ftyp" || h.be32(o) ushr 8 == 0xFFD8FFL || h.text(o, 4).let { it == "II*\u0000" || it == "MM\u0000*" || it == "MLVI" })
 
     class Found(val ending: String, val size: Long)
 
@@ -20,6 +34,8 @@ object Photos {
         if (h.text(4, 4) == "ftyp") return boxes(s, h, max)
         if (h.be32(0) ushr 8 == 0xFFD8FFL) return jpeg(s, max)?.let { Found("JPG", it) }
         if (h.text(0, 4) == "II*\u0000" && h.text(8, 2) == "CR") return cr2(s, max)?.let { Found("CR2", it) }
+        if (isTiff(h)) return dng(s, max)?.let { Found("DNG", it) }
+        if (h.text(0, 4) == "MLVI") return mlv(s, h, max)
         return null
     }
 
@@ -72,6 +88,44 @@ object Photos {
         return null
     }
 
+    /** Magic Lantern's clips are pieces with a name and a length, up to where no such piece follows. */
+    private fun mlv(s: Source, h: ByteArray, max: Long): Found? {
+        var at = 0L; var n = 0; var data = false
+        while (at + 16 <= max && n++ < 500_000) {
+            val b = if (n == 1) h else s.get(at, 16)
+            if (b.size < 16) break
+            val type = b.text(0, 4); val k = b.u32(4)
+            if (type !in PIECES || (type == "MLVI") != (n == 1) || k < 16 || at + k > max) break
+            if (type == "VIDF" || type == "AUDF") data = true
+            at += k
+        }
+        val part = h.u16(24)
+        return if (data) Found(if (part == 0) "MLV" else "M%02d".format((part - 1) % 100), at) else null
+    }
+    private val PIECES = setOf("MLVI", "VIDF", "AUDF", "RAWI", "RAWC", "WAVI", "EXPO", "LENS", "ELNS", "RTCI", "IDNT", "XREF", "INFO", "DISO", "MARK", "STYL", "ELVL", "WBAL", "VERS", "DARK", "DEBG", "NULL", "BKUP")
+
+    /** It is as long as the last thing that one of its lists points at. */
+    private fun dng(s: Source, max: Long): Long? {
+        val t = Tiff(s, 0)
+        val todo = ArrayDeque(listOf(t.first)); val seen = HashSet<Long>()
+        var end = 0L; var data = false
+        while (todo.isNotEmpty() && seen.size < 32) {
+            val d = todo.removeFirst()
+            if (d < 8 || d >= max || !seen.add(d)) continue
+            val e = t.dir(d) ?: return null
+            if (seen.size == 1 && 0xC612 !in e.tags) return null // a TIFF, but not a DNG
+            end = maxOf(end, e.end)
+            for ((o, n) in listOf(0x111 to 0x117, 0x144 to 0x145, 0x201 to 0x202)) {
+                val a = t.numbers(e.tags[o] ?: continue) ?: return null; val c = t.numbers(e.tags[n] ?: continue) ?: return null
+                if (a.size != c.size) return null
+                for (i in a.indices) { end = maxOf(end, a[i] + c[i]); data = true }
+            }
+            for (x in listOf(0x14A, 0x8769, 0x8825)) e.tags[x]?.let { t.numbers(it) }?.let { todo += it.toList() }
+            todo += e.next
+        }
+        return end.takeIf { data && it in 1..max }
+    }
+
     private fun cr2(s: Source, max: Long): Long? {
         val t = Tiff(s, 0)
         var end = 0L
@@ -90,11 +144,11 @@ object Photos {
 
     /** The first bytes fit the ending of the file's name. */
     fun headFits(name: String, h: ByteArray): Boolean = when (name.substringAfterLast('.', "").lowercase()) {
-        "cr3", "mp4", "mov", "heif", "hif" -> h.size >= 8 && h.text(4, 4) in setOf("ftyp", "wide", "moov", "mdat", "free")
+        "cr3", "mp4", "mov", "heif", "hif", "crm", "lrv" -> h.size >= 8 && h.text(4, 4) in setOf("ftyp", "wide", "moov", "mdat", "free")
         "cr2", "dng" -> h.size >= 4 && (h.text(0, 2) == "II" || h.text(0, 2) == "MM")
-        "jpg", "jpeg" -> h.size >= 3 && h.be16(0) == 0xFFD8
+        "jpg", "jpeg", "thm" -> h.size >= 3 && h.be16(0) == 0xFFD8
         "mlv" -> h.size >= 4 && h.text(0, 4) == "MLVI"
-        else -> true
+        else -> !name.substringAfterLast('.', "").lowercase().matches(Regex("m\\d\\d")) || (h.size >= 4 && h.text(0, 4) == "MLVI")
     }
 
     class About(val model: String?, val firmware: String?, val thumb: ByteArray?)
@@ -163,7 +217,7 @@ object Photos {
     /** The few words of TIFF that a photo's notes are written in. */
     private class Tiff(val s: Source, val base: Long) {
         class Tag(val type: Int, val count: Long, val at: Long)
-        class Dir(val tags: Map<Int, Tag>, val next: Long)
+        class Dir(val tags: Map<Int, Tag>, val next: Long, /** Behind the last thing that it points at. */ val end: Long)
         private val head = s.get(base, 8)
         private val little = head.size == 8 && head.u8(0) == 'I'.code
         val first = if (head.size == 8) l(head, 4) else 0L
@@ -173,22 +227,23 @@ object Photos {
             val c = s.get(base + at, 2); if (c.size < 2) return null
             val n = w(c, 0); if (n == 0 || n > 512) return null
             val b = s.get(base + at + 2, n * 12 + 4); if (b.size < n * 12) return null
-            val tags = HashMap<Int, Tag>()
+            val tags = HashMap<Int, Tag>(); var end = at + 2 + n * 12 + 4
             for (i in 0 until n) {
                 val o = i * 12; val type = w(b, o + 2); val count = l(b, o + 4)
                 val size = count * (SIZES.getOrNull(type) ?: 1)
                 tags[w(b, o)] = Tag(type, count, if (size <= 4) at + 2 + o + 8 else l(b, o + 8))
+                if (size > 4) end = maxOf(end, l(b, o + 8) + size)
             }
-            return Dir(tags, if (b.size >= n * 12 + 4) l(b, n * 12) else 0)
+            return Dir(tags, if (b.size >= n * 12 + 4) l(b, n * 12) else 0, end)
         }
         fun numbers(t: Tag): LongArray? {
-            if (t.count > 4096 || t.type !in listOf(3, 4)) return null
+            if (t.count > 4096 || t.type !in listOf(3, 4, 13)) return null
             val b = s.get(base + t.at, (t.count * SIZES[t.type]).toInt())
             if (b.size < t.count * SIZES[t.type]) return null
             return LongArray(t.count.toInt()) { if (t.type == 3) w(b, it * 2).toLong() else l(b, it * 4) }
         }
         fun string(t: Tag): String? = if (t.type != 2 || t.count > 200) null else s.get(base + t.at, t.count.toInt()).let { it.text(0, it.size) }.trim('\u0000', ' ')
-        companion object { val SIZES = intArrayOf(1, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8) }
+        companion object { val SIZES = intArrayOf(1, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4) }
     }
 }
 

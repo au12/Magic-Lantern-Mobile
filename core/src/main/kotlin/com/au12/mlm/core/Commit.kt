@@ -18,21 +18,39 @@ class Journal private constructor(val file: File, val label: String, val time: L
 
     val bytes get() = runs.sumOf { it.first.data.size.toLong() }
 
-    enum class Match { ALL_OLD, ALL_NEW, BETWEEN, OTHER }
+    /** [TOUCHED]: it is this card, but something else has written to it since. */
+    enum class Match { ALL_OLD, ALL_NEW, BETWEEN, TOUCHED, OTHER }
+
+    /** A phone or a computer that opens a card notes that it is in use. That is no change to what lies where. */
+    private fun plain(b: ByteArray, o: Int): ByteArray {
+        val s = b.copyOfRange(o, o + SECTOR)
+        val skip = when {
+            s.text(3, 8) == "EXFAT   " -> listOf(106, 107, 112)
+            s.u16(510) == 0xAA55 && s.text(82, 5) == "FAT32" -> listOf(65)
+            s.u32(0) == 0x41615252L && s.u32(484) == 0x61417272L -> 488..495
+            s.u32(0) and 0x0FFFFF00 == 0x0FFFFF00L && s.u8(0) >= 0xF0 -> 4..7
+            else -> return s
+        }
+        for (i in skip) s[i] = 0
+        return s
+    }
 
     /** Is this the card that the file was made for, and how far did the writing get? */
     fun match(card: Blocks): Match {
         if (card.sectors != sectors) return Match.OTHER
-        var old = 0; var new = 0
+        var old = 0; var new = 0; var foreign = 0; var known = 0
         for ((r, was) in runs) {
             val now = try { card.read(r.lba, r.count) } catch (e: CardError) { return Match.OTHER }
             for (i in 0 until r.count) {
                 val a = i * SECTOR; val e = a + SECTOR
-                val isNew = java.util.Arrays.equals(now, a, e, r.data, a, e); val isOld = java.util.Arrays.equals(now, a, e, was, a, e)
-                if (!isNew && !isOld) return Match.OTHER
+                var isNew = java.util.Arrays.equals(now, a, e, r.data, a, e); var isOld = java.util.Arrays.equals(now, a, e, was, a, e)
+                if (!isNew && !isOld) { val x = plain(now, a); isNew = x.contentEquals(plain(r.data, a)); isOld = x.contentEquals(plain(was, a)) }
+                if (!isNew && !isOld) { foreign++; continue }
+                if (!(a until e).all { now[it] == now[a] }) known++ // an empty place is the same on every card
                 if (isNew && !isOld) new++; if (isOld && !isNew) old++
             }
         }
+        if (foreign > 0) return if (known > foreign) Match.TOUCHED else Match.OTHER
         return if (old == 0) Match.ALL_NEW else if (new == 0) Match.ALL_OLD else Match.BETWEEN
     }
 
@@ -76,11 +94,14 @@ class Journal private constructor(val file: File, val label: String, val time: L
 
         /** [first]: where the file system's own part ends. Files go to the card before what leads to them. */
         fun plan(card: Blocks, changes: List<Run>, heap: Long, label: String, file: File, now: Long = System.currentTimeMillis()): Journal {
-            val order = changes.sortedWith(compareBy({ if (it.lba >= heap) 0 else 1 }, { if (it.lba >= heap) it.lba else -it.lba }))
-            val runs = order.map { r -> r to try { card.read(r.lba, r.count) } catch (e: CardError) {
+            val order0 = changes.sortedWith(compareBy({ if (it.lba >= heap) 0 else 1 }, { if (it.lba >= heap) it.lba else -it.lba }))
+            val read = order0.map { r -> r to try { card.read(r.lba, r.count) } catch (e: CardError) {
                 // it can't be read, so there is nothing to put back but zeros
                 ByteArray(r.count * SECTOR).also { b -> for (i in 0 until r.count) try { card.read(r.lba + i, 1, b, i * SECTOR) } catch (e: CardError) {} }
             } }
+            // a camera that is told to start from a card without anything to start hangs: that mark goes first, and comes last
+            val (first, rest) = read.partition { (r, was) -> (0 until r.count).any { marked(was, it * SECTOR) && !marked(r.data, it * SECTOR) } }
+            val runs = first + rest
             val part = File(file.path + ".part")
             val crc = CRC32()
             RandomAccessFile(part, "rw").use { f ->
@@ -98,6 +119,21 @@ class Journal private constructor(val file: File, val label: String, val time: L
             }
             if (!part.renameTo(file)) throw IOException("The phone has no room for the safety copy")
             return Journal(file, label, now, card.sectors, runs, 4)
+        }
+
+        private fun marked(b: ByteArray, o: Int) = b.text(o + 92, 8) == "BOOTDISK" || b.text(o + 122, 8) == "BOOTDISK"
+
+        /** Another change has settled what this one began: it is never offered again. */
+        fun close(file: File) = RandomAccessFile(file, "rwd").use { it.seek(4); it.write(State.UNDONE.ordinal) }
+
+        /** Throws away the oldest files in [dir], down to [count] of them and [room] bytes. The newest and what was cut off stay. */
+        fun tidy(dir: File, room: Long = 200_000_000, count: Int = 12) {
+            var sum = 0L; var n = 0
+            dir.listFiles { f -> f.name.endsWith(".part") }?.forEach { it.delete() }
+            for (f in dir.listFiles { f -> f.name.endsWith(".mlm") }.orEmpty().sortedByDescending { it.name }) {
+                sum += f.length(); n++
+                if (n > 1 && (n > count || sum > room) && head(f)?.state != State.WRITING) { sum -= f.length(); f.delete() }
+            }
         }
 
         fun head(file: File): Head? = try {

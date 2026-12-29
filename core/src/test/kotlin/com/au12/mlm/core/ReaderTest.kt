@@ -56,7 +56,7 @@ class ReaderTest {
             val card = broken.copy()
             val f = File.createTempFile("journal", "")
             val j = Checkup(card, Rig.five).plan(f, "x")
-            card.pullAfter = 1 + r.nextInt(all).toLong()
+            card.pullAfter = 1 + r.nextInt(all - 1).toLong()
             val pipe = FakeReader(card)
             assertFailsWith<CardGone> { j.write(Reader(pipe).also { it.ready(0) }.card(0)) }
             card.pullAfter = -1

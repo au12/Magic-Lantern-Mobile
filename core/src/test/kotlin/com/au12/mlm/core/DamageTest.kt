@@ -87,7 +87,7 @@ class DamageTest {
         Practice.fill(card, 40, seed, 150_000)
         val o = Overlay(card); val v = Opening(o).volume!!
         val kit = if (blank == "fat32-1") Rig.five else Rig.eosr.mlOnly()
-        kit.install(v); Flags.write(v, Flags.State.START); v.finish()
+        OnCard.install(v, kit, null); Flags.write(v, Flags.State.START); v.finish()
         Rig.apply(o, card)
         return card
     }

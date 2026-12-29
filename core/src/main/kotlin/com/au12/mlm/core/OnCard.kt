@@ -1,0 +1,142 @@
+package com.au12.mlm.core
+
+import java.util.zip.CRC32
+
+/** What the app has put on a card, as it wrote it down there: which files, and what was in them. */
+class Manifest(val id: String, val name: String, val camera: String, val files: Map<String, Sum>) {
+    data class Sum(val size: Long, val crc: Long)
+
+    fun text() = buildString {
+        append(HEAD).append("\nid ").append(line(id)).append("\nname ").append(line(name)).append("\ncamera ").append(line(camera)).append('\n')
+        for ((p, s) in files) append("%08x %d %s\n".format(s.crc, s.size, p))
+        append("end\n")
+    }
+    private fun line(s: String) = s.replace(Regex("\\s+"), " ").trim()
+
+    companion object {
+        private const val HEAD = "Magic Lantern Mobile wrote these files. It needs this list to replace or remove them."
+        fun sum(b: ByteArray) = Sum(b.size.toLong(), CRC32().apply { update(b) }.value)
+        /** Settings aren't in it: they belong to the person. */
+        fun of(k: Kit) = Manifest(k.id, k.name, k.camera, k.files.filterKeys { !Kit.personal(it) }.mapValues { sum(it.value) })
+
+        fun read(b: ByteArray): Manifest? {
+            val l = String(b, Charsets.UTF_8).lines()
+            if (l.firstOrNull() != HEAD || "end" !in l) return null // damaged, or cut short
+            fun word(w: String) = l.take(4).firstOrNull { it.startsWith("$w ") }?.substring(w.length + 1) ?: ""
+            val files = LinkedHashMap<String, Sum>()
+            for (x in l.drop(4)) {
+                val p = x.split(' ', limit = 3)
+                // nothing outside of its own folders is ever taken away because of a line in here
+                if (p.size == 3 && OnCard.own(p[2])) files[p[2]] = Sum(p[1].toLongOrNull() ?: continue, p[0].toLongOrNull(16) ?: continue)
+            }
+            return Manifest(word("id"), word("name"), word("camera"), files)
+        }
+    }
+}
+
+/** Magic Lantern as it is on a card: put there, replaced, taken away, and read back from it. */
+object OnCard {
+    const val LIST = "ML/MLM.TXT"
+    /** What a camera or the app puts beside the folders. */
+    val STARTERS = listOf("autoexec.bin", "script.req", "extend.m", "CAM_INFO.XML")
+    private const val SETTINGS = "ML/SETTINGS"
+
+    fun inside(p: String) = p.startsWith("ML/", true) || p.startsWith("FILMBACK/", true)
+    fun own(p: String) = p.split('/').let { l -> (l.size == 1 || l[0].uppercase() in setOf("ML", "FILMBACK")) && l.none { it.isEmpty() || it == ".." } } && !Kit.personal(p) && !Photos.isPhoto(p)
+
+    fun installed(v: Volume): Manifest? = v.find(LIST)?.takeIf { !it.dir && it.size in 1..2_000_000 }?.let { try { Manifest.read(v.bytes(it)) } catch (e: CardError) { null } }
+
+    enum class Whose { NOBODY, THIS, OTHER }
+
+    /** Is what is on the card this [kit]? Only then may a repair replace what differs. */
+    fun whose(v: Volume, kit: Kit, had: Manifest?, s: Kit.State = kit.compare(v)): Whose {
+        val start = v.find("autoexec.bin")?.takeIf { !it.dir && it.size > 0 }
+        if (had != null) {
+            val m = had.files.mapKeys { it.key.uppercase() }
+            val both = Manifest.of(kit).files.filterKeys { it.uppercase() in m }
+            return if (both.keys.any { it.equals("autoexec.bin", true) } && both.all { m[it.key.uppercase()] == it.value }) Whose.THIS else Whose.OTHER
+        }
+        if (start == null) return Whose.NOBODY
+        // from before there was a list, or put there by a computer
+        if (s.other.none { it.equals("autoexec.bin", true) }) return Whose.THIS
+        val there = kit.files.count { (p, b) -> b.isNotEmpty() && !Kit.personal(p) } - s.missing.count { kit.files.getValue(it).isNotEmpty() }
+        return if (there - s.other.size > s.other.size) Whose.THIS else Whose.OTHER
+    }
+
+    /** Puts [k] on the card. What [old] had and [k] doesn't goes, as long as nobody has changed it. */
+    fun install(v: Volume, k: Kit, old: Manifest?, state: Kit.State = k.compare(v)) {
+        val now = Manifest.of(k)
+        val have = now.files.keys.mapTo(HashSet()) { it.uppercase() }
+        // a part of the same one, as Magic Lantern without Filmback: the rest stays, and stays on the list
+        val same = old != null && whose(v, k, old, state) == Whose.THIS
+        val rest = old?.files.orEmpty().filterKeys { it.uppercase() !in have }
+        if (!same) take(v, rest)
+        k.install(v, state)
+        v.write(LIST, Manifest(now.id, now.name, now.camera, if (same) now.files + rest else now.files).text().toByteArray())
+    }
+
+    /** Drops those of [files] that are still as they were put there. */
+    private fun take(v: Volume, files: Map<String, Manifest.Sum>) {
+        for ((p, s) in files) {
+            val n = v.find(p)?.takeIf { !it.dir && it.size == s.size } ?: continue
+            if (Manifest.sum(v.bytes(n)) == s) v.drop(n)
+        }
+    }
+
+    /**
+     * Takes Magic Lantern off the card, and its mark: a camera that is told to start from a card without anything to start
+     * hangs. [m]: the files that may go, from the card's own list or of a build that is known. Null: only the one that starts.
+     * What it gives back is what stays, because the app doesn't know it.
+     */
+    fun uninstall(v: Volume, m: Manifest?, keepSettings: Boolean): List<String> {
+        Flags.write(v, Flags.State.NONE)
+        take(v, m?.files.orEmpty())
+        for (p in Kit.STRAY + "autoexec.bin" + LIST) v.find(p)?.takeIf { !it.dir }?.let { v.drop(it) }
+        if (!keepSettings) for (p in walk(v, SETTINGS)) v.drop(v.find(p) ?: continue)
+        val left = ArrayList<String>()
+        for (d in listOf("ML", "FILMBACK")) { left += walk(v, d); clear(v, d) }
+        return left.filter { !keepSettings || !Kit.personal(it) }
+    }
+
+    /** Empty folders go, the innermost first. */
+    private fun clear(v: Volume, path: String, deep: Int = 0) {
+        val d = v.find(path)?.takeIf { it.dir } ?: return
+        if (deep < 16) for (n in v.list(d).nodes) if (n.dir) clear(v, "$path/${n.name}", deep + 1)
+        val again = v.find(path) ?: return
+        if (v.list(again).let { it.nodes.isEmpty() && it.troubles.isEmpty() }) v.drop(again)
+    }
+
+    private fun walk(v: Volume, path: String, deep: Int = 0): List<String> {
+        val d = v.find(path)?.takeIf { it.dir } ?: return emptyList()
+        return v.list(d).nodes.flatMap { if (!it.dir) listOf("$path/${it.name}") else if (deep < 16) walk(v, "$path/${it.name}", deep + 1) else emptyList() }
+    }
+
+    fun settings(v: Volume): Map<String, ByteArray> = walk(v, SETTINGS).mapNotNull { p -> v.find(p)?.takeIf { it.size < 4_000_000 }?.let { p to v.bytes(it) } }.toMap()
+
+    /** Puts settings back, exactly those: a module that was off then is off again. */
+    fun restore(v: Volume, s: Map<String, ByteArray>) {
+        val all = s.filterKeys { Kit.personal(it) && ".." !in it.split('/') }
+        val keep = all.keys.mapTo(HashSet()) { it.uppercase() }
+        for (p in walk(v, SETTINGS)) if (p.uppercase() !in keep) v.find(p)?.let { v.drop(it) }
+        for ((p, b) in all) v.write(p, b)
+    }
+
+    /** [files]: all that makes this Magic Lantern. [own]: those that no list knows, or that somebody has changed. */
+    class Raw(val files: Map<String, ByteArray>, val own: Set<String>, val modules: Map<String, Boolean>)
+
+    /** Reads it off the card, without settings, logs, photos and what Filmback has made. */
+    fun read(v: Volume, m: Manifest? = installed(v)): Raw {
+        val known = m?.files.orEmpty().mapKeys { it.key.uppercase() }
+        val files = LinkedHashMap<String, ByteArray>(); val own = LinkedHashSet<String>(); var sum = 0L
+        val all = listOf("autoexec.bin") + walk(v, "ML").filter { !Kit.personal(it) && !it.startsWith("ML/LOGS/", true) } +
+            walk(v, "FILMBACK").filter { p -> p.uppercase() in known || p.startsWith("FILMBACK/FILMS/", true) || p.uppercase() in setOf("FILMBACK/FILMBACK.BIN", "FILMBACK/FILMS.PAK") }
+        for (p in all) {
+            if (p.equals(LIST, true) || Kit.STRAY.any { it.equals(p, true) } || Photos.isPhoto(p) || p.substringAfterLast('/').startsWith("._")) continue
+            val n = v.find(p)?.takeIf { !it.dir } ?: continue
+            sum += n.size; if (sum > 200_000_000) throw CardError("There is too much in Magic Lantern's folder to copy it")
+            val b = v.bytes(n); files[p] = b
+            if (known[p.uppercase()] != Manifest.sum(b)) own += p
+        }
+        return Raw(files, own, Modules(v).list().associate { it.name to it.on })
+    }
+}

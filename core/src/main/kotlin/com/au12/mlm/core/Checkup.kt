@@ -5,21 +5,24 @@ import java.util.BitSet
 
 /**
  * Everything there is to know about a card, and what would have to change on it. The card is only read here.
+ * [change]: something else to do on it, once it is in order. It gets the same proof as a repair.
  * [wish]: what is to be done about it. With another wish, a new one is made; [seen] keeps it from reading things twice.
  */
-class Checkup(private val card: Blocks, private val choose: (model: String?, v: Volume) -> Kit?, val wish: Wish = Wish(), val seen: Searched = Searched(), private val trace: Trace = Trace()) {
-    constructor(card: Blocks, kit: Kit?, wish: Wish = Wish(), seen: Searched = Searched(), trace: Trace = Trace()) : this(card, { _, _ -> kit }, wish, seen, trace)
+class Checkup(private val card: Blocks, private val choose: (model: String?, v: Volume) -> Kit?, val wish: Wish = Wish(), val seen: Searched = Searched(), private val trace: Trace = Trace(), private val change: ((Volume) -> Unit)? = null) {
+    constructor(card: Blocks, kit: Kit?, wish: Wish = Wish(), seen: Searched = Searched(), trace: Trace = Trace(), change: ((Volume) -> Unit)? = null) : this(card, { _, _ -> kit }, wish, seen, trace, change)
 
     /** What was chosen to go on the card. */
     var kit: Kit? = null; private set
 
     val overlay = Overlay(card)
-    val opening: Opening
+    var opening: Opening; private set
     var volume: Volume? = null; private set
     val findings = ArrayList<Finding>()
     var photos = 0; private set
     var files = 0; private set
     var state: Kit.State? = null; private set
+    /** [change] was made, in memory. */
+    var changed = false; private set
     var flags = Flags.State.NONE; private set
     /** The camera that took the newest photo. */
     var camera: String? = null; private set
@@ -45,17 +48,22 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
     init {
         trace.step("Finding the file system", "${card.sectors} sectors, ${Trace.size(card.sectors * SECTOR)}")
         opening = Opening(overlay, trace)
-        opening.volume?.let { v ->
+        if (opening.other == null) opening.volume?.let { v ->
             try {
                 val d = opening.shift()
-                if (d != 0L && !anyPhoto(v)) besides = d.takeIf { opening.moveBy(it) } ?: 0
+                if (d != 0L && !anyPhoto(v)) {
+                    besides = d.takeIf { opening.moveBy(it) } ?: 0
+                    // FAT32 has shown a photo already, exFAT only a main folder
+                    if (besides != 0L && opening.volume.let { it is ExFat && !anyPhoto(it) } || besides == 0L) { besides = 0; overlay.forget(); opening = Opening(overlay, trace) }
+                }
                 // new photos have been taken since: then both can't be right, and neither is given up
                 else if (d != 0L) findings += Finding("two", Weight.HARMS, "Folders from before lie $d sectors beside this file system. The camera doesn't see the photos in them", "Copy them with \"Search for deleted photos\", then format the card in the camera", false)
             } catch (e: BadPlace) {}
         }
         findings += opening.findings
         val v = opening.volume
-        if (v == null) trace.say("WARN", "No file system that a camera knows")
+        if (v != null && opening.other != null) leave(v, emptyList())
+        else if (v == null) trace.say("WARN", "No file system that a camera knows")
         else {
             trace.say("OK", "${v.kind}, clusters of ${v.clusterBytes / 1024} KB", "starts at lba ${v.start}, data at ${v.heap}, clusters 2 to ${v.last}")
             if (opening.unread.isNotEmpty()) leave(v, opening.unread)
@@ -79,7 +87,8 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
         incomplete = true
         overlay.forget()
         findings.clear()
-        if (strange) findings += Finding("strange", Weight.STOPS, "Much of the card is in use, but the app can't make out one photo or folder in it, so nothing will be changed on it", "Copy the photos with a search first", false)
+        if (opening.other != null) findings += opening.findings.filter { it.id == "other" }
+        else if (strange) findings += Finding("strange", Weight.STOPS, "Much of the card is in use, but the app can't make out one photo or folder in it, so nothing will be changed on it", "Copy the photos with a search first", false)
         else findings += Finding("unread", Weight.STOPS, "A part of the card's own lists can't be read, so nothing will be changed on it",
             "Check again. If it stays like this, copy your photos to the phone and replace the card", false, "lba " + where.take(8).joinToString())
         volume = plain()?.also { it.soft = true } ?: v
@@ -92,7 +101,8 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
         photos = d.photos; files = d.files
         unseen = d.unseen; spare = d.spare; leftovers = d.leftovers; older = d.older
         if (d.incomplete) return leave(v, v.unread)
-        if (d.strange) { strange = true; return leave(v, emptyList()) }
+        // neither the lists nor a single photo bear out where the app takes the files to be
+        if (d.strange || (!d.known && !opening.agrees())) { strange = true; return leave(v, emptyList()) }
         before = d.before.filter { it.second.firstOrNull() !in d.moved }
         guard = d.guard
         findings += d.findings
@@ -139,8 +149,13 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
         return null
     }
 
+    /** What the app has put on this card before. */
+    var had: Manifest? = null; private set
+
     private fun starting(v: Volume, kit: Kit?) {
+        had = OnCard.installed(v)
         if (kit != null && wish.install) files(v, kit)
+        change?.let { it(v); changed = true }
         // a camera that is told to start from the card, and finds nothing to start, only hangs
         val starter = v.find("autoexec.bin").let { it != null && !it.dir && it.size > 0 }
         if (flags != Flags.State.START && wish.flags && starter) {
@@ -153,6 +168,11 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
     private fun files(v: Volume, kit: Kit) {
         trace.step("Comparing the files of Magic Lantern and Filmback", "${kit.files.size} files")
         val s = kit.compare(v, seen.same)
+        val whose = OnCard.whose(v, kit, had, s)
+        if (whose == OnCard.Whose.OTHER && !wish.replace) {
+            findings += Finding("ml-own", Weight.SMALL, "${had?.name ?: "A Magic Lantern that the app doesn't know"} is on this card. It stays as it is", "Choose to replace it, if you want ${kit.name} instead", false)
+            return
+        }
         state = s
         val need = s.missing + s.other
         fun some(l: List<String>) = l.take(6).joinToString() + if (l.size > 6) ", and ${l.size - 6} more" else ""
@@ -171,7 +191,7 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
                     if (pick(s.other).isNotEmpty()) findings += Finding("$id-other", Weight.HARMS, "Files of $what are damaged or from another version", "Replace them. Your settings and films stay", detail = some(pick(s.other)))
                 }
                 if (s.stray.isNotEmpty()) findings += Finding("stray", Weight.HARMS, "Something from an earlier start keeps Magic Lantern from loading", "Take it away", detail = some(s.stray))
-                kit.install(v, s)
+                OnCard.install(v, kit, had, s)
             }
         }
     }
@@ -181,9 +201,12 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
      * place and length. If that isn't so, there is a mistake in here, and the card stays as it is.
      */
     private fun prove(v: Volume) {
-        val ours = { p: String -> p.startsWith("ML/", true) || p.startsWith("FILMBACK/", true) || !p.contains('/') || p.startsWith("Android/", true) || p.startsWith("LOST.DIR/", true) || p.startsWith("LOST+FOUND/", true) || p.substringAfterLast('/').lowercase() in Doctor.MARKS }
+        // a repair may only replace what the app itself puts there. A change of modules or settings was asked for
+        val mine = (kit?.files?.keys.orEmpty() + had?.files?.keys.orEmpty() + Kit.STRAY + OnCard.LIST + OnCard.STARTERS).mapTo(HashSet()) { it.uppercase() }
+        val ours = { p: String -> p.uppercase() in mine || (change != null && (p.startsWith("ML/", true) || p.startsWith("FILMBACK/", true))) || p.startsWith("Android/", true) || p.startsWith("LOST.DIR/", true) || p.startsWith("LOST+FOUND/", true) || p.substringAfterLast('/').lowercase() in Doctor.MARKS }
+        val holds = { n: Node -> !ours(n.path) || (Photos.isPhoto(n.name) && !(n.path.uppercase() in mine && OnCard.inside(n.path))) }
         val keep = BitSet()
-        for ((n, c) in before) if (Photos.isPhoto(n.name) || !ours(n.path)) for (x in c) keep.set(x)
+        for ((n, c) in before) if (holds(n)) for (x in c) keep.set(x)
         for (s in overlay.dirtySectors) if (s >= v.heap) {
             val c = ((s - v.heap) / v.clusterSectors).toInt() + 2
             if (keep.get(c) || guard.get(c)) trace.say("FAIL", "A sector of a photo would have been written", "lba $s, cluster $c, ${if (keep.get(c)) before.firstOrNull { c in it.second }?.first?.path else "in the free space"}")
@@ -193,7 +216,7 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
         fun walk(d: Node, deep: Int) { for (n in v.list(d).nodes) if (n.dir) { if (deep < 24) walk(n, deep + 1) } else if (n.first != 0) after[n.first] = v.chain(n).clusters }
         walk(v.root, 0)
         var lost = 0
-        for ((n, c) in before) if (c.isNotEmpty() && (Photos.isPhoto(n.name) || !ours(n.path)) && after[c[0]]?.let { a -> a.size >= c.size && c.indices.all { a[it] == c[it] } } != true) lost++
+        for ((n, c) in before) if (c.isNotEmpty() && holds(n) && after[c[0]]?.let { a -> a.size >= c.size && c.indices.all { a[it] == c[it] } } != true) lost++
         if (lost > 0) throw CardError("This repair would have lost $lost files. Nothing on the card was changed")
     }
 
@@ -219,7 +242,7 @@ class Rescue(private val card: Blocks) {
             var skip = 0L
             for (i in 0 until k) {
                 val o = i * SECTOR
-                val hit = b.text(o + 4, 4) == "ftyp" || b.be32(o) ushr 8 == 0xFFD8FFL || (b.text(o, 4) == "II*\u0000" && b.text(o + 8, 2) == "CR")
+                val hit = Photos.starts(b, o)
                 if (!hit) continue
                 val left = (card.sectors - s - i) * SECTOR
                 val m = try { Photos.measure(source(s + i), left) } catch (e: CardError) { null } ?: continue

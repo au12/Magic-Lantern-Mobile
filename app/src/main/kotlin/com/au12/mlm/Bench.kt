@@ -170,10 +170,12 @@ class Bench(private val context: Context, private val record: Record, private va
             val r = reader ?: return@withContext
             try {
                 if (card == null) {
-                    for (slot in 0 until r.slots) if (r.ready(slot)) {
+                    val full = (0 until r.slots).filter { r.ready(it) }
+                    for (slot in full.take(1)) {
                         val c = r.card(slot)
                         log("card", "slot $slot, ${c.sectors} sectors${if (c.locked) ", locked" else ""}")
                         disk = c; insert(c, c.locked)
+                        if (full.size > 1) state.update { it.copy(message = "There are ${full.size} cards in the reader. The app works on the one in slot ${slot + 1}, ${Trace.size(c.sectors * SECTOR)}") }
                         return@withContext
                     }
                 } else if ((0 until r.slots).none { r.ready(it) } || disk?.gone == true) out()
@@ -188,10 +190,15 @@ class Bench(private val context: Context, private val record: Record, private va
         val w = Watched(c, trace); val k = Cache(w)
         watched = w; card = k; seen = Searched(); checkup = null; now = null
         synchronized(lines) { lines.clear() }
-        val open = heads().any { it.state == Journal.State.WRITING && it.sectors == c.sectors && Journal.read(it.file)?.let { j -> j.match(k) != Journal.Match.OTHER } == true }
+        val cut = heads().filter { it.state == Journal.State.WRITING && it.sectors == c.sectors }.mapNotNull { Journal.read(it.file)?.match(k) }
+        val open = cut.any { it != Journal.Match.OTHER && it != Journal.Match.TOUCHED }
+        // finishing it now could undo what the camera has written since
+        val touched = !open && Journal.Match.TOUCHED in cut
         k.drop()
+        if (touched) log("journal", "a job was cut off on this card, and something else has written to it since")
         if (open) log("journal", "a job was cut off on this card")
-        state.update { it.copy(reader = ReaderState.CARD, disk = Disk(c.sectors, locked), card = null, trouble = null, released = false, unfinished = open, logged = 0, battery = battery()) }
+        state.update { it.copy(reader = ReaderState.CARD, disk = Disk(c.sectors, locked), card = null, trouble = null, released = false, unfinished = open, logged = 0, battery = battery(),
+            message = if (touched) "The last job on this card was cut off, and a phone, a computer or the camera has written to it since. Check it again" else it.message) }
     }
 
     private fun out() { log("card", "taken out"); nothing(ReaderState.EMPTY) }
@@ -351,13 +358,17 @@ class Bench(private val context: Context, private val record: Record, private va
         if (face(c, v) != face) throw CardError("This isn't the card that was looked at. Look again")
         val f = File(journals, "%015d.mlm".format(System.currentTimeMillis()))
         val need = changes.sumOf { it.data.size.toLong() } * 2 + 5_000_000
+        Journal.tidy(journals)
+        if (journals.usableSpace < need) Journal.tidy(journals, 0)
         if (journals.usableSpace < need) throw IOException("The phone needs ${need / 1_000_000} MB of free space for a safety copy first")
         trace.step("Saving the old content of these places on the phone", "${changes.sumOf { it.count }} sectors")
         val j = Journal.plan(c, changes, v?.heap ?: 0, "${id(c, v)}|$title", f)
         trace.step("Writing to the card, and reading it back", "${changes.size} places, ${changes.sumOf { it.count }} sectors")
         writes { j.write(c, { c.drop() }, ::progress) }
         trace.say("OK", "Everything that was written was read back, and it is the same")
-        for (old in heads().drop(12)) if (old.state != Journal.State.WRITING) old.file.delete()
+        // what was cut off on this card before is settled by now
+        for (h in heads()) if (h.file != f && h.state == Journal.State.WRITING && h.label.substringBefore('|') == id(c, v)) Journal.close(h.file)
+        Journal.tidy(journals)
     }
 
     override fun fix() {
@@ -380,7 +391,7 @@ class Bench(private val context: Context, private val record: Record, private va
         val c = card ?: throw CardGone()
         for (h in heads().filter { it.state == Journal.State.WRITING && it.sectors == c.sectors }) {
             val j = Journal.read(h.file) ?: continue
-            if (j.match(c) == Journal.Match.OTHER) continue
+            if (j.match(c).let { it == Journal.Match.OTHER || it == Journal.Match.TOUCHED }) continue
             trace.step(if (rest) "Writing the rest" else "Putting the old content back", "${j.bytes / 512} sectors")
             writes { if (rest) j.write(c, { c.drop() }, ::progress) else j.undo(c, { c.drop() }, ::progress) }
         }
@@ -409,11 +420,13 @@ class Bench(private val context: Context, private val record: Record, private va
         job(title, writing = true) {
             val c = card ?: throw CardGone()
             trace.step("Preparing the change in memory")
-            val o = Overlay(c)
-            val v = Opening(o).volume ?: throw CardError("The card can't be read")
-            what(v); v.finish()
-            commit(o, v, label)
-            face = face(c, v)
+            c.drop(); watched?.forgive()
+            // the same way as a repair: nothing goes where a photo lies or a deleted one may lie, and all of it is proven
+            val up = Checkup(c, null as Kit?, Wish(restore = false, phone = false, install = false, flags = false), seen, trace, what)
+            if (!up.changed || up.issues.any { it.fixed }) throw CardError("Something is wrong with the card. Check it first")
+            commit(up.overlay, up.volume, label)
+            seen.same.clear()
+            face = face(c, up.volume)
             now = Opening(Overlay(c)).volume
             after()
         }

@@ -14,6 +14,8 @@ data class Wish(
     val deleted: Boolean = false,
     val install: Boolean = true,
     val flags: Boolean = true,
+    /** Put the chosen Magic Lantern on the card even if another one is there. Never done by a repair. */
+    val replace: Boolean = false,
 ) { companion object { const val ALL = Long.MAX_VALUE } }
 
 /** What was seen in space that belongs to no file. Kept from one plan to the next, so that nothing is read twice. */
@@ -54,6 +56,8 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
     var incomplete = false; private set
     /** Much is on the card, but not one thing on it could be recognized. Then it is the app that is wrong about it. */
     var strange = false; private set
+    /** At least one photo or folder is really there, where the lists say. */
+    var known = false; private set
     /** The list of used space is so wrong that it can only be made anew, and that needs a search first. */
     var needs = false; private set
     /** Bytes that belong to no file and weren't looked at. */
@@ -126,6 +130,7 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
         for ((dir, n) in broken) if (n != null) stillThere(dir, n)?.let { (cl, _) -> for (c in cl) { seen.looked.set(c); seen.covered.set(c) } }
         search(wrong)
         if (!again && files == 0 && seen.hits.isEmpty() && seen.folders.isEmpty() && seen.unknown >= 64) { strange = true; return }
+        known = seen.hits.isNotEmpty() || seen.folders.isNotEmpty() || before.any { (n, c) -> c.isNotEmpty() && Photos.isPhoto(n.name) && Photos.headFits(n.name, head(c[0])) }
         if (needs) return
         if (x != null && wrong) redraw(x, gone)
         else settle()
@@ -574,7 +579,7 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
     private fun head(c: Int): ByteArray = try { ByteArray(minOf(8, v.clusterSectors) * SECTOR).also { v.dev.peek(v.lba(c), it.size / SECTOR, it) } } catch (e: CardError) { ByteArray(0) }
     private fun blank(h: ByteArray) = h.isNotEmpty() && (h[0] == 0.toByte() || h[0] == (-1).toByte()) && h.all { it == h[0] }
     /** A photo or a clip begins here. */
-    private fun startsPhoto(h: ByteArray) = h.size >= 32 && (h.text(4, 4) == "ftyp" || h.be32(0) ushr 8 == 0xFFD8FFL || (h.text(0, 4) == "II*\u0000" && h.text(8, 2) == "CR") || h.text(0, 4) == "MLVI")
+    private fun startsPhoto(h: ByteArray) = Photos.starts(h)
     private fun startsSomething(h: ByteArray) = h.isEmpty() || startsPhoto(h) || v.looksLikeFolder(h.copyOf(SECTOR))
 
     /** How long is the photo there? Null as well if a part of it that says so can't be read. */
