@@ -1,5 +1,28 @@
 # Changes
 
+## v0.2.0 — 2026-12-28
+
+The app no longer gets stuck looking for lost photos, does nothing before you ask for it, and shows what it is doing. It also looks for exactly what Android does to a camera card, tried with Android's own repair and format programs.
+
+### Fixed
+
+- **Stuck on "Looking for lost files".** The app searched the whole card by itself and didn't show how far it was. On a 128 GB card with a damaged map that takes about half an hour. The check now does a quick look only; a 128 GB test card with that damage is through in about 10 seconds. The long search is a choice, with its time on the button.
+- **A reader that stops answering** ends the job after some seconds, and the app says so. Pulling the reader or the card ends it at once.
+- **The report** has every line of the log now, also when the app was closed in the middle of something.
+- **A photo folder that the card calls a file,** and a card whose main folder and map are both wiped, are repaired too.
+
+### Added
+
+- **What Android does to a card.** Android runs a repair of its own whenever a card is plugged in. Where it is unsure, it cuts photos and folders short, empties a photo or gives it a name that the camera doesn't show. The app takes that back. A card that Android has formatted is recognized, its older photos are never written over, and they can be put back into a folder.
+- **A live log** like a terminal, while something runs and afterwards: each step, what the reader was asked, how long it has been waiting, and how much is left. It can be shared.
+- **Options before the check:** quick or with a full search, which camera, what to install.
+- **A review before anything is written,** with a switch for each part and the number of sectors. Without your tap nothing is written.
+- **Stop** ends any check or search. Nothing on the card is changed then.
+
+### Changed
+
+- **A calmer look.** No faces and no confetti. Phone, reader and cards are drawn as they are, and the reader plugs into the bottom of the phone.
+
 ## v0.1.0 — 2026-12-28
 
 The first version: repairs a camera card from the phone, without formatting it and without touching a photo, and puts Magic Lantern and Filmback on it. A test version: it has repaired thousands of damaged card images, but nobody has tried it with a real phone, reader and camera yet.

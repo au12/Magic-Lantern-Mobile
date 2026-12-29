@@ -23,6 +23,8 @@ class Searched {
     val looked = java.util.BitSet()
     /** They may be a part of something that can't be measured. They stay reserved. */
     val kept = java.util.BitSet()
+    /** What begins like a photo or a folder, but perhaps couldn't be put together. */
+    val odd = java.util.BitSet()
     /** They belong to a photo or a folder that was found. */
     val covered = java.util.BitSet()
     val hits = ArrayList<Hit>()
@@ -58,6 +60,9 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
     var leftovers = 0; private set
     /** Clusters that belong to nobody and may hold something. None of them may be written to. */
     val guard = java.util.BitSet()
+    /** A folder that came back, and what in it isn't a photo: it isn't free space any more, and can be written to. */
+    val released = java.util.BitSet()
+    private var back = false
     val findings = ArrayList<Finding>()
     private val owner = IntArray(v.last + 1)
     private val nodes = ArrayList<Node?>().apply { add(null) }
@@ -113,7 +118,7 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
         mendShort()
         if (x != null && !gone) syncMap(x)
         uncut()
-        if (!again) squatters()
+        squatters()
         for ((dir, n) in broken) if (n != null) stillThere(dir, n)?.let { (cl, _) -> for (c in cl) { seen.looked.set(c); seen.covered.set(c) } }
         search(wrong)
         if (needs) return
@@ -224,7 +229,7 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
         var own = ch.clusters
         for (i in own.indices) if (owner[own[i]] == id) { own = own.copyOf(i); break } else if (owner[own[i]] != 0) cross = true else owner[own[i]] = id
         chains[id] = own
-        if (n.dir || !Photos.isPhoto(n.name)) for (c in own) guard.clear(c) // Magic Lantern's own files may be replaced
+        if (n.dir || !Photos.isPhoto(n.name)) for (c in own) { guard.clear(c); if (back) released.set(c) } // Magic Lantern's own files may be replaced
         if (v is Fat32 && !ch.whole) suspect(if (own.isEmpty()) n.first else own.last())
         if (cross) crossed += id
         else if (!ch.whole || own.size < ch.clusters.size) short += id
@@ -353,7 +358,7 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
                 val h = head(c); reads++
                 if (startsPhoto(h)) {
                     var k = 1; val room = (4_000_000_000L / v.clusterBytes).toInt()
-                    while (k < room && c + k <= v.last && free(c + k)) k++
+                    while (k < room && c + k <= v.last && owner[c + k] == 0 && !seen.covered.get(c + k)) k++
                     val row = IntArray(k) { c + it }
                     val m = measure(Node("", false, c, k.toLong() * v.clusterBytes, Long.MAX_VALUE, false, null, 0, 0), row, k.toLong() * v.clusterBytes)
                     if (m != null) { l += row.copyOf(v.clustersFor(m.size)); c += l.last().size; continue }
@@ -455,7 +460,7 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
         val busy = crossed.flatMapTo(HashSet()) { id -> chains[id].map { owner[it] } }
         // Android's repair leaves a place that two files claim to the first one, and says that the other is empty
         val empty = nodes.withIndex().filter { (_, n) -> n != null && !n.dir && n.size == 0L && Photos.isPhoto(n.name) }.toMutableList()
-        for ((id, n) in nodes.withIndex()) {
+        for ((id, n) in nodes.toList().withIndex()) {
             if (n == null || n.dir || n.first == 0 || Photos.isPhoto(n.name) || rescued(n) || id in crossed || id in busy || !v.valid(n.first)) continue
             val h = head(n.first)
             val own = empty.filter { (_, p) -> Photos.headFits(p!!.name, h) }
@@ -475,6 +480,9 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
                 for (c in whole) owner[c] = at
                 chains[at] = whole; p!!.first = whole[0]; p.size = m.size; p.valid = m.size; p.contiguous = false
                 v.chainUp(whole); v.update(p)
+            } else if (again && wish.restore) { // by now it is known what is free
+                val put = v.attach(found(), nextLost(m.ending), false, whole, m.size)
+                claimNew(put); files++; photos++
             }
             once("squatter", Weight.HARMS, "Another file has taken a photo's place in the list", "Give the photo its place back", n.path)
         }
@@ -584,11 +592,15 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
         }
         val gone = java.util.BitSet() // what is free, and only looked at because somebody wants deleted photos back
         if (wish.deleted && !again) for (c in 2..v.last) if (owner[c] == 0 && v.table[c] != BAD && !seen.looked.get(c) && !todo.get(c)) { gone.set(c); todo.set(c) }
+        val once = java.util.BitSet()
+        // something was in the way of these, perhaps a folder that is gone by now
+        if (again) { var n = 0; var c = seen.odd.nextSetBit(2); while (c in 2..v.last && n++ < 2000) { if (owner[c] == 0 && !seen.covered.get(c)) { seen.looked.clear(c); seen.kept.clear(c); todo.set(c); once.set(c) }; c = seen.odd.nextSetBit(c + 1) } }
         many = v is Fat32 && doubtful.cardinality() > LITTLE
         val total = todo.cardinality().toLong()
         orphans = total.toInt()
         if (total == 0L) return
-        if (again && total > 500) { unseen = total * v.clusterBytes; return }
+        val rest = if (again && total > 500) total - once.cardinality() else 0L
+        if (rest > 0) { unseen = rest * v.clusterBytes; if (once.isEmpty) return; todo.and(once) }
         if (!again) trace.step("Looking for lost photos", "${Trace.size(total * v.clusterBytes)} belong to no file")
         var reads = 0; var passed = 0L; var freed = 0L; var tail = false; var blanks = 0; var ended = false
         val enough = if (wish.search == 0L || wish.search == Wish.ALL) Long.MAX_VALUE else wish.search / v.clusterBytes
@@ -602,14 +614,14 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
             val h = head(c); reads++
             seen.looked.set(c); passed++
             var next = c + 1
+            if (h.isNotEmpty() && v.looksLikeFolder(h.copyOf(SECTOR))) seen.odd.set(c)
             when {
                 h.isEmpty() -> { if (!gone.get(c)) seen.kept.set(c); tail = false }
                 v.looksLikeFolder(h.copyOf(SECTOR)) && credible(c, wrong || gone.get(c)) -> { tail = false; if (gone.get(c)) seen.deleted.set(c) }
                 startsPhoto(h) -> {
                     tail = true; blanks = 0
-                    for (run in listOf(run(c), row(c) { todo.get(it) && !seen.covered.get(it) }).sortedByDescending { if (gone.get(c)) it.size else 0 } +
-                        // its beginning is marked as taken, and its other part as free
-                        (if (gone.get(c)) emptyList() else listOf(row(c) { !seen.covered.get(it) }))) {
+                    // the last one: a part of it is marked as taken, and another part as free
+                    for (run in listOf(run(c), row(c) { todo.get(it) && !seen.covered.get(it) }, row(c) { !seen.covered.get(it) }).sortedByDescending { if (gone.get(c)) it.size else 0 }) {
                         val room = run.size.toLong() * v.clusterBytes
                         val m = measure(Node("", false, c, room, Long.MAX_VALUE, false, null, 0, 0), run, room) ?: continue
                         val cl = run.copyOf(v.clustersFor(m.size))
@@ -620,6 +632,7 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
                         break
                     }
                     if (tail && !gone.get(c)) seen.kept.set(c)
+                    if (tail) seen.odd.set(c)
                 }
                 blank(h) -> { if (++blanks >= 3) tail = false; if (free.get(c)) freed++ }
                 tail -> { blanks = 0; if (!gone.get(c)) seen.kept.set(c) }
@@ -630,7 +643,7 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
             c = todo.nextSetBit(next)
         }
         val left = (2..v.last).count { todo.get(it) && !gone.get(it) && !seen.covered.get(it) }.toLong()
-        unseen = left * v.clusterBytes
+        unseen = (left + rest) * v.clusterBytes
         if (ended && wish.search == 0L) {
             trace.say("INFO", "${Trace.size(unseen)} more belong to no file. Searching them takes about ${Trace.time(left * 17 / 10_000)}")
             if (wrong || many) needs = true
@@ -726,7 +739,7 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
         val inside = v.list(n).nodes
         val cl = v.chain(n).clusters
         if (cl.any { taken(it) }) return
-        for (c in cl) { v.doubt.clear(c); guard.clear(c); v.mark(c, true) }
+        for (c in cl) { v.doubt.clear(c); guard.clear(c); released.set(c); v.mark(c, true) }
         val names = inside.map { it.name.uppercase() }
         val top = v.list(v.root).nodes.map { it.name.uppercase() }
         val (dir, name) = when {
@@ -744,7 +757,7 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
         val was = files
         val id = nodes.size; nodes += put; chains += cl; for (c in cl) owner[c] = id
         short.clear()
-        walk(put)
+        back = true; walk(put); back = false
         if (v is ExFat) syncMap(v)
         else for (c in 2..v.last) if (owner[c] != 0) v.doubt.clear(c)
         mendShort()

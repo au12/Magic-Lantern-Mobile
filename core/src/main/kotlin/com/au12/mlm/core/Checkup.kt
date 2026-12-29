@@ -93,6 +93,7 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
             for (c in 2..v.last) if (guard.get(c) && !v.used(c)) v.doubt.set(c)
             val more = Doctor(v, trace, wish, seen, true)
             more.run()
+            guard.andNot(more.released)
             if (more.incomplete) return leave(v, v.unread)
             photos = more.photos; files = more.files
             val new = (again.findings + more.findings).filter { it.fixed }

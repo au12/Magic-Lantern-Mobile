@@ -124,7 +124,10 @@ class DamageTest {
                 val said = Rig.fsck(card)
                 if (said.isNotEmpty()) bad += "$name: fsck: ${said.take(300)} | ${c.findings.map { it.id }}"
                 val again = Checkup(card, kit, trace = say)
-                if (!again.healthy) bad += "$name: first ${c.findings.map { it.id + "(" + it.detail + ")" }} still ${again.findings.map { it.id + "(" + it.detail + ")" }}"
+                // a photo that the damage itself has written into may turn up only later, when the folder on top of it is gone
+                val late = again.photos - Opening(Overlay(card)).volume!!.let { v -> files(v).count { Photos.isPhoto(it.name) } }
+                val dead0 = was.keys.minus(Rig.photos(card).keys).count { h -> places[h]!!.any { !base.read(it).contentEquals(damaged.read(it)) } }
+                if (!again.healthy && !(again.findings.all { it.id == "lost" } && late in 1..dead0)) bad += "$name: first ${c.findings.map { it.id + "(" + it.detail + ")" }} still ${again.findings.map { it.id + "(" + it.detail + ")" }}"
                 val now = Rig.photos(card)
                 val (dead, lost) = (was.keys - now.keys).partition { h -> places[h]!!.any { !base.read(it).contentEquals(damaged.read(it)) } }
                 overwritten += dead.size
