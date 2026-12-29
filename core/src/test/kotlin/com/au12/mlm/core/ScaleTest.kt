@@ -1,8 +1,10 @@
 package com.au12.mlm.core
 
+import org.junit.jupiter.api.parallel.Isolated
 import kotlin.test.*
 
 /** A card as large and as full as a real one, behind a reader as slow as a real one. The time is counted, not waited for. */
+@Isolated // it needs most of the memory
 class ScaleTest {
     class Slow(val base: Blocks) : Blocks {
         override val sectors get() = base.sectors; override val locked get() = base.locked

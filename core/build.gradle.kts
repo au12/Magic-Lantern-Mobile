@@ -17,7 +17,7 @@ tasks.test {
     useJUnitPlatform()
     systemProperty("junit.jupiter.execution.parallel.enabled", "true")
     systemProperty("junit.jupiter.execution.parallel.mode.default", "concurrent")
-    maxHeapSize = "2g"
+    maxHeapSize = "6g" // several 128 GB cards at once
     inputs.dir(rootProject.file("kits")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("kits")
     systemProperty("mlm.root", rootProject.projectDir.absolutePath)
     systemProperty("mlm.seed", System.getProperty("mlm.seed") ?: "0")
