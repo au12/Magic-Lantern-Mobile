@@ -72,7 +72,14 @@ try:
     with zipfile.ZipFile(name, "w") as z:
         z.writestr("autoexec.bin", b"not a real one" * 9000); z.writestr("ML/modules/6D_116.sym", "00001000 printf\n"); z.writestr("ML/fonts/argnor23.rbf", b"x" * 900)
     print(adb("push", name, "/sdcard/Download/" + name))
-    print(adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-t", "application/zip", "-d", "content://com.android.externalstorage.documents/document/primary%3ADownload%2F" + name, "--grant-read-uri-permission", "-n", f"{APP}/com.au12.mlm.MainActivity"))
+    # as a file manager would hand it over: from the files app, or if the shell may not do that, from the media store
+    adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary"); time.sleep(3)
+    row = re.search(r"_id=(\d+)", adb("shell", "content", "query", "--uri", "content://media/external/file", "--projection", "_id", "--where", f"\"_display_name='{name}'\""))
+    for uri in ["content://com.android.externalstorage.documents/document/primary%3ADownload%2F" + name] + ([f"content://media/external/file/{row[1]}"] if row else []):
+        print(adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-t", "application/zip", "-d", uri, "--grant-read-uri-permission", "-n", f"{APP}/com.au12.mlm.MainActivity"))
+        time.sleep(4)
+        if find("Keep it in the library", screen()): break
+        print("not from", uri, [t for t in re.findall(r'text="([^"]+)"', screen())][:12])
     see("Keep it in the library"); see("EOS 6D"); shot("18-arrived"); tap("Keep it in the library"); see("Make a bundle from it"); time.sleep(1); shot("19-build"); tap("Back"); tap("Library"); time.sleep(1); shot("20-library")
     tap("More"); time.sleep(1); shot("21-more"); tap("Send this app"); tap("Share the report"); time.sleep(4); shot("22-share")
     adb("shell", "input", "keyevent", "4"); time.sleep(1)
