@@ -64,7 +64,7 @@ try:
     tap("Magic Lantern with Filmback"); see("Replace it"); shot("10-lantern"); tap("Replace it"); see("What goes on the card"); shot("11-pick"); tap("Magic Lantern")
     see("What happens now"); time.sleep(1); shot("12-install"); tap("Install"); see("Magic Lantern is on the card"); time.sleep(2); shot("13-installed")
     tap("Next: in the camera"); time.sleep(1); shot("14-camera"); tap("Back")
-    tap("More"); tap("It doesn't start"); tap("Look at this card"); see("Look again"); time.sleep(2); shot("15-start"); tap("Back")
+    tap("More"); tap("It doesn't start"); tap("Look at this card"); see("The card looks right"); time.sleep(2); shot("15-start"); tap("Back")
     tap("Learn"); time.sleep(1); shot("16-learn"); tap("How it starts"); time.sleep(1); shot("17-topic"); tap("Back")
     # a build that a browser has downloaded, opened with the app
     import zipfile
