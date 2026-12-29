@@ -314,7 +314,7 @@ class Bench(private val context: Context, private val record: Record, private va
             starts = was != null && Flags.read(was) == Flags.State.START,
             lantern = was?.let { it.find("autoexec.bin") != null || it.find("ML") != null || it.find("FILMBACK") != null } ?: false,
             filmback = was?.find("FILMBACK") != null, report = v.find("FILMBACK/REPORT.TXT") != null, firmware = firmware,
-            incomplete = up.incomplete, needsSearch = up.needsSearch, unseen = up.unseen, spare = up.spare, leftovers = up.leftovers,
+            incomplete = up.incomplete, strange = up.strange, needsSearch = up.needsSearch, unseen = up.unseen, spare = up.spare, leftovers = up.leftovers,
             lost = seen.hits.count { !it.deleted } + seen.folders.count { !seen.deleted.get(it) }, older = up.older, lostBytes = seen.bytes, lostFolders = seen.folders.size,
             plan = Plan(runs.sumOf { it.count }, runs.size, runs.filter { it.lba < heap }.sumOf { it.count }))
         if (runs.isNotEmpty()) {

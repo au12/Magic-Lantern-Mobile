@@ -25,6 +25,8 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
     var camera: String? = null; private set
     /** Parts of the card's own lists can't be read. Nothing may be changed on it. */
     var incomplete = false; private set
+    /** There is much on the card, but nothing on it could be recognized: nothing is repaired then. */
+    var strange = false; private set
     /** Nothing can be repaired before the space that belongs to no file has been searched. */
     var needsSearch = false; private set
     /** Bytes that belong to no file, and that nobody has looked at. */
@@ -43,6 +45,14 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
     init {
         trace.step("Finding the file system", "${card.sectors} sectors, ${Trace.size(card.sectors * SECTOR)}")
         opening = Opening(overlay, trace)
+        opening.volume?.let { v ->
+            try {
+                val d = opening.shift()
+                if (d != 0L && !anyPhoto(v)) besides = d.takeIf { opening.moveBy(it) } ?: 0
+                // new photos have been taken since: then both can't be right, and neither is given up
+                else if (d != 0L) findings += Finding("two", Weight.HARMS, "Folders from before lie $d sectors beside this file system. The camera doesn't see the photos in them", "Copy them with \"Search for deleted photos\", then format the card in the camera", false)
+            } catch (e: BadPlace) {}
+        }
         findings += opening.findings
         val v = opening.volume
         if (v == null) trace.say("WARN", "No file system that a camera knows")
@@ -55,15 +65,24 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
         for (f in findings) trace.say(if (f.weight == Weight.SMALL) "NOTE" else "FOUND", f.what, f.tech)
     }
 
+    private var besides = 0L
+    /** The card as it is, for reading only. */
+    private fun plain(): Volume? { val o = Opening(overlay); if (besides != 0L) o.moveBy(besides); return o.volume.also { overlay.forget() } }
+
+    private fun anyPhoto(v: Volume): Boolean {
+        fun walk(d: Node, deep: Int): Boolean = v.list(d).nodes.let { l -> l.any { !it.dir && Photos.isPhoto(it.name) } || (deep < 3 && l.any { it.dir && walk(it, deep + 1) }) }
+        return walk(v.root, 0)
+    }
+
     /** Nothing is repaired. What can be read of the card can still be copied. */
     private fun leave(v: Volume, where: Collection<Long>) {
         incomplete = true
         overlay.forget()
         findings.clear()
-        findings += Finding("unread", Weight.STOPS, "A part of the card's own lists can't be read, so nothing will be changed on it",
+        if (strange) findings += Finding("strange", Weight.STOPS, "Much of the card is in use, but the app can't make out one photo or folder in it, so nothing will be changed on it", "Copy the photos with a search first", false)
+        else findings += Finding("unread", Weight.STOPS, "A part of the card's own lists can't be read, so nothing will be changed on it",
             "Check again. If it stays like this, copy your photos to the phone and replace the card", false, "lba " + where.take(8).joinToString())
-        volume = Opening(overlay).volume?.also { it.soft = true } ?: v
-        overlay.forget()
+        volume = plain()?.also { it.soft = true } ?: v
     }
 
     private fun examine(first: Volume) {
@@ -73,6 +92,7 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
         photos = d.photos; files = d.files
         unseen = d.unseen; spare = d.spare; leftovers = d.leftovers; older = d.older
         if (d.incomplete) return leave(v, v.unread)
+        if (d.strange) { strange = true; return leave(v, emptyList()) }
         before = d.before.filter { it.second.firstOrNull() !in d.moved }
         guard = d.guard
         findings += d.findings
@@ -81,8 +101,7 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
             overlay.forget()
             findings.removeAll { it.id == "unmarked" }
             findings += Finding("map", Weight.STOPS, "The card's map of used space is wrong, so new photos could overwrite old ones", "Search the space that belongs to no file, then draw the map again")
-            volume = Opening(overlay).volume
-            overlay.forget()
+            volume = plain()
             return
         }
         // What one repair uncovers, the next one finds

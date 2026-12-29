@@ -23,6 +23,7 @@ tasks.test {
     systemProperty("mlm.seed", System.getProperty("mlm.seed") ?: "0")
     systemProperty("mlm.rounds", System.getProperty("mlm.rounds") ?: "60")
     System.getProperty("mlm.only")?.let { systemProperty("mlm.only", it) }
+    System.getProperty("mlm.dump")?.let { systemProperty("mlm.dump", it) }
     testLogging {
         events("failed", "skipped")
         showStandardStreams = true

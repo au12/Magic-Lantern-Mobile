@@ -6,6 +6,8 @@ It knows FAT32 and exFAT, which cameras use for cards up to 32 GB and above. Eve
 |---|---|
 | The partition table is gone or wrong | Finds the file system and writes the entry again |
 | The first sectors are damaged | Brings them back from the copy that the card keeps |
+| A copy of the first sector lies in the wrong place, and the right ones are damaged | Looks where the card's own lists begin, and puts it back where it fits them |
+| The card was written on as if it began some sectors earlier or later (the app 0.2.0 has done that) | The old folders say in which place they lie. The beginning is corrected, and photos and folders are where they were |
 | The check number over the first sectors is wrong. Magic Lantern's mark is inside it, so a tool that sets the mark carelessly makes a card that no camera takes | Works it out again |
 | The card was pulled out while in use | Marks it as put away |
 | The two lists of what lies where disagree (FAT32) | Takes the better one, sector by sector |
@@ -20,6 +22,8 @@ It knows FAT32 and exFAT, which cameras use for cards up to 32 GB and above. Eve
 | Magic Lantern's or Filmback's files are missing, damaged or of another version | Writes them again. Settings, films of your own, prints and your choice of modules stay |
 | Something from an earlier start keeps modules from loading | Takes it away |
 | The mark is missing | Sets it, in both copies on exFAT |
+
+If much of the card is in use, and the app can't make out one photo or folder in it, then it must be wrong about the card. It writes nothing then, and offers a search instead.
 
 It takes a file for a photo only if its inner structure is whole: every box of a CR3, every segment of a JPEG.
 

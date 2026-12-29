@@ -38,6 +38,7 @@ data class CardInfo(
     val firmware: String? = null,
     /** A part of the card's lists can't be read: nothing may be written to it. */
     val incomplete: Boolean = false,
+    val strange: Boolean = false,
     /** Nothing can be repaired before the space without a file has been searched. */
     val needsSearch: Boolean = false,
     /** Bytes that belong to no file and weren't searched. */

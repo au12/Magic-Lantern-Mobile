@@ -17,7 +17,7 @@ class Finding(val id: String, val weight: Weight, val what: String, val fix: Str
             "gap" to "end-of-directory marker inside a directory", "entry" to "invalid directory entries", "chain" to "cluster chain broken", "cut-folder" to "directory truncated, probably by fsck", "cut-photo" to "file truncated at a cluster boundary, probably by fsck", "empty" to "photo entries of size 0", "cut" to "file size longer than its chain", "folder" to "directory entry with a bad start cluster",
             "squatter" to "entry points into another file's clusters", "kind" to "directory attribute wrong", "twice" to "two entries for the same clusters", "crossed" to "cross-linked clusters", "crossed-many" to "cross-linked clusters",
             "lost" to "orphaned clusters with photos", "lost-folder" to "orphaned directory", "phone-photos" to "photos under LOST.DIR or FOUND.000", "phone" to "empty LOST.DIR, Android and the like", "names" to "duplicate file name",
-            "flags" to "EOS_DEVELOP and BOOTDISK not set", "autoexec" to "autoexec.bin", "full" to "not enough free clusters", "unread" to "file system sectors unreadable")
+            "flags" to "EOS_DEVELOP and BOOTDISK not set", "autoexec" to "autoexec.bin", "full" to "not enough free clusters", "unread" to "file system sectors unreadable", "strange" to "used clusters, none of them recognized", "beside" to "volume start shifted against its FAT and data", "two" to "second set of directories at another data offset")
     }
 }
 
@@ -67,6 +67,7 @@ class Opening(val dev: Overlay, private val trace: Trace = Trace()) {
         // The table leads nowhere. The beginning of the file system says itself where it is
         trace.step("Searching for the beginning of the file system")
         val at = search()
+        if (!adopted) stray?.let { place(at, it) }
         if (adopted) { oldStart = at; return }
         if (at > 0 && boot(at)) {
             table(ByteArray(SECTOR), 446, if (volume is ExFat) 0x07 else 0x0C, at)
@@ -97,6 +98,82 @@ class Opening(val dev: Overlay, private val trace: Trace = Trace()) {
         dev.write(0, 1, b)
     }
 
+    /** A first sector that doesn't lie where it belongs. */
+    private var stray: ByteArray? = null
+
+    /** Puts it where it belongs, and its copy too. The rest of an exFAT's first sectors follows from it. */
+    private fun place(at: Long, sec: ByteArray) {
+        if (sec.text(3, 8) == "EXFAT   ") {
+            val b = sec.copyOf(12 * SECTOR)
+            for (i in 1..8) b.p32(i * SECTOR + 508, 0xAA550000L)
+            ExFat.putSum(b); dev.write(at, 12, b); dev.write(at + 12, 12, b)
+        } else {
+            val copy = sec.copyOf()
+            dev.write(at, 1, sec); dev.write(at + 6, 1, copy)
+        }
+        findings += Finding("start", Weight.STOPS, "The first sectors of the card are damaged", "Bring them back from a copy that lies in the wrong place")
+    }
+
+    /**
+     * Does the file system that [sec] describes begin at [c]? Its table lies at a certain distance, and always begins
+     * with the same number. A copy in the wrong place would send us past every file, and new ones over old ones.
+     */
+    private fun proven(sec: ByteArray, c: Long): Boolean {
+        if (c <= 0 || c >= dev.sectors - 24) return false
+        val ex = sec.text(3, 8) == "EXFAT   "
+        if ((if (ex) ExFat.faults(sec, dev.sectors - c) else Fat32.faults(sec, dev.sectors - c)) != null) return false
+        val one = c + if (ex) sec.u32(80) else sec.u16(14).toLong()
+        val two = one + if (ex) 0 else sec.u32(36)
+        return listOf(one, two).any { t -> t < dev.sectors && soft(t, 1).let { b -> if (ex) b.u32(0) == 0xFFFFFFF8L && b.u32(4) >= 0xFFFFFFF8L else b.u32(0) and 0x0FFFFF00 == 0x0FFFFF00L && b.u8(0) >= 0xF0 && b.u32(4) and 0x03FFFFF8 == 0x03FFFFF8L } }
+    }
+
+    /**
+     * Is the card a few sectors beside itself? The app 0.2.0 has written one like that. The folders from before say
+     * themselves in which cluster they lie, and with it where the file system began. 0: it lies where it should.
+     */
+    fun shift(): Long {
+        val v = volume ?: return 0
+        val sec = soft(v.start, 1)
+        val shifts = (-64L..64L).filter { it != 0L && it != (if (v is ExFat) 12L else 6L) && proven(sec, v.start + it) }
+        if (shifts.isEmpty()) return 0
+        trace.step("Checking whether the file system begins elsewhere", shifts.joinToString { "lba ${v.start + it}" })
+        return shifts.firstOrNull { d -> if (v is ExFat) soft(v.lba(v.root.first) + d, 1).let { b -> val t = (0 until 16).map { b.u8(it * 32) }; 0x81 in t && 0x82 in t } else folderAt(v, d) } ?: 0
+    }
+
+    /** Moves the beginning by [d] sectors, to where the photos are. */
+    fun moveBy(d: Long): Boolean {
+        val v = volume ?: return false
+        val sec = soft(v.start, 1)
+        dev.forget(); findings.clear()
+        val at = v.start + d
+        place(at, sec.also { if (v is ExFat) { it.p32(64, at); it.p32(68, 0) } else it.p32(28, at) })
+        findings.clear()
+        findings += Finding("beside", Weight.STOPS, "The card is read $d sectors beside the place where its files are, so none of the photos can be seen", "Correct where the file system begins")
+        // the wrong list's first sectors lie before the right one's, where nothing belongs
+        if (v is Fat32) { val one = v.start + sec.u16(14); for (s in one until one + d) dev.write(s, 1, ByteArray(SECTOR)) }
+        if (!boot(at)) { dev.forget(); findings.clear(); return false }
+        table(ByteArray(SECTOR), 446, if (volume is ExFat) 0x07 else 0x0C, at)
+        return true
+    }
+
+    /** Is there a folder that fits in if everything lies [d] sectors further on? */
+    private fun folderAt(v: Volume, d: Long): Boolean {
+        val end = minOf(v.lba(v.last), v.heap + 262144)
+        var s = v.heap + d
+        while (s + v.clusterSectors <= end) {
+            trace.beat(s - v.heap, end - v.heap)
+            val n = minOf(512L / v.clusterSectors, (end - s) / v.clusterSectors).toInt().coerceAtLeast(1)
+            val b = soft(s, n * v.clusterSectors)
+            for (i in 0 until n) {
+                val o = i * v.clusterSectors * SECTOR
+                if (b.text(o, 11) != ".          " || b.text(o + 32, 11) != "..         " || b.u8(o + 11) and 0x10 == 0) continue
+                if ((b.u16(o + 20).toLong() shl 16) + b.u16(o + 26) == (s + i * v.clusterSectors - v.heap - d) / v.clusterSectors + 2) return true
+            }
+            s += n * v.clusterSectors
+        }
+        return false
+    }
+
     /** Looks through the first 64 MB for the beginning of a file system. */
     private fun search(): Long {
         val end = minOf(131072L, dev.sectors - 24)
@@ -112,9 +189,9 @@ class Opening(val dev: Overlay, private val trace: Trace = Trace()) {
                 val sec = b.copyOfRange(o, o + SECTOR)
                 if (sec.text(3, 8) == "EXFAT   ") {
                     val said = sec.u64(64)
-                    for (c in listOf(said, at, at - 12)) if (c > 0 && c < dev.sectors - 24 && bootable(c)) return c
+                    begins(sec, at, said, 12)?.let { return it }
                 } else if (sec.text(82, 5) == "FAT32" || Fat32.faults(sec, dev.sectors - at) == null) {
-                    for (c in listOf(sec.u32(28), at, at - 6)) if (c > 0 && c < dev.sectors - 24 && bootable(c)) return c
+                    begins(sec, at, sec.u32(28), 6)?.let { return it }
                 }
             }
             s += n
@@ -122,7 +199,20 @@ class Opening(val dev: Overlay, private val trace: Trace = Trace()) {
         return 0
     }
 
+    /** Where the file system begins, of which [sec] at [at] is the first sector or its copy, [gap] further on. */
+    private fun begins(sec: ByteArray, at: Long, said: Long, gap: Int): Long? {
+        val near = listOf(said, at, at - gap)
+        near.firstOrNull { proven(sec, it) && bootable(it) }?.let { return it }
+        ((at - 64)..(at + 64)).let { near + it }.firstOrNull { proven(sec, it) }?.let { stray = sec; return it }
+        // the table's own beginning is damaged as well: then two others have to agree
+        fun like(s: Long) = s > 0 && s < dev.sectors && soft(s, 1).let { b -> b.u16(510) == 0xAA55 && (3 until 11).all { b[it] == sec[it] } && (if (gap == 12) 64 until 104 else 11 until 48).all { b[it] == sec[it] } }
+        if (bootable(at) && (said == at || like(at + gap))) return at
+        if (bootable(at - gap) && said == at - gap) return at - gap
+        return null
+    }
+
     private fun bootable(at: Long): Boolean {
+        if (at <= 0 || at >= dev.sectors - 24) return false
         val b = soft(at, 24); val left = dev.sectors - at
         return ExFat.faults(b, left) == null || ExFat.faults(b.copyOfRange(12 * SECTOR, 24 * SECTOR), left) == null ||
             Fat32.faults(b, left) == null || Fat32.faults(b.copyOfRange(6 * SECTOR, 7 * SECTOR), left) == null

@@ -32,6 +32,8 @@ class Searched {
     /** The [folders] that lay in free space. */
     val deleted = java.util.BitSet()
     var bytes = 0L
+    /** Clusters that are in use, but hold nothing the app knows. */
+    var unknown = 0
     /** Photos in free space: deleted in the camera, or dropped by a phone or by formatting. Null: nobody has looked yet. */
     var old: ArrayList<IntArray>? = null
     /** Files of a kit that were read and are as they should be: which one, and where it lies. */
@@ -50,6 +52,8 @@ class Searched {
 class Doctor(private val v: Volume, private val trace: Trace = Trace(), private val wish: Wish = Wish(), private val seen: Searched = Searched(), private val again: Boolean = false) {
     /** A list or a folder couldn't be read completely. */
     var incomplete = false; private set
+    /** Much is on the card, but not one thing on it could be recognized. Then it is the app that is wrong about it. */
+    var strange = false; private set
     /** The list of used space is so wrong that it can only be made anew, and that needs a search first. */
     var needs = false; private set
     /** Bytes that belong to no file and weren't looked at. */
@@ -121,6 +125,7 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
         squatters()
         for ((dir, n) in broken) if (n != null) stillThere(dir, n)?.let { (cl, _) -> for (c in cl) { seen.looked.set(c); seen.covered.set(c) } }
         search(wrong)
+        if (!again && files == 0 && seen.hits.isEmpty() && seen.folders.isEmpty() && seen.unknown >= 64) { strange = true; return }
         if (needs) return
         if (x != null && wrong) redraw(x, gone)
         else settle()
@@ -635,8 +640,8 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
                     if (tail) seen.odd.set(c)
                 }
                 blank(h) -> { if (++blanks >= 3) tail = false; if (free.get(c)) freed++ }
-                tail -> { blanks = 0; if (!gone.get(c)) seen.kept.set(c) }
-                else -> { blanks = 0; if (free.get(c)) freed++ }
+                tail -> { blanks = 0; if (!free.get(c) && !gone.get(c)) seen.unknown++; if (!gone.get(c)) seen.kept.set(c) }
+                else -> { blanks = 0; if (free.get(c)) freed++ else if (!gone.get(c)) seen.unknown++ }
             }
             todo.clear(c)
             before = next

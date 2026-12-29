@@ -117,6 +117,8 @@ class ScreensTest(private val look: String) {
         fake.value = card(large.copy(photos = 0, older = 312, lantern = false, starts = false)); see("The card looks formatted"); shot("29-formatted")
         fake.value = card(large.copy(adopted = true, kind = "")); shot("23-adopted")
         fake.value = card(large.copy(incomplete = true)); shot("24-incomplete")
+        fake.value = card(large.copy(incomplete = true, strange = true)); shot("24b-strange")
+        fake.value = card(large.copy(findings = listOf(com.au12.mlm.core.Finding("two", com.au12.mlm.core.Weight.HARMS, "Folders from before lie 5 sectors beside this file system", "Copy them", false)))); shot("24c-two")
         fake.value = card(large) { it.copy(card = null, unfinished = true) }; shot("25-cut-off")
         fake.value = UiState(reader = ReaderState.STUCK); shot("26-stuck")
         fake.value = card(large.copy(sectors = 15_000_000, model = "Canon EOS 5D")) { it.copy(camera = Camera.EOS_5D, disk = Disk(15_000_000, false)) }; shot("27-5d")

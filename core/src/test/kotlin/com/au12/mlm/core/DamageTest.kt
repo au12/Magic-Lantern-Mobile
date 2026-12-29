@@ -28,6 +28,13 @@ class DamageTest {
         Kind("partition type") { v, r -> val b = v.dev.read(0); b.p8(450, r.nextInt(256)); v.dev.write(0, 1, b) },
         Kind("first sector wiped") { v, _ -> v.dev.write(v.start, 1, ByteArray(SECTOR)) },
         Kind("first sector junk") { v, r -> v.dev.write(v.start, 1, junk(r)) },
+        // Adam's card: its first sector and the copy were damaged, and another copy lay one sector further on
+        Kind("first sector in the wrong place") { v, r ->
+            val b = v.dev.read(v.start); val gap = if (v is ExFat) 12 else 6
+            val room = minOf(60L, if (v is ExFat) b.u32(80) else b.u16(14).toLong()).toInt()
+            val to = generateSequence { if (r.nextInt(4) == 0) 1 else 1 - r.nextInt(2) * 60 + r.nextInt(room - 1) }.first { it != 0 && it != gap && it < room && v.start + it > 0 }
+            v.dev.write(0, 1, junk(r)); v.dev.write(v.start, 1, junk(r)); v.dev.write(v.start + gap, 1, junk(r)); v.dev.write(v.start + to, 1, b)
+        },
         Kind("folder sector wiped", 6) { v, r -> v.dev.write(dirSector(v, r), 1, ByteArray(SECTOR)) },
         Kind("folder sector junk", 6) { v, r -> v.dev.write(dirSector(v, r), 1, junk(r)) },
         Kind("bits in a folder", 1) { v, r -> val s = dirSector(v, r); val b = v.dev.read(s); val o = r.nextInt(SECTOR); b.p8(o, b.u8(o) xor (1 shl r.nextInt(8))); v.dev.write(s, 1, b) },

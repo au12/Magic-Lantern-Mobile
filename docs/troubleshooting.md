@@ -8,7 +8,7 @@
 
 **"The reader has stopped answering".** Unplug it, wait a few seconds, plug it in again. If it stops at the same place each time, try another reader. The log says which command it was, and the report has the last 40.
 
-**Photos are missing after a repair.** Don't take new ones on the card, and don't format it. On a Mac, slide the card's lock down, put it in, and paste this into Terminal. The script only reads the card, and copies every photo it can find into a folder on the Mac, with its name if a folder of the camera still knows it.
+**Photos are missing after a repair.** Get the newest version of the app and check the card again: 0.2.0 could take a card for one that begins some sectors earlier, and saw no photo on it then. Until they are back, don't take new ones on the card, and don't format it. Without the app, on a Mac: slide the card's lock down, put it in, and paste this into Terminal. The script only reads the card, and copies every photo it can find into a folder on the Mac, with its name if a folder of the camera still knows it.
 
     curl -fsSLo ~/card.pl https://raw.githubusercontent.com/au12/Magic-Lantern-Mobile/main/tools/mac-rescue.pl && sudo perl ~/card.pl
 
