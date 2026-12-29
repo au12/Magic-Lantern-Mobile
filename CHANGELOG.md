@@ -1,5 +1,13 @@
 # Changes
 
+## v0.2.2 — 2026-12-28
+
+A new icon. Nothing else in the app has changed since 0.2.1.
+
+### Changed
+
+- **The icon:** an SD card with a lantern, in the opening of a camera's aperture. No face any more. With themed icons switched on in Android, it comes in your phone's colors.
+
 ## v0.2.1 — 2026-12-28
 
 A repair could leave all photos out of sight. If that happened to your card, check it again with this version. Until then, take no photos on it.
