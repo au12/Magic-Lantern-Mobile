@@ -170,6 +170,15 @@ class BenchTest {
         b.delete(build); wait(b, "the empty shelf") { it.shelving == null && it.packs!!.size == 4 }
     }
 
+    /** What stays behind, settings and logs, isn't a Magic Lantern. */
+    @Test fun takenOffWithLogsLeft() {
+        val b = Bench(app, app.record, Socket()); b.practice(true); wait(b, "the practice card") { it.disk != null && it.busy == null }; b.check(); wait(b, "the check") { it.busy == null && it.card != null }
+        b.fix(); wait(b, "the repair") { it.busy == null && it.card?.sound == true }; assertTrue(b.ui.value.card!!.lantern)
+        b.uninstall(true); wait(b, "the removal") { it.busy == null && it.card?.installed == null }
+        val c = b.ui.value.card!!; assertFalse(c.lantern); assertTrue(c.fresh); var n = 0
+        val l = java.util.concurrent.atomic.AtomicReference<Listing?>(); while (l.get() == null && n++ < 500) { shadowOf(Looper.getMainLooper()).idle(); l.set(kotlinx.coroutines.runBlocking { b.logs() }) }; assertEquals("the logs stay", 2, l.get()!!.files.size)
+    }
+
     /** Logs from a card that nobody has checked: read, saved, and what is new since. */
     @Test fun logsWithoutACheck() {
         val s = Socket(); val b = Bench(app, app.record, s); val card = Practice.blank("exfat-8"); Practice.fill(card, 5, 4, 90_000)

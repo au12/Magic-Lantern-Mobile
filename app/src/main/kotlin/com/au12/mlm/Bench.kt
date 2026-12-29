@@ -346,7 +346,7 @@ class Bench(private val context: Context, private val record: Record, private va
         val hits = seen.hits.filter { !it.deleted && !up.placed.get(it.clusters[0]) }; val folders = seen.folders.filter { !seen.deleted.get(it) && !up.placed.get(it) }
         val info = if (v == null) base else base.copy(kind = v.kind, start = v.start, clusterBytes = v.clusterBytes, free = v.freeClusters().toLong() * v.clusterBytes, model = up.camera,
             starts = was != null && Flags.read(was) == Flags.State.START,
-            lantern = was?.let { it.find("autoexec.bin") != null || it.find("ML") != null || it.find("FILMBACK") != null } ?: false,
+            lantern = was?.let(Start::present) ?: false,
             // its folder stays when Filmback goes, for the prints in it
             filmback = was?.find("FILMBACK") != null && (was.find("ML/modules") == null || was.find("ML/modules/filmback.mo") != null), report = v.find("FILMBACK/REPORT.TXT") != null, firmware = firmware ?: up.firmware, installed = was?.let { on(it) }, otherCamera = whose, refused = refused,
             incomplete = up.incomplete, strange = up.strange, needsSearch = up.needsSearch, unseen = up.unseen, spare = up.spare, leftovers = up.leftovers,

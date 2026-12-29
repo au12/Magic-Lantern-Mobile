@@ -213,7 +213,7 @@ interface Actions {
     suspend fun inside(path: String): Result<Inside>? = null
     /** All logs, the settings and what is on the card, in one zip. */
     fun saveLogs(clean: Boolean, send: Boolean) {}
-    /** One file as it is, or a folder as a zip. [clean]: without names and serial numbers. */
+    /** One file, or a folder as a zip. What is saved is as it is; a text that is shared goes without names and serial numbers. */
     fun saveFile(path: String, dir: Boolean, send: Boolean) {}
     fun allowReader() {}
     /** Checks the card. It is only read. */

@@ -9,6 +9,14 @@ object Start {
     private const val LOCK = "ML/modules/LOADING.LCK"
     /** They only know cards up to 32 GB, with FAT32. */
     private val OLD = setOf("5D", "5D2", "50D", "500D")
+    /**
+     * If Magic Lantern is on the card, whole or not. Settings, logs, films and modules of one's own that stay behind when it is taken
+     * off don't make one.
+     */
+    fun present(v: Volume): Boolean = v.find("autoexec.bin") != null || v.find("ML/MLM.TXT") != null || v.find("FILMBACK/FILMBACK.BIN") != null ||
+        v.find("ML/fonts")?.takeIf { it.dir }?.let { v.list(it).nodes.isNotEmpty() } == true ||
+        v.find("ML/modules")?.takeIf { it.dir }?.let { d -> v.list(d).nodes.any { it.name.endsWith(".sym", true) } } == true
+
     private const val REPLACE = "Put Magic Lantern on the card again with this app. Photos and settings stay."
 
     /** The steps in the order in which a camera needs them. Nothing is written. */
