@@ -8,6 +8,10 @@
 
 **"The reader has stopped answering".** Unplug it, wait a few seconds, plug it in again. If it stops at the same place each time, try another reader. The log says which command it was, and the report has the last 40.
 
+**Photos are missing after a repair.** Don't take new ones on the card, and don't format it. On a Mac, slide the card's lock down, put it in, and paste this into Terminal. The script only reads the card, and copies every photo it can find into a folder on the Mac, with its name if a folder of the camera still knows it.
+
+    curl -fsSLo ~/card.pl https://raw.githubusercontent.com/au12/Magic-Lantern-Mobile/main/tools/mac-rescue.pl && sudo perl ~/card.pl
+
 **It takes very long.** The log says what it is doing. Only the full search and copying photos take minutes. *Stop* is safe.
 
 **"Formatted by Android".** A phone has formatted it as its own storage, scrambled. Only that phone could read what it has written since. Search it for older photos, then format it in the camera.
