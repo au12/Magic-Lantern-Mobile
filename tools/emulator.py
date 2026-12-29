@@ -17,9 +17,10 @@ def screen():
 def shot(name):
     with open(f"{out}/{name}.png", "wb") as f: f.write(adb("exec-out", "screencap", "-p", binary=True))
 def find(text, x):
-    for m in re.finditer(r"<node [^>]*>", x):
-        n = m[0]
-        if f'text="{text}' in n or f'content-desc="{text}' in n:
+    # the whole text first, then only its beginning: there is "More", and "More that can be done"
+    nodes = [m[0] for m in re.finditer(r"<node [^>]*>", x)]
+    for n, end in [(n, e) for e in ('"', "") for n in nodes]:
+        if f'text="{text}{end}' in n or f'content-desc="{text}{end}' in n:
             b = list(map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups()))
             if b[2] > b[0] and b[3] > b[1]: return (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
 def see(text, seconds=60):

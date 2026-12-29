@@ -496,6 +496,21 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
             }
             val want = v.clustersFor(n.size)
             val whole = v.chain(n).clusters
+            // a photo stays where it is, and it is the other file that moves
+            val others = whole.map { owner[it] }.filter { it != id && it != 0 }.distinct()
+            if (Photos.isPhoto(n.name) && others.all { o -> nodes.getOrNull(o)?.let { !it.dir && !Photos.isPhoto(it.name) } == true && chains[o].size < 1000 }) try {
+                for (o in others) {
+                    val from = chains[o]; val c = v.allocate(from.size); val x = nodes[o]!!
+                    for (i in c.indices) { v.dev.write(v.lba(c[i]), v.clusterSectors, v.dev.read(v.lba(from[i]), v.clusterSectors)); owner[c[i]] = o }
+                    for (y in from) if (owner[y] == o) owner[y] = LOST
+                    if (from.isNotEmpty()) moved += from[0]
+                    chains[o] = c; x.first = c.firstOrNull() ?: 0; x.contiguous = false; v.update(x)
+                }
+                for (y in whole) owner[y] = id
+                chains[id] = whole; n.contiguous = false; v.chainUp(whole); v.update(n)
+                once("crossed", Weight.STOPS, "Two files claim the same place on the card", "Give each its own copy of what is there", n.path)
+                continue
+            } catch (e: CardFull) { }
             copied += whole.size.toLong() * v.clusterBytes
             if (copied > 120_000_000) {
                 once("crossed-many", Weight.STOPS, "Many files claim the same places on the card", "Too much for one repair. Copy your photos to the phone first", n.path, false)
@@ -592,7 +607,9 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
                 v.looksLikeFolder(h.copyOf(SECTOR)) && credible(c, wrong || gone.get(c)) -> { tail = false; if (gone.get(c)) seen.deleted.set(c) }
                 startsPhoto(h) -> {
                     tail = true; blanks = 0
-                    for (run in listOf(run(c), row(c) { todo.get(it) && !seen.covered.get(it) }).sortedByDescending { if (gone.get(c)) it.size else 0 }) {
+                    for (run in listOf(run(c), row(c) { todo.get(it) && !seen.covered.get(it) }).sortedByDescending { if (gone.get(c)) it.size else 0 } +
+                        // its beginning is marked as taken, and its other part as free
+                        (if (gone.get(c)) emptyList() else listOf(row(c) { !seen.covered.get(it) }))) {
                         val room = run.size.toLong() * v.clusterBytes
                         val m = measure(Node("", false, c, room, Long.MAX_VALUE, false, null, 0, 0), run, room) ?: continue
                         val cl = run.copyOf(v.clustersFor(m.size))
@@ -658,6 +675,9 @@ class Doctor(private val v: Volume, private val trace: Trace = Trace(), private 
 
     /** Puts back what was found. */
     private fun restore() {
+        // nothing new may land on what was found, least of all the folder that it is going to be in
+        var k = seen.covered.nextSetBit(2)
+        while (k in 2..v.last) { if (owner[k] == 0 && !v.used(k)) v.doubt.set(k); k = seen.covered.nextSetBit(k + 1) }
         // Files whose entry could not be read, but which still said where they are
         for ((dir, n) in broken) {
             val (cl, m) = stillThere(dir, n ?: continue) ?: continue
