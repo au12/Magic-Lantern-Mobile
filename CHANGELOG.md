@@ -1,5 +1,19 @@
 # Changes
 
+## v0.2.1 — 2026-12-28
+
+A repair could leave all photos out of sight. If that happened to your card, check it again with this version. Until then, take no photos on it.
+
+### Fixed
+
+- **"It worked", but no photo came back.** On one real 32 GB card, the first sector and its copy were damaged, and another copy lay one sector beside its place. The app took it for the right one, read the whole card five sectors off, saw no photo, and put Magic Lantern into a new, empty folder structure. The photos themselves were still there. The app now looks at the card's own lists before it believes a first sector.
+- **A card that was repaired like that** is recognized. The app finds the old folders, corrects the beginning of the card, and the photos are back in their folders with their names. Tried on a rebuilt image of that card, not on the card itself.
+
+### Added
+
+- **It stops when it recognizes nothing.** If much of a card is in use, but the app can't make out one photo or folder, it writes nothing and offers a search of every sector.
+- **For a Mac:** a [script](https://github.com/au12/Magic-Lantern-Mobile/blob/main/docs/troubleshooting.md) that copies the photos off a card that has lost its folders. It only reads the card.
+
 ## v0.2.0 — 2026-12-28
 
 The app no longer gets stuck looking for lost photos, does nothing before you ask for it, and shows what it is doing. It also looks for exactly what Android does to a camera card, tried with Android's own repair and format programs.
