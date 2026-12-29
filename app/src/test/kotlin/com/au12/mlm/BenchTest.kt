@@ -137,7 +137,7 @@ class BenchTest {
         // another one, chosen by hand
         b.pick("eosr-ml"); wait(b, "the plan") { it.busy == null && it.pack?.id == "eosr-ml" }; assertTrue(b.ui.value.card!!.fixable)
         b.fix(); wait(b, "Magic Lantern alone") { it.busy == null && it.done != null }; assertNull(b.ui.value.trouble)
-        assertEquals("eosr-ml", b.ui.value.card!!.installed!!.id); assertNull(Opening(Overlay(card)).volume!!.find("ML/modules/filmback.mo")); assertTrue(b.ui.value.card!!.good)
+        assertEquals("eosr-ml", b.ui.value.card!!.installed!!.id); assertNull(Opening(Overlay(card)).volume!!.find("ML/modules/filmback.mo")); assertTrue(b.ui.value.card!!.good); assertEquals("its folder is left, but Filmback isn't", false, b.ui.value.card!!.filmback)
 
         // and off again. The card doesn't ask to have it back
         b.uninstall(false); wait(b, "the removal") { it.busy == null && it.card?.installed == null }

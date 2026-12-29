@@ -26,7 +26,7 @@ import com.au12.mlm.*
             if (s.undo != null) { RowItem(Sign.UNDO, "Undo the last change", s.undo.replaceFirstChar { it.uppercase() }) { way.tab(Tab.CARD); a.undo() }; Divider() }
             if (!s.practice) { RowItem(Sign.PLAY, "Practice card", "A damaged card that isn't real, to try everything") { way.tab(Tab.CARD); a.practice(true) }; Divider() }
             RowItem(Sign.REPORT, "Send this app's report", "What it found and did, without anything personal") { way.open(Page.REPORT) }; Divider()
-            if (c?.filmback == true) { RowItem(Sign.FILM, "Send Filmback's report", if (c.report) "It is on the card" else "Not written yet. In the camera: Settings, Help and report") { a.shareFilmback() }; Divider() }
+            if (c?.filmback == true || c?.report == true) { RowItem(Sign.FILM, "Send Filmback's report", if (c.report) "It is on the card" else "Not written yet. In the camera: Settings, Help and report") { a.shareFilmback() }; Divider() }
             RowItem(Sign.LAMP, "About", "Version ${BuildConfig.VERSION_NAME}, and who made what") { way.open(Page.ABOUT) }
         }
     }

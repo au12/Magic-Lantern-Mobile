@@ -341,7 +341,8 @@ class Bench(private val context: Context, private val record: Record, private va
         val info = if (v == null) base else base.copy(kind = v.kind, start = v.start, clusterBytes = v.clusterBytes, free = v.freeClusters().toLong() * v.clusterBytes, model = up.camera,
             starts = was != null && Flags.read(was) == Flags.State.START,
             lantern = was?.let { it.find("autoexec.bin") != null || it.find("ML") != null || it.find("FILMBACK") != null } ?: false,
-            filmback = was?.find("FILMBACK") != null, report = v.find("FILMBACK/REPORT.TXT") != null, firmware = firmware ?: up.firmware, installed = was?.let { on(it) }, otherCamera = whose, refused = refused,
+            // its folder stays when Filmback goes, for the prints in it
+            filmback = was?.find("FILMBACK") != null && (was.find("ML/modules") == null || was.find("ML/modules/filmback.mo") != null), report = v.find("FILMBACK/REPORT.TXT") != null, firmware = firmware ?: up.firmware, installed = was?.let { on(it) }, otherCamera = whose, refused = refused,
             incomplete = up.incomplete, strange = up.strange, needsSearch = up.needsSearch, unseen = up.unseen, spare = up.spare, leftovers = up.leftovers,
             // what an earlier job has put back isn't lost any more
             lost = hits.size + folders.size, older = up.older, lostBytes = hits.sumOf { it.size }, lostFolders = folders.size,
