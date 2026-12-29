@@ -33,7 +33,7 @@ On 2026-12-28, after trying 0.1.0: "technical options on what the user chooses t
 - `Learn.kt` says only what is known. What is true for some cameras only, says so.
 - A new kind of damage gets a case in `DamageTest` first, then its repair.
 - `Bench` with the pretend reader (`BenchTest`) is the only way to try the whole app without a phone. When a real reader does something new, teach `FakeReader` first.
-- The icon is a black SD card with its nine real contacts, a black lantern that throws its light at them, in the bright opening of an aperture with nine leaves. The leaves don't touch the card, and nothing on it has a face. Adam picked it on 2026-12-28. Change `tools/icon.py`, never the pictures.
+- The icon is a black SD card with its nine real contacts, a black lantern that throws its light at them, in the bright opening of an aperture with nine thin leaves; the card is as large as the opening allows (Adam, 2026-12-29). The leaves don't touch the card, and nothing on it has a face. Adam picked it on 2026-12-28. Change `tools/icon.py`, never the pictures.
 - `versionCode` comes from `VERSION`.
 - Recipes in the kits are CC BY-SA 4.0, the app is GPL 3.
 

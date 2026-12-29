@@ -56,15 +56,15 @@ def shade(id, stops, how): return f'<{how.split()[0]} id="{id}" {how.split(" ", 
 slant = 'linearGradient x1="0" y1="0" x2="1" y2="1"'
 glow = 'radialGradient gradientUnits="userSpaceOnUse" cx="54" cy="{}" r="{}"'
 defs = "<defs>" + shade("steel", [(0, "#4A525A", 1), (1, "#1C2024", 1)], slant) + shade("body", [(0, "#1E2226", 1), (1, "#090A0C", 1)], slant) \
-    + shade("open", [(0, "#FFE6AE", 1), (.6, "#FFBE4A", 1), (1, "#DE821C", 1)], glow.format(56, 31)) \
+    + shade("open", [(0, "#FFE6AE", 1), (.6, "#FFBE4A", 1), (1, "#DE821C", 1)], glow.format(56, 35)) \
     + shade("halo", [(0, "#FFE9B0", .95), (.45, "#FFB53E", .55), (1, "#F08A1D", 0)], glow.format(62.8, 23.1)) \
     + shade("glass", [(0, "#FFF7DF", 1), (.5, "#FFD067", 1), (1, "#EE8B1F", 1)], glow.format(60, 11)) \
     + shade("beam", [(0, "#FFC04D", .22), (1, "#FFD98C", .95)], 'linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="26" x2="0" y2="60"') \
     + f'<clipPath id="card"><path d="{card()}"/></clipPath></defs>'
 LAMP = '<g transform="translate(54 62.8) scale(.88) translate(-54 -58.7)">'
-back = '<rect width="108" height="108" fill="url(#open)"/>' + leaves(9, 29.4, -10)
-front = (f'<g transform="translate(54 54) scale(.79) translate(-54 -53.7)"><path d="{card()}" fill="url(#body)"/><g clip-path="url(#card)"><path d="M48,62L35,26H73L60,62z" fill="url(#beam)"/>'
-         f'<rect width="108" height="108" fill="url(#halo)"/></g><path d="{card()}" fill="none" stroke="#7A838C" stroke-width=".8"/>{pins}{LAMP}{lantern(True)}{lantern(False)}</g>'
+back = '<rect width="108" height="108" fill="url(#open)"/>' + leaves(9, 33.4, -10)
+front = (f'<g transform="translate(54 54) scale(.905) translate(-54 -53.7)"><path d="{card()}" fill="url(#body)"/><g clip-path="url(#card)"><path d="M48,62L35,26H73L60,62z" fill="url(#beam)"/>'
+         f'<rect width="108" height="108" fill="url(#halo)"/></g><path d="{card()}" fill="none" stroke="#A9B1B9" stroke-width="1"/>{pins}{LAMP}{lantern(True)}{lantern(False)}</g>'
          + star(41, 47, 3) + star(67.2, 45.5, 3.4) + star(68.8, 56, 1.9) + star(39.6, 57.5, 1.9) + "</g>")
 def svg(what, box="0 0 108 108"): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{box}">{defs}{what}</svg>\n'
 def png(text, n): return subprocess.run(["rsvg-convert", "-w", str(n), "-h", str(n)], input=text.encode(), stdout=subprocess.PIPE, check=True).stdout
