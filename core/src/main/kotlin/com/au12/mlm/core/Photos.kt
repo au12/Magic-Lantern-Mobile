@@ -177,7 +177,7 @@ object Photos {
                 when (m.text(o + 4, 4)) {
                     "uuid" -> if (n > 24 && m.u8(o + 8) == 0x85 && m.u8(o + 9) == 0xC0) walk(o + 24, o + n)
                     "CMT1" -> model = tiffAbout(cut(m, o + 8, n - 8), 0)?.model
-                    "CMT3" -> { val t = Tiff(cut(m, o + 8, n - 8), 0); firmware = t.dir(t.first)?.tags?.get(7)?.let { t.string(it) } }
+                    "CMT3" -> { val t = Tiff(cut(m, o + 8, n - 8), 0); firmware = version(t, t.first) }
                     "THMB" -> { // version 0 and 1 differ by where the picture begins
                         for (k in o + 8 until minOf(o + n - 2, o + 48)) if (m.be16(k) == 0xFFD8) { thumb = m.copyOfRange(k, o + n); break }
                     }
@@ -204,6 +204,9 @@ object Photos {
         return null
     }
 
+    /** Canon's own notes, which begin at [at]: the camera's firmware, as in 1.1.6. */
+    private fun version(t: Tiff, at: Long): String? = t.dir(at)?.tags?.get(7)?.let { t.string(it) }?.let { Regex("\\b\\d\\.\\d{1,2}\\.\\d{1,2}\\b").find(it)?.value }
+
     private fun tiffAbout(s: Source, base: Long): About? {
         val t = Tiff(s, base)
         val d = t.dir(t.first) ?: return null
@@ -211,7 +214,9 @@ object Photos {
         val small = if (d.next != 0L) t.dir(d.next) else null
         val a = small?.tags?.get(0x201)?.let { t.numbers(it)?.firstOrNull() }; val n = small?.tags?.get(0x202)?.let { t.numbers(it)?.firstOrNull() }
         val thumb = if (a != null && n != null && n in 1..200_000) s.get(base + a, n.toInt()).takeIf { it.size > 2 && it.be16(0) == 0xFFD8 } else null
-        return About(model, null, thumb)
+        // other makers use the same number for something else
+        val notes = if (d.tags[0x10F]?.let { t.string(it) }?.startsWith("Canon", true) == true) d.tags[0x8769]?.let { t.numbers(it)?.firstOrNull() }?.let { t.dir(it) }?.tags?.get(0x927C) else null
+        return About(model, notes?.takeIf { it.count > 16 }?.let { version(t, it.at) }, thumb)
     }
 
     /** The few words of TIFF that a photo's notes are written in. */

@@ -30,6 +30,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.vector.toPath
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +41,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.au12.mlm.R
@@ -110,27 +114,45 @@ val Narrow = FontFamily(Font(R.font.barlowcond_bold, FontWeight.Bold))
     }
 }
 
-@Composable fun RowItem(icon: Sign, title: String, status: String, dot: Color? = null, danger: Boolean = false, onClick: () -> Unit) {
+@Composable fun RowItem(icon: Sign, title: String, status: String, dot: Color? = null, danger: Boolean = false, end: Sign = Sign.NEXT, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         SignBox(icon)
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Strong(title, color = if (danger) paint.stop else paint.ink)
+            Text(title, color = if (danger) paint.stop else paint.ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (status.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                 if (dot != null) Box(Modifier.padding(end = 7.dp).size(8.dp).background(dot, CircleShape))
                 Small(status)
             }
         }
-        SignIcon(Sign.NEXT, paint.quiet, 18)
+        SignIcon(end, paint.quiet, 18)
     }
 }
 @Composable fun Divider(from: Int = 70) = Box(Modifier.fillMaxWidth().padding(start = from.dp).height(1.dp).background(paint.line))
 
-enum class Sign { PHOTOS, MODULES, MORE, BACK, NEXT, EJECT, CHECK, FIX, CARD, UNDO, CAMERA, SEARCH, REPORT, HELP, PLAY, LAMP, ADD, REMOVE, FILM, DOWN, LOG, UP }
+enum class Sign { PHOTOS, MODULES, MORE, BACK, NEXT, EJECT, CHECK, FIX, CARD, UNDO, CAMERA, SEARCH, REPORT, HELP, PLAY, LAMP, ADD, REMOVE, FILM, DOWN, LOG, UP, LIBRARY, BUNDLE, DISK, SHARE, OUT, FILE, ZIP, PEN, BOOK, PLUG, DOCTOR, KEEP }
 
 @Composable fun SignBox(s: Sign, color: Color = paint.ink) = Box(Modifier.size(36.dp).background(paint.line.copy(alpha = if (paint.dark) 0.7f else 0.5f), RoundedCornerShape(8.dp)), Alignment.Center) { SignIcon(s, color, 20) }
 
 /** The app's own signs, all drawn with one pen. */
 @Composable fun SignIcon(s: Sign, color: Color, dp: Int = 24, modifier: Modifier = Modifier) = Canvas(modifier.size(dp.dp)) { sign(s, color) }
+
+/** The signs with curves, as paths on a grid of 24. */
+private val drawn by lazy { mapOf(
+    // the lantern of the icon: its handle, hood, glass with the flame, and foot
+    Sign.LAMP to "M7.2,11V8.4a4.8,4.8 0 0 1 9.6,0V11M9.4,8.4h5.2l1.9,3.2c.8,2.2 .6,3.8 -.5,6.2h-8c-1.100,-2.400 -1.300,-4 -.5,-6.200zM6.800,21.200h10.400M12,12.800c1.400,1.300 1.300,2.700 0,2.700s-1.400,-1.400 0,-2.700z",
+    Sign.LIBRARY to "M4,4v16M9,4v16M13.500,4.600l5.500,15",
+    Sign.BUNDLE to "M4,7.500l8,-4l8,4l-8,4zM4,12l8,4l8,-4M4,16.500l8,4l8,-4",
+    Sign.DISK to "M4,6c0,-4 16,-4 16,0c0,4 -16,4 -16,0zM4,6v12c0,4 16,4 16,0V6M4,12c0,4 16,4 16,0",
+    Sign.SHARE to "M12,15V4M7.500,8L12,3.500L16.500,8M5,13v7h14v-7",
+    Sign.OUT to "M9,5H5v14h14v-4M13,4h7v7M20,4l-9,9",
+    Sign.FILE to "M6,3h8l4,4v14H6zM14,3v4h4",
+    Sign.ZIP to "M4.500,3h15v18h-15zM12,3v2M12,8v2M10.500,13.500h3v3.500h-3z",
+    Sign.BOOK to "M12,6.500C10,4.500 6.500,4.200 3.500,4.700v13.600c3,-.5 6.500,-.2 8.500,1.800c2,-2 5.500,-2.300 8.500,-1.800V4.700c-3,-.5 -6.500,-.2 -8.500,1.800zM12,6.500v13.500",
+    Sign.PLUG to "M9,3h6v5h-6zM6.500,8h11v13h-11zM10,17.500h4",
+    Sign.DOCTOR to "M3,12.500h4l2.500,-7l4.500,13l2.500,-6h4.500",
+    Sign.KEEP to "M4,4h13l3,3v13H4zM8,4v5h7V4M8,20v-6h8v6",
+    Sign.PEN to "M4,20l1,-4.500L16,4.500l3.500,3.500L8.500,19zM13.500,7l3.500,3.500",
+).mapValues { listOf(PathParser().parsePathString(it.value).toPath()) } }
 
 private fun DrawScope.sign(s: Sign, c: Color) {
     val u = size.width / 24f
@@ -162,10 +184,10 @@ private fun DrawScope.sign(s: Sign, c: Color) {
         Sign.REPORT -> { box(5f, 3f, 14f, 18f, 2.5f); line(9f, 8f, 15f, 8f); line(9f, 12f, 15f, 12f); line(9f, 16f, 12.5f, 16f) }
         Sign.HELP -> { ring(12f, 12f, 9f); line(12f, 11.3f, 12f, 16.5f); dot(12f, 7.8f, 1.2f) }
         Sign.PLAY -> { ring(12f, 12f, 9f); line(10f, 8.5f, 16f, 12f, 10f, 15.5f, close = true) }
-        Sign.LAMP -> { arc(12f, 10f, 6.5f, 130f, 280f); line(9f, 16f, 15f, 16f); line(10f, 20f, 14f, 20f) }
         Sign.ADD -> { line(12f, 5f, 12f, 19f); line(5f, 12f, 19f, 12f) }
         Sign.REMOVE -> { line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f) }
         Sign.FILM -> { box(3f, 5f, 18f, 14f, 2f); for (x in listOf(7f, 12f, 17f)) { dot(x, 8f, 0.9f); dot(x, 16f, 0.9f) } }
+        else -> drawn[s]?.let { d -> scale(u, Offset.Zero) { for (x in d) drawPath(x, c, style = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round)) } }
     }
 }
 

@@ -85,7 +85,7 @@ class CardTest {
             val m = Photos.measure(v.source(n), v.chain(n).clusters.size.toLong() * v.clusterBytes)
             assertEquals(n.name.takeLast(3) to n.size, m?.let { it.ending to it.size }, n.path)
             val a = Photos.about(v.source(n), n.size)
-            if (n.name.endsWith("CR3")) { assertEquals("Canon EOS R", a?.model); assertEquals("Firmware Version 1.8.0", a?.firmware); assertNotNull(a?.thumb) }
+            if (n.name.endsWith("CR3")) { assertEquals("Canon EOS R", a?.model); assertEquals("1.8.0", a?.firmware); assertNotNull(a?.thumb) }
         }
     }
 

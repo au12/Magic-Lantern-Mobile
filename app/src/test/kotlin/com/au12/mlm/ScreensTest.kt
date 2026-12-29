@@ -7,6 +7,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.runtime.key
+import com.au12.mlm.core.Cameras
+import com.au12.mlm.core.Finding
+import com.au12.mlm.core.Pack
+import com.au12.mlm.core.Weight
 import com.au12.mlm.ui.Everything
 import com.au12.mlm.ui.Room
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -35,6 +40,7 @@ class ScreensTest(private val look: String) {
     private val dark = look != "light"
     private val app get() = RuntimeEnvironment.getApplication() as App
     private val fake = mutableStateOf<UiState?>(null)
+    private val start = mutableStateOf("HOME")
     private var pulse: Pulse? = null
     /** The real thing, but for the clock of a job that is only a picture. */
     private val acts by lazy { object : Actions by app.bench { override fun pulse() = pulse ?: app.bench.pulse(); override fun log() = app.bench.log(); override suspend fun thumb(path: String) = app.bench.thumb(path) } }
@@ -52,7 +58,7 @@ class ScreensTest(private val look: String) {
     private fun shot(name: String) { rule.waitForIdle(); rule.onRoot().captureRoboImage("build/pictures/$look/$name.png") }
     private fun tap(text: String) { rule.onAllNodes(hasText(text) and hasClickAction()).onLast().apply { try { performScrollTo() } catch (_: AssertionError) {} }.performClick(); settle() }
     private fun back() { rule.onNodeWithContentDescription("Back").performClick(); settle() }
-    private fun see(text: String) = rule.onNodeWithText(text, substring = true).assertExists()
+    private fun see(text: String) = assertTrue("not on the page: $text", rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty())
 
     @After fun away() { app.bench.practice(false) }
 
@@ -60,18 +66,19 @@ class ScreensTest(private val look: String) {
         when (look) { "small" -> RuntimeEnvironment.setQualifiers("w320dp-h560dp-xhdpi"); "wide" -> RuntimeEnvironment.setQualifiers("w1100dp-h720dp-mdpi") }
         rule.setContent {
             val s by app.bench.ui.collectAsState()
-            Room(dark, false) { Everything(fake.value ?: s.copy(possible = look != "small"), acts) }
+            Room(dark, false) { key(start.value) { Everything(fake.value ?: s.copy(possible = look != "small"), acts, start.value) } }
         }
         settle()
         val none = look == "small" // a phone without USB can still practice
-        see(if (none) "No USB host on this phone" else "Connect a USB card reader"); shot("01-reader")
+        see("Magic Lantern for your camera"); if (none) see("can't talk to a card reader"); shot("01-reader")
+        if (!none) { tap("Connect a card reader"); shot("01-connect"); back() }
         fake.value = UiState(reader = ReaderState.EMPTY, readerName = "Reader"); shot("02-card")
         fake.value = null
         tap("Try it with a practice card")
         assertNull(app.bench.ui.value.trouble)
         // nothing is looked at before somebody says so
         assertNull(app.bench.ui.value.card); see("Nothing has been read or changed yet"); shot("03-connected")
-        tap("Options"); shot("04-options"); back()
+        tap("Options"); shot("04-options"); back(); assertNull(app.bench.ui.value.card)
         tap("Check card"); assertNull(app.bench.ui.value.trouble)
         see("problems found"); shot("05-found")
         val full = app.bench.ui.value
@@ -96,23 +103,28 @@ class ScreensTest(private val look: String) {
         val c = app.bench.ui.value.card!!
         assertTrue(c.good); assertTrue(c.starts); assertEquals(full.card.photos, c.photos); assertEquals(0, c.leftovers)
         tap("Modules"); shot("14-modules")
-        rule.onNodeWithContentDescription("doom").performScrollTo().performClick(); settle()
+        rule.onNodeWithContentDescription("Doom").performScrollTo().performClick(); settle()
         assertNull(app.bench.ui.value.trouble); assertNull(app.bench.ui.value.message)
         val m = app.bench.ui.value.modules!!.first { it.name == "doom" }
         assertNotEquals(m.on, full.modules?.firstOrNull { it.name == "doom" }?.on)
-        back(); see("No problems found"); shot("15-fine")
+        tap("Filmback"); see("On this card"); shot("14-module"); back()
+        back(); see("Magic Lantern with Filmback is ready"); shot("15-fine")
         tap("More"); shot("16-more")
-        tap("What is on it"); shot("17-info"); back()
-        tap("What is installed"); shot("18-install"); back()
+        tap("About"); shot("16-about"); back()
         tap("Prepare an EOS R"); shot("19-switch"); back()
         tap("The camera doesn't see the card"); shot("20-help"); back()
         tap("Send this app's report"); shot("21-report")
         val r = app.record.report(app.bench.ui.value) { _, _ -> null }.readText()
         assertTrue(r, "Boot flag set: true" in r && "WHAT HAPPENED" in r && "STEP Reading the folders" in r)
         back()
-        tap("Undo the last change"); see("as it was before")
+        tap("Card"); tap("Card health"); shot("17-info"); back()
+        tap("Magic Lantern with Filmback"); shot("18-lantern")
+        tap("Replace it"); shot("18-pick"); assertTrue(app.bench.ui.value.packs!!.size >= 3)
+        rule.onAllNodesWithText("Magic Lantern", substring = false).onLast().performClick(); settle(); see("Install Magic Lantern"); shot("18-replace")
+        assertEquals("eosr-ml", app.bench.ui.value.pack?.id); app.bench.pick(null); settle(); back(); back()
+        tap("More"); tap("Undo the last change"); see("as it was before")
         fun card(k: CardInfo, u: (UiState) -> UiState = { it }) = u(UiState(reader = ReaderState.CARD, disk = Disk(249_737_216, false), logged = 40, card = k))
-        val large = c.copy(sectors = 249_737_216, clusterBytes = 131072, photos = 1500, model = "Canon EOS R")
+        val large = c.copy(sectors = 249_737_216, clusterBytes = 131072, photos = 1500, model = "Canon EOS R", firmware = null)
         fake.value = card(large.copy(needsSearch = true, unseen = 81_900_000_000)); see("map of used space"); shot("22-search")
         fake.value = card(large.copy(photos = 0, older = 312, lantern = false, starts = false)); see("The card looks formatted"); shot("29-formatted")
         fake.value = card(large.copy(adopted = true, kind = "")); shot("23-adopted")
@@ -121,10 +133,110 @@ class ScreensTest(private val look: String) {
         fake.value = card(large.copy(findings = listOf(com.au12.mlm.core.Finding("two", com.au12.mlm.core.Weight.HARMS, "Folders from before lie 5 sectors beside this file system", "Copy them", false)))); shot("24c-two")
         fake.value = card(large) { it.copy(card = null, unfinished = true) }; shot("25-cut-off")
         fake.value = UiState(reader = ReaderState.STUCK); shot("26-stuck")
-        fake.value = card(large.copy(sectors = 15_000_000, model = "Canon EOS 5D")) { it.copy(camera = Camera.EOS_5D, disk = Disk(15_000_000, false)) }; shot("27-5d")
+        fake.value = card(large.copy(sectors = 15_000_000, model = "Canon EOS 5D", installed = OnIt("5d", "Filmback", 0, 0))) { it.copy(camera = Cameras.byId("5D"), disk = Disk(15_000_000, false)) }; shot("27-5d")
         fake.value = null; rule.waitForIdle()
-        app.bench.fix(); settle(); app.bench.starts(false); settle(); see("The boot flag is off"); shot("28-flag")
-        tap("Set the boot flag"); see("No problems found")
-        app.bench.eject(); settle(); see(if (none) "No USB host on this phone" else "Connect a USB card reader")
+        app.bench.fix(); settle(); app.bench.starts(false); settle(); see("is switched off"); shot("28-flag")
+        tap("Set the boot flag"); see("is ready")
+        app.bench.eject(); settle(); see("Magic Lantern for your camera")
+    }
+
+    /** The picture while it moves: light and leaves as the card comes in, checking, writing, done, taken out. */
+    @Test fun moves() {
+        if (look != "dark") return
+        rule.mainClock.autoAdvance = false
+        val s0 = UiState(reader = ReaderState.EMPTY); val at = s0.copy(reader = ReaderState.CARD, disk = Disk(62_333_952, false), camera = Cameras.byId("6D"))
+        val card = CardInfo(62_333_952, "FAT32", 8192, 32768, 21_400_000_000, 1204, 1410, "Canon EOS 6D", false, emptyList(), true, true, false, installed = OnIt("s1", "Raw video", 14, 5))
+        rule.setContent { Room(dark, true) { Everything(fake.value ?: s0, object : Actions {}) } }
+        fun frames(name: String, vararg ms: Long) { var t = 0L; for (m in ms) { rule.mainClock.advanceTimeBy(m - t); t = m; rule.onRoot().captureRoboImage("build/pictures/$look/99-move-$name-$m.png") } }
+        rule.mainClock.advanceTimeBy(500); fake.value = at; frames("in", 100, 400, 900)
+        fake.value = at.copy(busy = Busy("Checking the card")); frames("look", 600, 1300, 2100)
+        fake.value = at.copy(card = card, busy = Busy("Setting up the card", 0.4f, writing = true)); frames("write", 700, 1200)
+        fake.value = at.copy(card = card, done = "Card set up and verified", justSet = true); frames("done", 300, 550, 900, 1800)
+        fake.value = at.copy(card = card, released = true); frames("out", 600, 900, 1600)
+    }
+
+    /** Every page that needs another camera, a library or a file from outside, with made-up states. */
+    @Test fun pages() {
+        when (look) { "small" -> RuntimeEnvironment.setQualifiers("w360dp-h640dp-xhdpi"); "wide" -> RuntimeEnvironment.setQualifiers("w1100dp-h720dp-mdpi") }
+        val scale = mutableStateOf(1f)
+        rule.setContent {
+            val d = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, scale.value)) {
+                Room(dark, false) { key(start.value) { Everything(fake.value ?: UiState(), object : Actions { override fun pulse() = pulse }, start.value) } }
+            }
+        }
+        val some = listOf("adv_int", "arkanoid", "bench", "crop_rec", "deflick", "dual_iso", "ettr", "file_man", "lua", "mlv_lite", "mlv_play", "mlv_snd", "mymod", "silent")
+        fun build(id: String, name: String, cam: String, fw: String?, v: String?, fir: Boolean = true) = Pack(id, name, false, cam, fw, v, some, setOf("lua"), bytes = 9_300_000, fir = fir)
+        val six = build("b6", "magiclantern.2025-06-20.6D.116", "6D", "1.1.6", "2025-06-20")
+        val raw = Pack("s1", "Raw video", true, "6D", "1.1.6", "2025-06-20", some, setOf("mlv_lite", "mlv_play", "mlv_snd", "dual_iso", "mymod"), mapOf("ML/modules/mymod.mo" to 41_000L, "ML/scripts/bracket.lua" to 2_300L, "ML/SETTINGS/magic.cfg" to 900L), "b6", 9_400_000, fir = true)
+        val lib = listOf(raw, raw.copy(id = "s2", name = "Time lapse", on = setOf("adv_int", "deflick"), own = emptyMap()), raw.copy(id = "s3", name = "Wedding, second camera, with everything that Marianne asked for last year", camera = "5D3", base = "b5"), six,
+            build("b5", "magiclantern-crop_rec_4k.2018-07-05.5D3.113-experimental-build-from-the-forum", "5D3", "1.1.3", "2018-07-05"),
+            Pack("eosr", "Magic Lantern with Filmback", false, "R", "1.8.0", "5.130, Filmback test 3", some, setOf("filmback"), builtIn = true, bytes = 12_000_000),
+            Pack("eosr-ml", "Magic Lantern", false, "R", "1.8.0", "5.130", some, emptySet(), builtIn = true, bytes = 9_000_000), Pack("5d", "Filmback", false, "5D", "1.1.1", "0.5.0", emptyList(), emptySet(), builtIn = true, bytes = 900_000))
+        val d6 = Cameras.byId("6D"); val five = Cameras.byId("5D")
+        val card = CardInfo(62_333_952, "FAT32", 8192, 32768, 21_400_000_000, 1204, 1410, "Canon EOS 6D", false, emptyList(), true, true, false, firmware = "Firmware Version 1.1.6", installed = OnIt("s1", "Raw video", 14, 5))
+        val at = UiState(reader = ReaderState.CARD, readerName = "UGREEN Storage", disk = Disk(card.sectors, false), card = card, camera = d6, packs = lib, pack = raw, logged = 90)
+        val bare = card.copy(installed = null, lantern = false, starts = false)
+        fun look(name: String, page: String, s: UiState, text: String? = null) { start.value = "SWITCH"; rule.waitForIdle(); start.value = page; fake.value = s; rule.waitForIdle(); if (text != null) see(text); shot(name) }
+        look("40-6d", "HOME", at, "Raw video")
+        look("41-fresh", "HOME", at.copy(card = bare, pack = null), "Put Magic Lantern on it")
+        look("42-set-up", "HOME", at.copy(done = "Card set up and verified", justSet = true), "Next: in the camera")
+        look("42-finish", "FINISH", at.copy(done = null, justSet = true), "Your first five minutes")
+        val lost = listOf(Finding("autoexec", Weight.STOPS, "autoexec.bin is missing", "Put it back"))
+        look("41-not-whole", "HOME", at.copy(card = card.copy(findings = lost)), "isn't whole")
+        look("41-install", "FIX", at.copy(pack = six, pick = "b6", card = bare.copy(findings = listOf(Finding("ml-missing", Weight.HARMS, "412 files of Magic Lantern are missing", "Put them on the card")), plan = Plan(18_400, 40, 3))), "What happens now")
+        pulse = Pulse("Writing to the card, and reading it back", 21_000, 18, 0.58f, 1_204, null, 0, 0)
+        look("41-writing", "HOME", at.copy(card = bare, busy = Busy("Setting up the card", writing = true)), "Writing to the card")
+        look("41-writing-cf", "HOME", at.copy(camera = five, disk = Disk(15_000_000, false), card = bare, busy = Busy("Setting up the card", writing = true))); pulse = null
+        look("39-own-library", "HOME", UiState(packs = lib), "in the library")
+        look("38-released", "HOME", at.copy(released = true), "You can remove the card")
+        look("43-pick", "PICK", at)
+        look("44-pick-none", "PICK", at.copy(card = bare, packs = lib.filter { it.builtIn }, pack = null), "nothing for the EOS 6D")
+        look("45-camera", "CAMERA:get", at, "Photos on this card")
+        rule.onNodeWithContentDescription("Search cameras").performTextInput("rebel t3i"); rule.waitForIdle(); see("EOS 600D"); shot("46-search")
+        look("47-get", "GET:6D", at, "which is right")
+        look("48-get-5d3", "GET:5D3", at.copy(card = null)); look("49-get-early", "GET:80D", at.copy(card = null), "has none for this camera"); look("50-get-r", "GET:R", at.copy(card = null), "Nothing to download")
+        look("51-library", "LIBRARY", at, "Raw video"); look("52-library-first", "LIBRARY", UiState(packs = lib.filter { it.builtIn }), "None yet")
+        look("53-build", "BUILD:b6", at)
+        tap("Delete it"); see("2 bundles are"); shot("54-delete")
+        look("55-bundle", "BUNDLE:s1", at); tap("Share it"); shot("56-share")
+        look("57-long", "BUNDLE:s3", at.copy(card = null)); tap("Rename it"); shot("58-rename")
+        val swap = listOf(Finding("swap", Weight.SMALL, "Raw video makes room for ${six.name}", "Put it on the card"))
+        look("60-review-other", "FIX", at.copy(pack = lib[4], pick = "b5", card = card.copy(otherCamera = "Canon EOS 6D", findings = swap, plan = Plan(18_000, 40, 3))), "Is this the right camera")
+        look("61-review-firmware", "FIX", at.copy(pick = "b6", pack = six, card = card.copy(firmware = "Firmware Version 1.1.4", findings = swap, plan = Plan(18_000, 40, 3))), "Another firmware")
+        look("62-review-refused", "FIX", at.copy(camera = Cameras.byId("R"), pack = lib[5], card = bare.copy(model = "Canon EOS R", refused = "This EOS R has firmware build 7.4.0. Magic Lantern only runs on build 7.3.9")), "Not for this camera")
+        look("63-review-own", "FIX", at.copy(pack = six, card = card.copy(installed = OnIt(null, "Magic Lantern", 20, 4), findings = listOf(Finding("ml-own", Weight.SMALL, "x", "y", false)))), "stays as it is")
+        look("64-review-unknown", "FIX", at.copy(camera = null, pack = null, card = bare.copy(model = "Canon EOS R50")), "Choose the camera")
+        look("65-other", "HOME", at.copy(card = bare.copy(kind = "", findings = listOf(Finding("other", Weight.STOPS, "This was formatted by a computer (NTFS), and cameras don't read that. Nothing will be changed on it", "Copy what is on it, then format it in the camera", false)))), "Formatted by a computer")
+        look("66-finish-fir", "FINISH", at, "Firmware ver."); look("67-finish-r", "FINISH", at.copy(camera = Cameras.byId("R"), card = card.copy(installed = OnIt("eosr", "Magic Lantern with Filmback", 9, 1), filmback = true)), "Prepare the EOS R")
+        look("68-finish-5d", "FINISH", at.copy(camera = five, card = card.copy(filmback = true, installed = OnIt("5d", "Filmback", 0, 0))), "installer a second time"); look("69-finish-ran", "FINISH", at.copy(ran = setOf("6D")))
+        look("70-5d", "HOME", at.copy(camera = five, card = card.copy(model = "Canon EOS 5D", filmback = true, installed = OnIt("5d", "Filmback", 0, 0), sectors = 15_000_000), disk = Disk(15_000_000, false)), "Filmback")
+        look("71-lantern", "LANTERN", at); tap("Take it off the card"); shot("72-uninstall")
+        val none = UiState(packs = lib)
+        look("80-arrival", "HOME", none.copy(arrival = Arrival(six.name, Arrival.Kind.BUILD, six, 14)), "Keep it in the library"); look("81-arrival-have", "LIBRARY", at.copy(arrival = Arrival(six.name, Arrival.Kind.BUILD, six, 14, have = true)), "Already in the library")
+        look("82-arrival-unknown", "MORE", none.copy(arrival = Arrival("autobuild-latest", Arrival.Kind.BUILD, null, 14)), "For which camera"); look("83-arrival-bundle", "HOME", none.copy(arrival = Arrival("Night sky", Arrival.Kind.BUNDLE, modules = 14, camera = "6D", build = "2025-06-20")))
+        look("84-arrival-module", "HOME", at.copy(arrival = Arrival("dual_iso", Arrival.Kind.MODULE)), "On the card in the reader"); look("85-arrival-no", "HOME", none.copy(arrival = Arrival("holiday.zip", Arrival.Kind.NO, why = "There is no ML folder in that zip, so Magic Lantern couldn't run from it")), "can't be used")
+        // the knowledge base
+        look("30-learn", "LEARN", at, "Start here"); rule.onNodeWithContentDescription("Search in Learn").performTextInput("focus"); rule.waitForIdle(); see("focus peaking"); shot("31-learn-search")
+        for (t in com.au12.mlm.core.Learn.topics) { look("32-topic-${t.id}", "TOPIC:${t.id}", none, t.title); for (x in t.see) assertNotNull(x, com.au12.mlm.core.Learn.topic(x)) }
+        look("33-modules", "ALL", at, "Raw video"); look("34-module", "MODULE:dual_iso", none, "Switch it off again after use")
+        val there = listOf(ModuleItem("dual_iso", true, 41_000, true, emptyList()), ModuleItem("mymod", true, 12_000, false, listOf("fio_malloc", "shamem_read", "NotifyBox", "msleep", "edmac")), ModuleItem("ettr", false, 38_000, true, emptyList()), ModuleItem("mlv_lite", true, 88_000, true, emptyList()))
+        look("35-module-card", "MODULE:dual_iso@card", at.copy(modules = there), "Loads when"); look("36-module-wrong", "MODULE:mymod@card", at.copy(modules = there), "and 1 more"); look("37-modules-card", "MODULES", at.copy(modules = there), "It won't load")
+        val unfit = raw.copy(unfit = mapOf("mymod" to listOf("fio_malloc")))
+        look("55-bundle-unfit", "BUNDLE:s1", at.copy(packs = lib.map { if (it.id == "s1") unfit else it }), "Doesn't fit this build")
+        // it doesn't start
+        fun step(id: String, ok: Boolean?, what: String, why: String, help: String? = null, fix: Boolean = false) = com.au12.mlm.core.StartStep(id, ok, what, why, help, fix)
+        val good = listOf(step("card", true, "The camera can read the card", "It is formatted as FAT32, as cameras do."), step("file", true, "autoexec.bin is there", "That is Magic Lantern itself."), step("flag", true, "The boot flag is set", "The mark that tells the camera to start from this card."), step("fits", true, "It is made for this camera", "For the EOS 6D."))
+        val asks = listOf(step("firmware", null, "The camera's firmware is 1.1.6", "The build only runs with that one. No photo on the card says which one the camera has.", "In the camera: MENU, yellow tabs with the wrench, Firmware ver."), step("switch", null, "The switch in the camera is on", "It has to be turned on once for each camera.", "Open Magic Lantern on the first page, then In the camera."))
+        val logs = listOf(com.au12.mlm.core.CardLog("CRASH00.LOG", 1_766_900_000_000, "ASSERT: 0\nat ./PackMemory/PackMem.c:2016, task ml_init\nlv:0 mode:3\n\nMagic Lantern version : 2025-06-20.6D.116\nBuilt on 2025-06-20\nFree Memory : 162K + 2404K\n", true), com.au12.mlm.core.CardLog("ml.log", 0, "Loading modules...\n", false))
+        look("75-start-first", "START", at, "Look at this card"); look("75-start-no-card", "START", none, "No card has been checked")
+        look("76-start-bad", "START", at.copy(start = good.take(2) + step("flag", false, "The boot flag is not set", "Without this mark, the camera doesn't look for Magic Lantern. Formatting on a computer or a phone removes it.", "The app can set it. Photos aren't touched.", true) + good.last() + asks, logs = logs), "Put it right")
+        tap("CRASH00.LOG"); see("PackMem"); shot("77-start-log")
+        look("78-start-unknown", "START", at.copy(start = good + asks, logs = emptyList(), resting = setOf("dual_iso", "ettr")), "Switch the same ones on again"); look("79-start-good", "START", at.copy(start = good, logs = emptyList()), "Everything looks right")
+        // settings on the phone
+        look("73-settings", "LANTERN", at.copy(backups = listOf(Backup("1", "Settings of Dec 24", "6D", 1_766_500_000_000, 6), Backup("2", "Before the update", "5D3", 1_764_500_000_000, 4))), "Before the update"); tap("Settings of Dec 24"); shot("74-settings-open")
+        look("28-flag-off", "HOME", at.copy(card = card.copy(starts = false, findings = listOf(Finding("flags", Weight.HARMS, "The boot flag is off", "Set it")))), "is switched off")
+        scale.value = 1.6f
+        look("90-large-home", "HOME", at); look("91-large-library", "LIBRARY", at); look("92-large-review", "FIX", at.copy(pack = lib[4], pick = "b5", card = card.copy(otherCamera = "Canon EOS 6D", findings = swap, plan = Plan(18_000, 40, 3)))); look("93-large-bundle", "BUNDLE:s1", at); look("94-large-learn", "LEARN", at); look("95-large-topic", "TOPIC:start", at); look("96-large-first", "HOME", none.copy(packs = lib.filter { it.builtIn })); look("97-large-start", "START", at.copy(start = good.take(2) + asks))
     }
 }

@@ -5,7 +5,11 @@ import java.util.zip.CRC32
 import java.util.zip.ZipInputStream
 
 /** What goes on a card: Magic Lantern, Filmback, or both, as they come in their zip. */
-class Kit(val id: String, val name: String, val camera: String, val files: Map<String, ByteArray>, private val known: Set<String> = emptySet()) {
+class Kit(val id: String, val name: String, val camera: String, val files: Map<String, ByteArray>, private val known: Set<String> = emptySet(), /** It says which modules are on, too. */ val choice: Boolean = false) {
+    /** The same films are known as in [like]. */
+    constructor(id: String, name: String, camera: String, files: Map<String, ByteArray>, like: Kit?, choice: Boolean) : this(id, name, camera, files, like?.known ?: emptySet(), choice)
+    val modules get() = files.keys.filter { it.startsWith("ML/modules/", true) && it.endsWith(".mo", true) }.map { it.substringAfterLast('/').dropLast(3).lowercase() }
+    fun on(module: String) = files.keys.any { it.equals("ML/SETTINGS/$module.en", true) }
     val hasMl get() = files.keys.any { it.startsWith("ML/", true) }
     val hasFilmback get() = files.keys.any { it.startsWith("FILMBACK/", true) || it.equals("ML/modules/filmback.mo", true) }
 
@@ -28,7 +32,7 @@ class Kit(val id: String, val name: String, val camera: String, val files: Map<S
             if (n == null) { // a module that somebody has switched off stays off
                 if (!personal(path) || (path.endsWith(".en", true) && at("ML/modules/${path.substringAfterLast('/').dropLast(3)}.mo") == null)) missing += path; continue }
             if (personal(path)) continue
-            val key = "$id/$path/${n.first}/${n.size}/${data.size}"
+            val key = "$id/$path/${n.first}/${n.size}/${n.time}/${data.contentHashCode()}"
             if (key in same) continue
             val now = try { v.bytes(n) } catch (e: CardError) { ByteArray(0) }
             if (now.contentEquals(data)) { same += key; continue }
@@ -71,11 +75,14 @@ class Kit(val id: String, val name: String, val camera: String, val files: Map<S
         fun read(id: String, name: String, camera: String, zip: InputStream): Kit {
             val all = LinkedHashMap<String, ByteArray>()
             var sum = 0L
-            ZipInputStream(zip.buffered()).use { z ->
+            var count = 0
+            // names that aren't in UTF-8 must not stop it
+            ZipInputStream(zip.buffered(), Charsets.ISO_8859_1).use { z ->
                 while (true) {
                     val e = z.nextEntry ?: break
+                    if (++count > 20_000) throw IllegalArgumentException("There are too many files in that zip to be Magic Lantern")
                     val p = e.name.replace('\\', '/').trimStart('/')
-                    if (e.isDirectory || p.split('/').any { it == ".." || it.startsWith("._") || it == ".DS_Store" || it == "__MACOSX" }) continue
+                    if (e.isDirectory || p.split('/').any { it == ".." || it.startsWith("._") || it == ".DS_Store" || it == "__MACOSX" || it == "Icon\r" }) continue
                     val o = java.io.ByteArrayOutputStream(); val part = ByteArray(1 shl 16)
                     while (true) {
                         val n = z.read(part); if (n < 0) break
@@ -85,13 +92,33 @@ class Kit(val id: String, val name: String, val camera: String, val files: Map<S
                     all[p] = o.toByteArray()
                 }
             }
-            val start = all.keys.filter { it.substringAfterLast('/').equals("autoexec.bin", true) }.minByOrNull { it.length }
-                ?: throw IllegalArgumentException("There is no autoexec.bin in that zip, so it isn't Magic Lantern")
-            val base = start.dropLast("autoexec.bin".length)
-            val files = all.filterKeys { it.startsWith(base) }.mapKeys { it.key.substring(base.length) }.filterKeys { it.isNotEmpty() && it.length < 200 }
+            val starts = all.keys.filter { it.substringAfterLast('/').equals("autoexec.bin", true) }.map { it.dropLast("autoexec.bin".length) }.sortedBy { it.length }
+            if (starts.isEmpty()) throw IllegalArgumentException(if (all.keys.any { it.endsWith(".zip", true) }) "There is another zip inside of that zip. Unpack it, and add the one inside" else "There is no autoexec.bin in that zip, so it isn't Magic Lantern")
+            val whole = starts.filter { b -> all.keys.any { it.startsWith(b + "ML/", true) || it.startsWith(b + "FILMBACK/", true) } }
+            if (whole.size > 1) throw IllegalArgumentException("There are ${whole.size} builds in that zip. Unpack it, and zip only the folder for your camera")
+            val base = whole.firstOrNull() ?: starts[0]
+            // a card doesn't tell large letters from small ones: of two with one name, the last one counts
+            val named = LinkedHashMap<String, String>(); val files = LinkedHashMap<String, ByteArray>()
+            for ((p, b) in all) if (p.startsWith(base)) {
+                val q = p.substring(base.length)
+                if (!goes(q, b.size)) continue
+                if (!nameable(q)) throw IllegalArgumentException("That zip has a file whose name doesn't work on a card: $q")
+                named.put(q.uppercase(), q)?.let { files.remove(it) }; files[q] = b
+            }
             val known = all.entries.firstOrNull { it.key.endsWith("films-known.txt") }?.let { String(it.value, Charsets.ISO_8859_1).lines().toSet() } ?: emptySet()
             return Kit(id, name, camera, files, known)
         }
+
+        /** No photos, nothing for the camera's photo folders, no papers, and never a firmware of Canon's: Magic Lantern's installer is much smaller. */
+        private fun goes(p: String, size: Int): Boolean {
+            val top = p.substringBefore('/').uppercase()
+            if ('/' in p) return top !in setOf("DCIM", "MISC", "PRIVATE") && (OnCard.inside(p) || !Photos.isPhoto(p))
+            if (p.endsWith(".fir", true)) return installer(p, size.toLong())
+            return !Photos.isPhoto(p) && p.substringAfterLast('.', "").lowercase() !in setOf("txt", "md", "html", "htm", "pdf", "rtf", "sh", "zip") && top !in setOf("LICENSE", "README", "COPYING", "MAKEFILE")
+        }
+        fun installer(p: String, size: Long) = p.endsWith(".fir", true) && size < 2_000_000
+        /** Can all parts of this path be names on a card? */
+        fun nameable(p: String) = p.length < 200 && p.split('/').all { x -> x.isNotEmpty() && x != "." && x != ".." && !x.endsWith('.') && x.trim() == x && x.none { it < ' ' || it in "\"*:<>?|\\" } }
 
         /** The sum of the Unix program cksum. */
         fun cksum(b: ByteArray): Long {
@@ -121,27 +148,33 @@ class Modules(private val v: Volume) {
 
     fun list(): List<Module> {
         val all = v.list(folder ?: return emptyList()).nodes.filter { !it.dir }
-        val names = symbols(all)
         val on = v.find(settings())?.let { d -> v.list(d).nodes.filter { it.name.endsWith(".en", true) }.map { it.name.dropLast(3).lowercase() } }.orEmpty().toSet()
-        return all.filter { it.name.endsWith(".mo", true) && !it.name.startsWith("._") }.map {
-            Module(it.name.dropLast(3).lowercase(), it.name.dropLast(3).lowercase() in on, it.size, missing(v.bytes(it), names))
-        }.sortedBy { it.name }
+        val files = data(all)
+        val out = unfit(files, symbols(all))
+        return files.map { (n, b) -> Module(n, n in on, b.size.toLong(), out[n].orEmpty()) }.sortedBy { it.name }
     }
+
+    /** Switched on, but not on the card. */
+    fun gone(): List<String> {
+        val have = folder?.takeIf { it.dir }?.let { v.list(it).nodes }.orEmpty().mapTo(HashSet()) { it.name.lowercase() }
+        return v.find(settings())?.let { d -> v.list(d).nodes }.orEmpty().filter { !it.dir && it.name.endsWith(".en", true) && !it.name.startsWith("._") }.map { it.name.dropLast(3).lowercase() }.filter { "$it.mo" !in have }.sorted()
+    }
+
+    private fun data(all: List<Node>) = all.filter { it.name.endsWith(".mo", true) && !it.name.startsWith("._") }.associate { it.name.dropLast(3).lowercase() to v.bytes(it) }
 
     private fun symbols(all: List<Node>): Set<String>? {
         val syms = all.filter { it.name.endsWith(".sym", true) }
         // an older version may have left its own
         val sym = syms.takeIf { it.size > 1 }?.let { OnCard.installed(v)?.files?.keys?.let { k -> syms.firstOrNull { s -> k.any { it.equals("ML/modules/${s.name}", true) } } } } ?: syms.maxByOrNull { it.time } ?: return null
-        val out = HashSet<String>()
-        v.bytes(sym).let { it.text(0, it.size) }.lineSequence().forEach { l -> l.trim().substringAfter(' ', "").trim().let { if (it.isNotEmpty()) out += it } }
-        return out
+        return symbols(v.bytes(sym))
     }
 
     /** Would [data] work with the Magic Lantern on this card? Null: it isn't a module. */
     fun check(data: ByteArray): List<String>? {
         if (elf(data) == null) return null
         val d = folder ?: return emptyList()
-        return missing(data, symbols(v.list(d).nodes.filter { !it.dir }))
+        val all = v.list(d).nodes.filter { !it.dir }
+        return unfit(data(all) + ("" to data), symbols(all))[""].orEmpty()
     }
 
     fun switch(name: String, on: Boolean) {
@@ -153,30 +186,46 @@ class Modules(private val v: Volume) {
     fun add(name: String, data: ByteArray) { v.write("ML/modules/${name.lowercase()}.mo", data) }
     fun remove(name: String) { switch(name, false); v.find("ML/modules/$name.mo")?.let { v.drop(it) } }
 
-    private fun missing(b: ByteArray, names: Set<String>?): List<String> {
-        val e = elf(b) ?: return listOf("(damaged)")
-        return if (names == null) emptyList() else e.filter { it !in names }
-    }
+    companion object {
+        /** A program for the processor in these cameras. */
+        fun isModule(b: ByteArray) = b.size >= 52 && b.be32(0) == 0x7F454C46L && b.u8(4) == 1 && b.u16(18) == 40
 
-    /** The functions that a module wants from outside. Null if it isn't a module for these cameras. */
-    private fun elf(b: ByteArray): List<String>? = try {
-        if (b.size < 52 || b.be32(0) != 0x7F454C46L || b.u8(4) != 1 || b.u16(18) != 40) null else {
-            val at = b.u32(32).toInt(); val n = b.u16(48); val size = b.u16(46)
-            val out = ArrayList<String>()
-            for (i in 0 until n) {
-                val s = at + i * size
-                if (b.u32(s + 4) != 2L) continue
-                val o = b.u32(s + 16).toInt(); val len = b.u32(s + 20).toInt()
-                val str = b.u32(at + b.u32(s + 24).toInt() * size + 16).toInt()
-                for (k in 1 until len / 16) {
-                    val y = o + k * 16
-                    if (b.u16(y + 14) != 0 || b.u8(y + 12) shr 4 != 1) continue // defined, or not global
-                    var z = str + b.u32(y).toInt(); val from = z
-                    while (b[z] != 0.toByte()) z++
-                    if (z > from) out += b.text(from, z - from)
-                }
-            }
-            out
+        /** What a Magic Lantern has to offer, from its .sym file. */
+        fun symbols(sym: ByteArray): Set<String> { val out = HashSet<String>(); sym.text(0, sym.size).lineSequence().forEach { l -> l.trim().substringAfter(' ', "").trim().let { if (it.isNotEmpty()) out += it } }; return out }
+
+        /**
+         * Which of [modules], by name, ask for functions that neither [names] nor another module has, and for which.
+         * Without [names], only damaged ones are known.
+         */
+        fun unfit(modules: Map<String, ByteArray>, names: Set<String>?): Map<String, List<String>> {
+            val all = modules.mapValues { elf(it.value) }
+            val given = all.values.flatMapTo(HashSet()) { it?.given.orEmpty() }
+            return all.mapValues { (_, e) -> if (e == null) listOf("(damaged)") else if (names == null) emptyList() else e.wanted.filter { it !in names && it !in given } }.filterValues { it.isNotEmpty() }
         }
-    } catch (e: IndexOutOfBoundsException) { null }
+
+        private class Elf(val wanted: List<String>, val given: List<String>)
+
+        /** The functions that a module wants from outside, and those that it has. Null if it isn't a module for these cameras. */
+        private fun elf(b: ByteArray): Elf? = try {
+            if (b.size < 52 || b.be32(0) != 0x7F454C46L || b.u8(4) != 1 || b.u16(18) != 40) null else {
+                val at = b.u32(32).toInt(); val n = b.u16(48); val size = b.u16(46)
+                val out = ArrayList<String>(); val given = ArrayList<String>()
+                for (i in 0 until n) {
+                    val s = at + i * size
+                    if (b.u32(s + 4) != 2L) continue
+                    val o = b.u32(s + 16).toInt(); val len = b.u32(s + 20).toInt()
+                    val str = b.u32(at + b.u32(s + 24).toInt() * size + 16).toInt()
+                    for (k in 1 until len / 16) {
+                        val y = o + k * 16
+                        val outside = b.u16(y + 14) == 0; val kind = b.u8(y + 12) shr 4
+                        if (kind == 0 || outside && kind != 1) continue // only for itself, or it can do without
+                        var z = str + b.u32(y).toInt(); val from = z
+                        while (b[z] != 0.toByte()) z++
+                        if (z > from) (if (outside) out else given) += b.text(from, z - from)
+                    }
+                }
+                Elf(out, given)
+            }
+        } catch (e: IndexOutOfBoundsException) { null }
+    }
 }

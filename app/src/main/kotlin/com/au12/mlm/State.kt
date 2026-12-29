@@ -1,20 +1,18 @@
 package com.au12.mlm
 
+import com.au12.mlm.core.CameraModel
+import com.au12.mlm.core.CardLog
+import com.au12.mlm.core.StartStep
 import com.au12.mlm.core.Finding
+import com.au12.mlm.core.Pack
 import com.au12.mlm.core.Trace
 import com.au12.mlm.core.Weight
 import com.au12.mlm.core.Wish
 
 enum class ReaderState { NONE, ASKING, REFUSED, STUCK, EMPTY, CARD }
 
-/** A camera that the app has something for. */
-enum class Camera(val id: String, val title: String, val zip: String, val models: List<String>, val about: String) {
-    EOS_R("eosr", "EOS R", "eosr.zip", listOf("Canon EOS R", "Canon EOS Ra"), "Firmware 1.8.0, build 7.3.9"),
-    EOS_5D("5d", "EOS 5D", "5d.zip", listOf("Canon EOS 5D"), "The first one, from 2005"),
-}
-
-/** What goes on a card. */
-enum class Load { FILMBACK, LANTERN, OWN, NOTHING }
+/** What is on the card, as far as Magic Lantern goes. [id]: the pack in the library that it came from, if the app put it there. */
+data class OnIt(val id: String?, val name: String, val modules: Int, val on: Int)
 
 data class CardInfo(
     val sectors: Long,
@@ -55,6 +53,11 @@ data class CardInfo(
     val older: Int = 0,
     /** What would be written, as it is planned now. */
     val plan: Plan = Plan(),
+    val installed: OnIt? = null,
+    /** The camera of the newest photo, if it isn't the one that something was picked for. */
+    val otherCamera: String? = null,
+    /** Why what was picked can't run in this camera. Then it isn't installed. */
+    val refused: String? = null,
 ) {
     val bytes get() = sectors * 512
     val readable get() = kind.isNotEmpty()
@@ -69,7 +72,7 @@ data class CardInfo(
     val issues get() = findings.filter { it.weight != Weight.SMALL }
     val fixable get() = findings.any { it.fixed } && !incomplete && !needsSearch
     val good get() = readable && !incomplete && !needsSearch && issues.isEmpty()
-    companion object { val SETUP = setOf("autoexec", "ml-missing", "fb-missing", "flags", "full") }
+    companion object { val SETUP = setOf("autoexec", "ml-missing", "fb-missing", "flags", "full", "swap") }
 }
 
 /** What would be written: how much, in how many places, and how much of it is what. */
@@ -80,7 +83,7 @@ enum class Part { FILES, RESTORE, RELEASE, PHONE, INSTALL, FLAG;
     companion object {
         fun of(f: Finding) = when (f.id) {
             "lost", "lost-folder", "phone-photos" -> RESTORE; "release" -> RELEASE; "phone" -> PHONE
-            "autoexec", "ml-missing", "ml-other", "fb-missing", "fb-other", "stray", "full" -> INSTALL; "flags" -> FLAG; else -> FILES
+            "autoexec", "ml-missing", "ml-other", "fb-missing", "fb-other", "stray", "full", "swap", "ml-own" -> INSTALL; "flags" -> FLAG; else -> FILES
         }
     }
 }
@@ -113,12 +116,35 @@ data class UiState(
     val disk: Disk? = null,
     val card: CardInfo? = null,
     val busy: Busy? = null,
-    val camera: Camera? = null,
-    val load: Load = Load.FILMBACK,
-    val ownName: String? = null,
+    /** The camera that the card is for: found out, or said. */
+    val camera: CameraModel? = null,
+    /** All builds and bundles. Null: they are still being looked at. */
+    val packs: List<Pack>? = null,
+    /** What the plan compares the card with, and puts on it. */
+    val pack: Pack? = null,
+    /** What was picked for this card by hand: the id of a pack, or [NONE]. Null: what is on it already, or what this camera had before. */
+    val pick: String? = null,
+    /** A file that came from outside, looked at but not kept. */
+    val arrival: Arrival? = null,
+    /** Cameras that have run Magic Lantern from a card before, so that they don't need to be told again. */
+    val ran: Set<String> = emptySet(),
+    /** Magic Lantern was just put on the card with [fix], for the first time or in place of another one. */
+    val justSet: Boolean = false,
+    /** What the look into "it doesn't start" has found. */
+    val start: List<StartStep>? = null,
+    /** What Magic Lantern itself has written down on the card. */
+    val logs: List<CardLog>? = null,
+    /** Magic Lantern's settings, kept on this phone. */
+    val backups: List<Backup> = emptyList(),
+    /** Modules that [Actions.safe] has switched off on this card, to switch them on again. */
+    val resting: Set<String> = emptySet(),
+    /** The bundle or build that was just made, to open it. */
+    val made: String? = null,
+    /** The library works on something. */
+    val shelving: String? = null,
     val depth: Depth = Depth.QUICK,
     /** The camera that somebody has picked. Null: it is found out. */
-    val asked: Camera? = null,
+    val asked: CameraModel? = null,
     /** What is to be done about the card, as far as it can be chosen. */
     val wish: Wish = Wish(phone = false),
     /** Lines in the log of the last job. */
@@ -152,6 +178,17 @@ data class UiState(
     }
 }
 
+data class Backup(val id: String, val name: String, val camera: String, val time: Long, val files: Int)
+
+/** Somebody chose this file, or another app sent it. [why]: it can't be used. [pack]: a build, and for which camera, if that could be found out. */
+data class Arrival(val name: String, val kind: Kind, val pack: Pack? = null, val modules: Int = 0, val why: String? = null, val have: Boolean = false, /** Of a bundle: for which camera, and of which build. */ val camera: String? = null, val build: String? = null) {
+    enum class Kind { BUILD, BUNDLE, MODULE, NO }
+}
+
+/** [UiState.pick]: only the file system is looked after. */
+const val NONE = "none"
+const val CARD = "card"
+
 /** Everything a finger can ask for. */
 interface Actions {
     fun allowReader() {}
@@ -166,8 +203,38 @@ interface Actions {
     fun fix() {}
     fun finish(rest: Boolean) {}
     fun undo() {}
-    fun camera(c: Camera?) {}
-    fun load(l: Load) {}
+    fun camera(c: CameraModel?) {}
+    /** Plans to put just this on the card, in place of what is there. Null: back to what the app finds out. Nothing is written yet. */
+    fun pick(id: String?) {}
+    /** Takes Magic Lantern off the card. */
+    fun uninstall(keepSettings: Boolean) {}
+    /** Keeps what is on the card as a bundle. */
+    fun saveCard(name: String, settings: Boolean) {}
+    /** Goes through everything that Magic Lantern needs to start, and reads its logs. Only reads. */
+    fun diagnose() {}
+    /** Switches all modules off, or those that were on before on again. */
+    fun safe(on: Boolean) {}
+    fun saveSettings(name: String) {}
+    fun restoreSettings(id: String) {}
+    fun deleteSettings(id: String) {}
+    fun shareText(title: String, text: String) {}
+    /** [UiState.made] was opened. */
+    fun opened() {}
+    fun ran(c: CameraModel, yes: Boolean) {}
+
+    /** Lets somebody choose a file. [into]: null for the library, [CARD] for the card, or the id of a bundle. */
+    fun file(into: String? = null) {}
+    /** Keeps what arrived. [c]: for which camera, if the file doesn't say. [into] as in [file], for a module. */
+    fun keep(c: CameraModel? = null, into: String? = null) {}
+    fun discard() {}
+    /** A bundle of one's own, from a build or from another bundle. */
+    fun bundle(from: String, name: String) {}
+    fun rename(id: String, name: String) {}
+    fun delete(id: String) {}
+    fun moduleIn(id: String, module: String, on: Boolean) {}
+    fun dropFile(id: String, path: String) {}
+    /** [toFile]: into a file on the phone, and not to another app. */
+    fun share(id: String, settings: Boolean, toFile: Boolean) {}
     fun starts(on: Boolean) {}
     fun eject() {}
     fun practice(on: Boolean) {}
@@ -176,8 +243,6 @@ interface Actions {
     fun openModules() {}
     fun switchModule(name: String, on: Boolean) {}
     fun removeModule(name: String) {}
-    fun addModule() {}
-    fun ownZip() {}
     fun newCamera(what: String) {}
     fun rescue() {}
     fun stop() {}

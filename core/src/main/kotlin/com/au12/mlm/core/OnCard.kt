@@ -38,7 +38,7 @@ class Manifest(val id: String, val name: String, val camera: String, val files: 
 object OnCard {
     const val LIST = "ML/MLM.TXT"
     /** What a camera or the app puts beside the folders. */
-    val STARTERS = listOf("autoexec.bin", "script.req", "extend.m", "CAM_INFO.XML")
+    val STARTERS = listOf("autoexec.bin", "script.req", "extend.m", "CAM_INFO.XML", "ML-SETUP.FIR")
     private const val SETTINGS = "ML/SETTINGS"
 
     fun inside(p: String) = p.startsWith("ML/", true) || p.startsWith("FILMBACK/", true)
@@ -63,15 +63,30 @@ object OnCard {
         return if (there - s.other.size > s.other.size) Whose.THIS else Whose.OTHER
     }
 
-    /** Puts [k] on the card. What [old] had and [k] doesn't goes, as long as nobody has changed it. */
-    fun install(v: Volume, k: Kit, old: Manifest?, state: Kit.State = k.compare(v)) {
+    /** Modules that are on, but shouldn't be in this [k], or the other way round. */
+    fun flips(v: Volume, k: Kit): Map<String, Boolean> {
+        if (!k.choice) return emptyMap()
+        val now = Modules(v).list().associate { it.name to it.on }
+        return k.modules.associateWith { k.on(it) }.filter { (m, on) -> (now[m] ?: false) != on }
+    }
+
+    /**
+     * Puts [k] on the card. What [old] had and [k] doesn't goes, as long as nobody has changed it. [chosen]: somebody
+     * asked for just this one, so the card has nothing of the old one afterwards, and the modules are on that [k] says.
+     */
+    fun install(v: Volume, k: Kit, old: Manifest?, state: Kit.State = k.compare(v), chosen: Boolean = false) {
         val now = Manifest.of(k)
         val have = now.files.keys.mapTo(HashSet()) { it.uppercase() }
         // a part of the same one, as Magic Lantern without Filmback: the rest stays, and stays on the list
-        val same = old != null && whose(v, k, old, state) == Whose.THIS
+        val same = old != null && !chosen && whose(v, k, old, state) == Whose.THIS
         val rest = old?.files.orEmpty().filterKeys { it.uppercase() !in have }
         if (!same) take(v, rest)
+        // an older version's list of functions says nothing about this one
+        if (chosen) for (n in v.find("ML/modules")?.takeIf { it.dir }?.let { v.list(it).nodes }.orEmpty()) if (!n.dir && n.name.endsWith(".sym", true) && "ML/MODULES/${n.name.uppercase()}" !in have) v.drop(n)
         k.install(v, state)
+        // one module that asks for something which isn't there keeps all of them from loading
+        if (chosen) for (m in Modules(v).list()) if (m.on && !m.fits && m.name !in k.modules) Modules(v).switch(m.name, false)
+        if (chosen) for ((m, on) in flips(v, k)) Modules(v).switch(m, on)
         v.write(LIST, Manifest(now.id, now.name, now.camera, if (same) now.files + rest else now.files).text().toByteArray())
     }
 
@@ -91,8 +106,8 @@ object OnCard {
     fun uninstall(v: Volume, m: Manifest?, keepSettings: Boolean): List<String> {
         Flags.write(v, Flags.State.NONE)
         take(v, m?.files.orEmpty())
-        for (p in Kit.STRAY + "autoexec.bin" + LIST) v.find(p)?.takeIf { !it.dir }?.let { v.drop(it) }
-        if (!keepSettings) for (p in walk(v, SETTINGS)) v.drop(v.find(p) ?: continue)
+        for (p in Kit.STRAY + "autoexec.bin" + "ML-SETUP.FIR" + LIST) v.find(p)?.takeIf { !it.dir }?.let { v.drop(it) }
+        if (!keepSettings) for (p in walk(v, SETTINGS)) if (!Photos.isPhoto(p)) v.drop(v.find(p) ?: continue)
         val left = ArrayList<String>()
         for (d in listOf("ML", "FILMBACK")) { left += walk(v, d); clear(v, d) }
         return left.filter { !keepSettings || !Kit.personal(it) }
@@ -128,7 +143,9 @@ object OnCard {
     fun read(v: Volume, m: Manifest? = installed(v)): Raw {
         val known = m?.files.orEmpty().mapKeys { it.key.uppercase() }
         val files = LinkedHashMap<String, ByteArray>(); val own = LinkedHashSet<String>(); var sum = 0L
-        val all = listOf("autoexec.bin") + walk(v, "ML").filter { !Kit.personal(it) && !it.startsWith("ML/LOGS/", true) } +
+        // another .fir could be Canon's own firmware
+        val root = v.list(v.root).nodes.filter { !it.dir && (it.name.equals("ML-SETUP.FIR", true) || (it.name.uppercase() in known && it.name.endsWith(".fir", true))) && Kit.installer(it.name, it.size) }.map { it.name }
+        val all = listOf("autoexec.bin") + root + walk(v, "ML").filter { !Kit.personal(it) && !it.startsWith("ML/LOGS/", true) } +
             walk(v, "FILMBACK").filter { p -> p.uppercase() in known || p.startsWith("FILMBACK/FILMS/", true) || p.uppercase() in setOf("FILMBACK/FILMBACK.BIN", "FILMBACK/FILMS.PAK") }
         for (p in all) {
             if (p.equals(LIST, true) || Kit.STRAY.any { it.equals(p, true) } || Photos.isPhoto(p) || p.substringAfterLast('/').startsWith("._")) continue

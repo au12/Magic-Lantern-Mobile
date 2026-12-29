@@ -168,4 +168,33 @@ class ChangeTest {
         tag(0, 0x111, 4, 1000); tag(1, 0x117, 4, 3000); tag(2, 0xC612, 1, 0x0301)
         assertEquals("DNG" to 4000L, size(d)); d.p16(34, 0xC613); assertNull(size(d))
     }
+
+    /** Canon's notes are in a JPEG and in a CR2 as they are in a CR3. Whatever else has that number says nothing. */
+    @Test fun firmwareInPhotos() {
+        fun tiff(maker: String, said: String): ByteArray {
+            val b = ByteArray(600); b.putText(0, "II"); b.p16(2, 42); b.p32(4, 16); b.putText(8, "CR")
+            fun dir(at: Int, vararg t: List<Any>) { b.p16(at, t.size); t.forEachIndexed { i, (tag, type, n, v) -> val o = at + 2 + i * 12; b.p16(o, tag as Int); b.p16(o + 2, type as Int); b.p32(o + 4, (n as Int).toLong()); b.p32(o + 8, (v as Int).toLong()) } }
+            dir(16, listOf(0x10F, 2, maker.length + 1, 200), listOf(0x110, 2, 13, 220), listOf(0x8769, 4, 1, 100)); b.putText(200, maker); b.putText(220, "Canon EOS 6D")
+            dir(100, listOf(0x927C, 7, 200, 300)); dir(300, listOf(7, 2, 32, 400)); b.putText(400, said); return b
+        }
+        fun about(b: ByteArray) = Photos.about({ at, n -> b.copyOfRange(at.toInt().coerceAtMost(b.size), minOf(b.size.toLong(), at + n).toInt()) }, b.size.toLong())
+        fun jpeg(t: ByteArray) = byteArrayOf(-1, 0xD8.toByte(), -1, 0xE1.toByte(), 2, 0x60) + "Exif".toByteArray() + ByteArray(2) + t + byteArrayOf(-1, 0xD9.toByte())
+        for (b in listOf(tiff("Canon", "Firmware Version 1.1.6"), jpeg(tiff("Canon", "Firmware Version 1.1.6")))) { val a = about(b)!!; assertEquals("Canon EOS 6D" to "1.1.6", a.model to a.firmware) }
+        for (b in listOf(tiff("Other", "Firmware Version 1.1.6"), tiff("Canon", "Something"), tiff("Canon", "2012.10.1"))) assertNull(about(b)!!.firmware)
+    }
+
+    /** One build after another on a card that a computer has set up: there is no list of what was there. */
+    @Test fun afterAComputer() {
+        val card = Practice.blank("exfat-8"); Practice.fill(card, 6, 4, 50_000); val was = Rig.photos(card)
+        val old = LibraryTest.module("only_in_the_old_one"); val good = LibraryTest.module("printf")
+        run { val o = Overlay(card); val v = Opening(o).volume!!
+            for ((p, b) in mapOf("autoexec.bin" to "old".toByteArray(), "ML-SETUP.FIR" to ByteArray(700), "ML/modules/6D_116.sym" to "1 only_in_the_old_one".toByteArray(), "ML/modules/old.mo" to old, "ML/modules/mine.mo" to good, "ML/SETTINGS/old.en" to ByteArray(0), "ML/SETTINGS/mine.en" to ByteArray(0), "ML/SETTINGS/magic.cfg" to ByteArray(9) { 66 })) v.write(p, b)
+            v.finish(); Rig.apply(o, card) }
+        val new = Kit("new", "New", "5D3", mapOf("autoexec.bin" to "new".toByteArray(), "ML/modules/5D3_113.sym" to "1 printf\n2 malloc".toByteArray(), "ML/modules/lua.mo" to good))
+        val up = Checkup(card, new, Wish(replace = true)); Rig.apply(up.overlay, card); assertEquals("", Rig.fsck(card)); assertTrue(Checkup(card, new).healthy)
+        val p = paths(card); assertFalse("ML/modules/6D_116.sym" in p, "$p"); assertTrue(p.containsAll(listOf("ML/modules/old.mo", "ML/modules/mine.mo", "ML/SETTINGS/magic.cfg")))
+        val m = Modules(Opening(Overlay(card)).volume!!).list(); assertEquals(listOf("mine"), m.filter { it.on }.map { it.name }); assertEquals(listOf("only_in_the_old_one"), m.single { !it.fits }.missing)
+        assertEquals(was, Rig.photos(card))
+        change(card) { assertEquals(listOf("ML/modules/old.mo", "ML/modules/mine.mo"), OnCard.uninstall(it, OnCard.installed(it), true)) }; assertFalse(has(card, "ML-SETUP.FIR"))
+    }
 }
