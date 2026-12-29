@@ -27,6 +27,7 @@ Adam's words on 2026-12-28, after trying 0.1.0: "technical options on what the u
 - Neutral grays, one warm color, letters in Barlow, the log in a monospaced one. Light and dark.
 - A new kind of damage gets a case in `DamageTest` first, then its repair.
 - `Bench` with the pretend reader (`BenchTest`) is the only way to try the whole app without a phone. When a real reader does something new, teach `FakeReader` first.
+- The icon is a black SD card with its nine real contacts, a black lantern that throws its light at them, in the bright opening of an aperture with nine leaves. The leaves don't touch the card, and nothing on it has a face. Adam picked it on 2026-12-28. Change `tools/icon.py`, never the pictures.
 - `versionCode` comes from `VERSION`.
 - Recipes in the kits are CC BY-SA 4.0, the app is GPL 3.
 
@@ -36,6 +37,5 @@ Adam's words on 2026-12-28, after trying 0.1.0: "technical options on what the u
 
 ## Adam's to decide
 
-- The icon: he hasn't chosen between variants yet.
 - Whether newer Filmback builds should come by themselves (needs internet).
 - Google wants makers of Android apps registered from 2027 on; he has to do that himself.
