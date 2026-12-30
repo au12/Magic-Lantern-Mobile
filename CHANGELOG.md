@@ -1,5 +1,33 @@
 # Changes
 
+## v1.2.0 — 2026-12-29
+
+Find out what goes wrong with Magic Lantern, know how good your card is, and, for cameras with Filmback, look after your films and make new ones on the phone.
+
+**What has been tried:** everything runs in tests with pretend card readers and cards, and on Android 10 and 15 in an emulator, the film creator on Android 14 and 16. None of the new pages has been used with a real card and camera yet.
+
+### Added
+
+- **Replace one module.** Open or share a `.mo` file with the app, or choose it on the module's page. You see both versions with their build dates before anything is written. The old one stays on the phone and goes back with a tap.
+- **Find the module that makes trouble.** The app switches half of them on, you try the camera and say how it went. 8 modules take five starts at most, 16 take six. You can go on another day.
+- **Logs and files.** All logs of a card in one zip, to save or to share, with a page to read and search them. A simple browser shows every other file on the card. It only reads.
+- **Compare two sets of logs.** Keep the logs of a good start, and see what is different in a bad one: lines, modules and settings.
+- **Test the card.** Places that can't be read and the photos in them, reading speed beside what raw video asks for, and whether the card is as large as it claims. It never writes, so it can't tell how fast the card writes.
+- **Only the new photos.** The app knows which ones it has copied, and offers the rest.
+- **Films, for cameras with Filmback.** Sort them, take them off, add your own, and put it all on the card at once.
+- **The film creator.** Filmback's whole Film Lab is in the app and works without a connection: develop photos of your phone on 35 films, make a film of your own, and send it to the card. It needs Android System WebView 92 or later.
+
+### Changed
+
+- Every copied photo is read back and compared with the card. One that isn't the same is copied again, and never counts as copied.
+- The app is larger, because the film creator and its photos are in it.
+
+### Fixed
+
+- Searching the list of cameras for “EOS R” shows the EOS R first, and not every Rebel.
+- A crash log on the card is shown with its right date.
+- After Magic Lantern was taken off, a card with its old logs and settings no longer counts as ready.
+
 ## v1.1.0 — 2026-12-29
 
 The app is for every camera now, and speaks of yours only after you have chosen it. Modules that only some cameras can have are optional, and settings have a page of their own.
