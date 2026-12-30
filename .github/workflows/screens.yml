@@ -21,13 +21,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 34, 35, 36]
-        part: ${{ fromJSON(inputs.part == 'all' && '["card", "film"]' || format('["{0}"]', inputs.part)) }}
-        exclude:
-          - {api: 34, part: card}
-          - {api: 36, part: card}
-          - {api: 35, part: film} # the whole emulator stops answering when a web page opens in it; not on 34
-          - {api: 29, part: "${{ inputs.part == 'film' && 'film' || '-' }}"}
+        api: [36]
+        part: [film]
+        gpu: ["swiftshader_indirect -feature -Vulkan", "guest", "swangle_indirect"]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -54,33 +50,12 @@ jobs:
           cores: 4
           ram-size: 4096M
           disable-animations: ${{ matrix.api == 29 }}
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-snapshot-save -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim
           script: python3 tools/emulator.py app/build/outputs/apk/release/app-release.apk out ${{ matrix.part }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: emulator-${{ matrix.api }}-${{ matrix.part }}
+          name: emulator-${{ matrix.api }}-${{ strategy.job-index }}
           path: out
           retention-days: 7
 
-  publish:
-    name: Put the pictures on the branch "emulator"
-    needs: emulator
-    if: always()
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with:
-          path: shots
-      - run: |
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-          git checkout -q --orphan emulator
-          git rm -rfq .
-          rm -rf pictures; mv shots pictures
-          git add pictures
-          git commit -qm "The app on an emulator, from ${GITHUB_SHA::7}"
-          git push -qf origin emulator
