@@ -9,13 +9,14 @@ permissions:
 
 jobs:
   emulator:
-    name: The release build on Android ${{ matrix.api }}
+    name: The release build on Android ${{ matrix.api }}, ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         api: [29, 35]
+        part: [card, film]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -41,11 +42,11 @@ jobs:
           profile: pixel_7
           disable-animations: ${{ matrix.api == 29 }}
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: python3 tools/emulator.py app/build/outputs/apk/release/app-release.apk out
+          script: python3 tools/emulator.py app/build/outputs/apk/release/app-release.apk out ${{ matrix.part }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: emulator-${{ matrix.api }}
+          name: emulator-${{ matrix.api }}-${{ matrix.part }}
           path: out
           retention-days: 7
 
