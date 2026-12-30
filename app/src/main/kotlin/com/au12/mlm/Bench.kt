@@ -172,7 +172,7 @@ class Bench(private val context: Context, private val record: Record, private va
     private fun nothing(to: ReaderState) {
         card = null; disk = null; watched = null; checkup = null; now = null; view = null; seen = Searched()
         state.update { it.copy(reader = to, disk = null, card = null, busy = null, photos = null, modules = null, rescued = null, trouble = null, done = null, unfinished = false, undo = null, released = false,
-            depth = Depth.QUICK, asked = null, pick = null, pack = null, camera = null, start = null, resting = emptySet(), justSet = false, wish = Wish(phone = false), hunt = null, test = null, shelf = it.shelf?.let { x -> Shelf(null, emptyList(), x.own, x.shipped, x.most) }) }
+            depth = Depth.QUICK, asked = null, pick = null, pack = null, camera = null, start = null, resting = emptySet(), justSet = false, wish = Wish(phone = false), hunt = null, test = null, shelf = it.shelf?.let { x -> Shelf(null, emptyList(), x.own, x.shipped, x.most, x.known) }) }
     }
 
     /** Has a card been put in, or taken out? */
@@ -853,12 +853,13 @@ class Bench(private val context: Context, private val record: Record, private va
         val a = context.assets; val order = a.open("lab/films/list.txt").use { it.readBytes() }.decodeToString().lines().map { it.trim().uppercase() }
         Films.sort(a.list("lab/films").orEmpty().filter(Films::isFilm).mapNotNull { n -> Film.read(n, a.open("lab/films/$n").use { it.readBytes() }) }, order)
     }
+    private val known by lazy { context.assets.open("lab/films/shipped.txt").use { Films.known(it.readBytes().decodeToString()) } }
     /** [draft]: null: as they are on the card. */
     private fun lay(v: Volume?, draft: List<Film>?) {
-        val on = v?.takeIf { state.value.card?.filmback == true }?.let(Films::list); val own = films.list(); val all = shipped
+        val on = v?.takeIf { state.value.card?.filmback == true }?.let(Films::list); val own = films.list(); val all = shipped; val once = known
         val new = state.value.developed?.let { d -> own.firstOrNull { it.file == d.file } }
         val first = draft ?: on.orEmpty().let { l -> if (on == null || new == null) l else if (l.any { it.file.equals(new.file, true) }) l.map { if (it.file.equals(new.file, true)) new else it } else listOf(new) + l }
-        state.update { it.copy(shelf = Shelf(on, first, own, all, Films.most(if (on == null) null else it.camera?.id))) }
+        state.update { it.copy(shelf = Shelf(on, first, own, all, Films.most(if (on == null) null else it.camera?.id), once)) }
     }
     override fun openFilms() {
         if (state.value.shelf != null && (state.value.shelf!!.card != null || state.value.card?.filmback != true)) return

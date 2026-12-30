@@ -56,6 +56,18 @@ object Films {
         OnCard.mine(v, touched, kit)
     }
 
+    /** The number that `cksum` gives, as in Filmback's SHIPPED.TXT. */
+    fun cksum(b: ByteArray): Long {
+        var c = 0
+        fun put(x: Int) { c = c xor (x shl 24); repeat(8) { c = if (c < 0) (c shl 1) xor 0x04C11DB7 else c shl 1 } }
+        for (x in b) put(x.toInt()); var n = b.size; while (n > 0) { put(n and 255); n = n ushr 8 }
+        return c.inv().toLong() and 0xFFFFFFFFL
+    }
+    /** The numbers in SHIPPED.TXT: all films that have ever come with Filmback. */
+    fun known(text: String): Set<Long> = text.lineSequence().mapNotNull { it.trim().substringBefore(' ').toLongOrNull() }.toHashSet()
+    /** What the app has newer: films in [on] that came with Filmback, that nobody has changed, and that [shipped] has otherwise. */
+    fun newer(on: List<Film>, shipped: List<Film>, known: Set<Long>): List<Film> = on.mapNotNull { f -> shipped.firstOrNull { it.file.equals(f.file, true) && it.sum != f.sum }?.takeIf { cksum(f.bytes) in known } }
+
     /** A name for a file that a camera can show, and that nothing else has. */
     fun fileName(name: String, taken: Collection<String>): String {
         val all = taken.mapTo(HashSet()) { it.uppercase().substringBeforeLast('.') }

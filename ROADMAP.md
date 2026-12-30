@@ -6,6 +6,10 @@
 - The card test, copies that are compared with the card, and only the new photos.
 - Filmback's films from the phone, with the film creator in the app.
 
+## In the next version
+
+- All films at the strength of Filmback's films 0.5.0, and one tap to take newer recipes over to a card.
+
 ## Ideas
 
 - Magic Lantern's settings, kept as named sets and put back.

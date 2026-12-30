@@ -45,6 +45,8 @@ def main(repo):
 
     shutil.copy(os.path.join(HERE, "filmlab", "phone.js"), OUT)
     shutil.copy(os.path.join(repo, "films", "LICENSE.md"), os.path.join(OUT, "films", "LICENSE.md"))
+    # every film that has ever come with Filmback: the app tells from it which ones on a card nobody has changed
+    shutil.copy(os.path.join(repo, "films", "SHIPPED.TXT"), os.path.join(OUT, "films", "shipped.txt"))
     change(os.path.join(OUT, "index.html"),
            ('<script type="module" src="lab.js', '<script src="phone.js"></script>\n<script type="module" src="lab.js'),
            ("Save it, copy the file into <b>FILMBACK/FILMS</b> on the card, and it is there on yours, too.", "Save it, and the app offers to put it on the card for yours."),

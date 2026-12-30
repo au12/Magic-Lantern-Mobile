@@ -112,6 +112,16 @@ class ToolsTest {
         var n = 0; val s = Probe(c, v, true).run({ _, _, _ -> n++ }, { n > 5 }); assertTrue(s.stopped); assertEquals(before, c.writes)
     }
 
+    @Test fun newerFilms() {
+        assertEquals(930766865L, Films.cksum("123456789".toByteArray())); assertEquals(4294967295L, Films.cksum(ByteArray(0)))
+        val lab = java.io.File("../filmlab/lab/films"); val known = Films.known(java.io.File(lab, "shipped.txt").readText()); assertTrue(known.size > 100)
+        val now = lab.listFiles()!!.filter { Films.isFilm(it.name) }.map { Film.read(it.name, it.readBytes())!! }; assertEquals(35, now.size); assertTrue(now.all { Films.cksum(it.bytes) in known })
+        // the films as Filmback for the EOS R once brought them
+        val old = Rig.eosr.files.filterKeys { it.endsWith(".FLM") }.map { (p, b) -> Film.read(p.substringAfterLast('/'), b)!! }.filter { f -> now.any { it.file == f.file } }
+        val better = Films.newer(old, now, known); assertTrue(better.size >= 17, "${better.size}"); assertTrue(better.all { it in now }); assertEquals(emptyList<Film>(), Films.newer(now, now, known))
+        val mine = Film.read(old[0].file, old[0].bytes + "# mine\n".toByteArray())!!; assertEquals(emptyList<Film>(), Films.newer(listOf(mine), now, known))
+    }
+
     @Test fun films() {
         for ((blank, k, hand) in listOf(Triple("exfat-128", Rig.eosr, false), Triple("fat32-1", Rig.five, false), Triple("exfat-8", Rig.eosr, true), Triple("fat32-32", Rig.five, true))) {
             val c = card(blank, if (hand) null else k); if (hand) raw(c) { v -> k.install(v); Flags.write(v, Flags.State.START) }

@@ -45,6 +45,7 @@ class ScreensTest(private val look: String) {
     private var pulse: Pulse? = null
     /** What the card is said to have of a module. */
     private var answer: Version? = null
+    private var sums = emptyList<Long>()
     private var order = emptyList<String>()
     private var two: Result<com.au12.mlm.core.Compare>? = null
     /** The real thing, but for the clock of a job that is only a picture. */
@@ -170,7 +171,7 @@ class ScreensTest(private val look: String) {
         rule.setContent {
             val d = androidx.compose.ui.platform.LocalDensity.current
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, scale.value)) {
-                Room(dark, false) { key(start.value) { Everything(fake.value ?: UiState(), object : Actions { override fun pulse() = pulse; override suspend fun version(module: String) = answer; override suspend fun can(file: String) = app.bench.can(file); override suspend fun compare(a: String, b: String, loose: Boolean) = two; override fun arrange(l: List<com.au12.mlm.core.Film>) { order = l.map { it.name } } }, start.value) } }
+                Room(dark, false) { key(start.value) { Everything(fake.value ?: UiState(), object : Actions { override fun pulse() = pulse; override suspend fun version(module: String) = answer; override suspend fun can(file: String) = app.bench.can(file); override suspend fun compare(a: String, b: String, loose: Boolean) = two; override fun arrange(l: List<com.au12.mlm.core.Film>) { order = l.map { it.name }; sums = l.map { it.sum } } }, start.value) } }
             }
         }
         val some = listOf("adv_int", "arkanoid", "bench", "crop_rec", "deflick", "dual_iso", "ettr", "file_man", "lua", "mlv_lite", "mlv_play", "mlv_snd", "mymod", "silent")
@@ -253,6 +254,11 @@ class ScreensTest(private val look: String) {
         val ship = films("PORTR400", "GOLD200", "EKTAR100", "VELVIA50", "ACROS100", "HP5"); val mine = com.au12.mlm.core.Film.read("NIGHTBUS.FLM", "NAME Night Bus 800\nMAKER Mine\nKIND CINE\nDESC Green tunnels and red lights\nACCENT 30 120 90\nACCENT2 230 60 40\n".toByteArray())!!
         val r = Cameras.byId("R"); val filmed = at.copy(camera = r, mine = r, card = card.copy(filmback = true, installed = OnIt("eosr", "Magic Lantern", 9, 1)))
         look("130-films", "FILMS", filmed.copy(shelf = Shelf(ship.take(4), listOf(mine) + ship.take(4), listOf(mine), ship, 56)), "Put this on the card"); look("131-films-none", "FILMS", none.copy(mine = r, shelf = Shelf(null, emptyList(), listOf(mine), ship, 56)), "Connect a card reader")
+        // newer recipes, only for the film that nobody has changed
+        fun other(f: com.au12.mlm.core.Film, more: String) = com.au12.mlm.core.Film.read(f.file, f.bytes + more.toByteArray())!!
+        val once = other(ship[0], "# once\n"); val then = listOf(once, other(ship[1], "# mine\n")) + ship.subList(2, 4)
+        look("137-films-newer", "FILMS", filmed.copy(shelf = Shelf(then, then, emptyList(), ship, 56, setOf(com.au12.mlm.core.Films.cksum(once.bytes)))), "One film has a newer recipe")
+        rule.onNodeWithText("One film has a newer recipe").performClick(); rule.waitForIdle(); assertEquals(listOf(ship[0].sum, then[1].sum, ship[2].sum, ship[3].sum), sums)
         // sorted with a finger, and with keys
         look("130-films-sort", "FILMS", filmed.copy(shelf = Shelf(ship.take(4), ship.take(4), emptyList(), ship, 56)))
         val grip = rule.onNodeWithContentDescription("Sort Ektar 100, place 3").performScrollTo(); grip.performTouchInput { down(center); repeat(14) { moveBy(androidx.compose.ui.geometry.Offset(0f, -10.dp.toPx())) }; up() }; rule.waitForIdle()

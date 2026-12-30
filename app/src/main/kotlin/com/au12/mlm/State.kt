@@ -216,7 +216,9 @@ val FILMY = setOf("R", "5D")
 data class CardTest(val full: Boolean, val cells: List<Probe.Cell>, val read: Long, val total: Long, val result: Probe.Result? = null)
 
 /** Films: [card]: on the card, in its order. Null: no card was looked at. [draft]: as somebody has put them, not written yet. [own]: on this phone. [most]: a camera reads no more. */
-data class Shelf(val card: List<Film>?, val draft: List<Film>, val own: List<Film>, val shipped: List<Film>, val most: Int) {
+data class Shelf(val card: List<Film>?, val draft: List<Film>, val own: List<Film>, val shipped: List<Film>, val most: Int, /** Films as they once came with Filmback. */ val known: Set<Long> = emptySet()) {
+    /** For films in the draft that nobody has changed: how they come now. */
+    val newer by lazy { com.au12.mlm.core.Films.newer(draft, shipped, known) }
     val changed get() = card != null && card.map { it.file to it.sum } != draft.map { it.file to it.sum }
     /** What could be added. */
     val rest get() = (own + shipped).filter { x -> draft.none { it.file.equals(x.file, true) } }.distinctBy { it.file.uppercase() }

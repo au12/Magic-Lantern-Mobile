@@ -112,7 +112,7 @@ class BenchTest {
         assertTrue(b.ui.value.card!!.good); assertNull(b.ui.value.camera)
         b.camera(Cameras.byId("R")); wait(b, "the choice") { it.busy == null && it.camera == Cameras.byId("R") }
         assertTrue(b.ui.value.card!!.fresh); assertEquals(Mood.READY, b.ui.value.mood)
-        b.fix(); wait(b, "the set-up") { it.done != null }
+        b.fix(); wait(b, "the set-up") { it.done != null && it.busy == null }
         assertEquals("Card set up and verified", b.ui.value.done)
         val v = Opening(Overlay(card)).volume!!
         assertEquals(Flags.State.START, Flags.read(v))

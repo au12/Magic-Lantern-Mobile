@@ -119,6 +119,7 @@ Under *Card health*. It only reads.
 Only for cameras with Filmback: on the first page if the card has it, and in the library if your camera can have it.
 
 - **The list** is the camera's, in its order. Drag the handle, or use the arrow keys on it. *Put this on the card* writes all changes at once. The EOS R reads up to 56 films, the EOS 5D 40.
+- **Newer recipes.** If the app has a newer version of films on the card, one tap at the top takes them over. A film that you have changed stays as it is.
 - **Your own films** stay on the phone when they go off a card. A `.flm` file that you open with *Add a file* is kept there, too.
 - **The film creator** is [Filmback's Film Lab](https://au12.github.io/Filmback/), out of the app and without a network. *Develop* puts photos of the phone on a film, into the gallery album *Film prints*. *Make* has all the knobs, and *Save film* keeps the film and offers to put it on the card. *Camera* is the camera's own program with four photos to try it on. It needs Android System WebView 92 or later.
 - Filmback 0.5.0 for the EOS 5D doesn't know every word of the newer films yet. They look a little different there.

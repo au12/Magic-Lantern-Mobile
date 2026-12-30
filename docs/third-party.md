@@ -5,7 +5,7 @@
 | Magic Lantern 5.130 for the EOS R, by riz and the Magic Lantern team | [source](https://github.com/rizmarino/magiclantern-eosr), commit `07e85fc67fb59e63071d04d144c12ffe4fa06000`, unchanged | GPL 2 or later |
 | Filmback for the EOS R, third test version | [source](https://github.com/au12/Filmback-EOSR), commit `b30c9b1` | GPL 2 or later, films CC BY-SA 4.0 |
 | Filmback for the EOS 5D 0.5.0 | [source](https://github.com/au12/Filmback-5DC) | GPL 2 or later, films CC BY-SA 4.0 |
-| The Film Lab with 35 films, and the engines of both cameras in it | [source](https://github.com/au12/Filmback), commit `9c61efa`. `lab/cameras.json` there says which engines | GPL 2 or later, films CC BY-SA 4.0 |
+| The Film Lab with 35 films, and the engines of both cameras in it | [source](https://github.com/au12/Filmback), commit `3039ded` (0.5.0). `lab/cameras.json` there says which engines | GPL 2 or later, films CC BY-SA 4.0 |
 | Barlow, the letters | [source](https://github.com/jpt/barlow) | [OFL 1.1](OFL-Barlow.txt) |
 | Jetpack Compose and Kotlin | | Apache 2.0 |
 
