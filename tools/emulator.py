@@ -123,7 +123,7 @@ try:
     else:
         time.sleep(60) # until it has settled
         # the film creator, out of the app and without a network
-        tap("Choose your camera"); tap("Search"); adb("shell", "input", "text", "eos%sr"); time.sleep(2); shot("22-search"); tap("EOS R"); tap("Library"); time.sleep(1); shot("23-library"); reach("Film creator")
+        tap("Choose your camera"); tap("Search"); [(adb("shell", "input", "text", c), time.sleep(0.5)) for c in ("e", "o", "s", "r")]; time.sleep(2); shot("22-search"); tap("EOS R"); tap("Library"); time.sleep(1); shot("23-library"); reach("Film creator")
         for n in range(3):
             end = time.time() + 90
             while time.time() < end and not find("Save this print", screen()) and not find("This phone's page viewer", screen()) and adb("shell", "pidof", APP).strip(): time.sleep(1)

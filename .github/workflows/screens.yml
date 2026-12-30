@@ -26,6 +26,7 @@ jobs:
         exclude:
           - {api: 34, part: card}
           - {api: 36, part: card}
+          - {api: 35, part: film} # the whole emulator stops answering when a web page opens in it; not on 34
           - {api: 29, part: "${{ inputs.part == 'film' && 'film' || '-' }}"}
     steps:
       - uses: actions/checkout@v5
