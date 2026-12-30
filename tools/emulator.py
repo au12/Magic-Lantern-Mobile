@@ -49,6 +49,8 @@ def reach(text, times=8):
         if p and p[1] < 1950: break
         swipe()
     tap(text)
+def switch(name):
+    y = see(name)[1]; adb("shell", "input", "tap", "960", str(y)); time.sleep(4)
 try:
     print(adb("install", "-r", apk))
     adb("logcat", "-c"); adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
@@ -77,7 +79,7 @@ try:
         see("Card repaired and verified"); time.sleep(2); shot("07-verified")
         # the card test, the new photos, and the search for a bad module
         tap("Card health"); tap("Test the card"); time.sleep(1); shot("07-test"); tap("Quick test"); see("Nothing wrong was found", 120); time.sleep(1); shot("07-tested"); tap("Back"); tap("Back")
-        tap("Modules"); see("Lua scripts"); tap("Lua scripts"); time.sleep(1); swipe(); see("Replace it with a file"); shot("08-versions"); tap("Back"); reach("Find the module"); tap("Begin"); see("All modules are off"); time.sleep(1); shot("08-hunt")
+        tap("Modules"); see("Lua scripts"); tap("Lua scripts"); time.sleep(1); swipe(); see("Replace it with a file"); shot("08-versions"); tap("Back"); [switch(m) for m in ("Lua scripts", "Benchmarks", "Advanced intervalometer")]; shot("08-on"); reach("Find the module"); tap("Begin"); see("All modules are off"); time.sleep(1); shot("08-hunt")
         for i in range(6):
             if find("Done", screen()): break
             tap("It works now"); time.sleep(4); shot(f"08-hunt-{i + 2}")

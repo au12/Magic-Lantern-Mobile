@@ -250,8 +250,8 @@ private fun speed(b: Long) = "%.1f MB/s".format(b / 1e6)
                     else if (bad) "${count(r.bad, "place")} of 512 bytes can't be read. Copy your photos to the phone, and don't use this card any more. Try a second reader first if you have one."
                     else if (r.stopped) "This is what it had found until then." else if (r.full) "Every place on it was read." else "Samples from all of its parts were read. Only the long test sees every place.", Modifier.padding(top = 2.dp, bottom = 14.dp))
             } else Spacer(Modifier.height(4.dp))
-            Cells(t.cells, if (busy != null) t.cells.indexOfLast { it.speed > 0 || it.bad > 0 } else -1)
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), Arrangement.spacedBy(16.dp)) { Mark(paint.good, "Good"); Mark(paint.lamp, "Slow"); Mark(paint.stop, "Can't be read"); if (busy != null) Mark(paint.line, "To come") }
+            Cells(t.cells, if (busy != null) t.cells.indexOfLast { it.speed > 0 || it.bad > 0 } else -1, !s.practice)
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), Arrangement.spacedBy(16.dp)) { Mark(paint.good, "Good"); if (!s.practice) Mark(paint.lamp, "Slow"); Mark(paint.stop, "Can't be read"); if (busy != null) Mark(paint.line, "To come") }
             if (r != null) {
                 Spacer(Modifier.height(10.dp))
                 if (bad(r)) Sheet { RowItem(Sign.PHOTOS, "Copy the photos to the phone", "Before anything else") { a.openPhotos(); way.open(Page.PHOTOS) } }
@@ -272,14 +272,14 @@ private fun speed(b: Long) = "%.1f MB/s".format(b / 1e6)
 private fun bad(r: Probe.Result) = r.bad > 0 || r.real != null
 @Composable private fun Mark(c: Color, t: String) = Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.padding(end = 6.dp).size(11.dp).background(c, RoundedCornerShape(3.dp))); Small(t) }
 
-@Composable private fun Cells(l: List<Probe.Cell>, at: Int) {
+@Composable private fun Cells(l: List<Probe.Cell>, at: Int, timed: Boolean) {
     val good = paint.good; val slow = paint.lamp; val stop = paint.stop; val line = paint.line; val ink = paint.ink
     val said = "${l.count { it.done }} of ${Probe.CELLS} parts read, ${l.count { it.bad > 0 }} with places that can't be read"
     Canvas(Modifier.fillMaxWidth().widthIn(max = 560.dp).aspectRatio(20 / 5.2f).semantics { contentDescription = said }) {
         val g = 3.dp.toPx(); val w = (size.width - 19 * g) / 20; val h = (size.height - 4 * g) / 5
         for (i in 0 until Probe.CELLS) {
             val c = l.getOrNull(i); val o = Offset((i % 20) * (w + g), (i / 20) * (h + g))
-            drawRoundRect(if (c == null || (!c.done && i != at)) line else if (c.bad > 0) stop else if (c.slow) slow else if (i == at && !c.done) ink else good, o, Size(w, h), CornerRadius(3.dp.toPx()))
+            drawRoundRect(if (c == null || (!c.done && i != at)) line else if (c.bad > 0) stop else if (c.slow && timed) slow else if (i == at && !c.done) ink else good, o, Size(w, h), CornerRadius(3.dp.toPx()))
         }
     }
 }
