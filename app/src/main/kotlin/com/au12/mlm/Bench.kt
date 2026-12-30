@@ -680,7 +680,7 @@ class Bench(private val context: Context, private val record: Record, private va
         state.update { it.copy(modules = Modules(v).list().map { m -> ModuleItem(m.name, m.on, m.size, m.fits, m.missing) }) }
     }
     override fun openModules() { if (state.value.modules == null) job("Reading the modules", quiet = true) { readModules() } }
-    override fun switchModule(name: String, on: Boolean) = change(if (on) "Switching $name on" else "Switching $name off", "switching $name ${if (on) "on" else "off"}", ::readModules) { Modules(it).switch(name, on) }
+    override fun switchModule(name: String, on: Boolean) = change(if (on) "Switching $name on" else "Switching $name off", "switching $name ${if (on) "on" else "off"}", { state.update { it.copy(card = it.card?.copy(installed = now?.let { v -> on(v) })) }; readModules() }) { Modules(it).switch(name, on) }
     override fun removeModule(name: String) = change("Removing $name", "removing $name", { examine(); readModules() }) { OnCard.remove(it, name) }
     override fun addOptional(name: String) {
         val p = state.value.packs?.firstOrNull { it.builtIn && it.camera == state.value.camera?.id && name in it.extras } ?: return

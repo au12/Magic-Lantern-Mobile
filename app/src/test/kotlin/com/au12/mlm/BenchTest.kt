@@ -225,7 +225,7 @@ class BenchTest {
         // one of five hangs the camera
         val five = listOf("adv_int", "arkanoid", "bench", "doom", "lua"); fun on() = Modules(vol()).list().filter { it.on }.map { it.name }.toSet()
         for (m in Modules(vol()).list()) if (m.on != (m.name in five)) { b.openModules(); b.switchModule(m.name, m.name in five); wait(b, m.name) { it.busy == null } }
-        assertEquals(five.toSet(), on()); b.hunt(); wait(b, "all off") { it.busy == null && it.hunt != null }; assertEquals(emptySet<String>(), on())
+        assertEquals(five.toSet(), on()); assertEquals(5, b.ui.value.card!!.installed!!.on); b.hunt(); wait(b, "all off") { it.busy == null && it.hunt != null }; assertEquals(emptySet<String>(), on())
         var n = 0
         while (!b.ui.value.hunt!!.over) {
             assertTrue(n++ < 6)
@@ -233,7 +233,7 @@ class BenchTest {
             s.reader!!.swap(card); wait(b, "the card again") { it.disk != null && it.card == null }; look(); assertNotNull("remembered", b.ui.value.hunt)
             val h = b.ui.value.hunt; b.hunted("doom" in on()); wait(b, "the next") { it.busy == null && it.hunt !== h }; assertNull(b.ui.value.trouble)
         }
-        assertEquals(listOf("doom"), b.ui.value.hunt!!.guilty); assertEquals(five.toSet() - "doom", on()); b.huntOver(false); look(); assertNull(b.ui.value.hunt)
+        assertEquals(listOf("doom"), b.ui.value.hunt!!.guilty); assertEquals(five.toSet() - "doom", on()); assertEquals(4, b.ui.value.card!!.installed!!.on); b.huntOver(false); look(); assertNull(b.ui.value.hunt)
         b.hunt(); wait(b, "all off again") { it.busy == null && it.hunt != null }; b.huntOver(true); wait(b, "all back") { it.busy == null && it.hunt == null }; assertEquals(five.toSet() - "doom", on())
 
         // a good start, and a bad one
