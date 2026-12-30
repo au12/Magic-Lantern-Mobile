@@ -116,7 +116,7 @@ try:
         adb("shell", "am", "start", "-n", f"{APP}/com.au12.mlm.MainActivity"); tap("Back"); tap("Card"); tap("Leave practice"); see("Magic Lantern for your camera")
     else:
         # the film creator, out of the app and without a network
-        tap("Choose your camera"); tap("Search"); adb("shell", "input", "text", "EOS%sR"); time.sleep(1); adb("shell", "input", "keyevent", "4"); tap("EOS R"); tap("Library"); time.sleep(1); shot("23-library"); reach("Film creator")
+        tap("Choose your camera"); tap("Search"); adb("shell", "input", "text", "eos%sr"); time.sleep(2); shot("22-search"); tap("EOS R"); tap("Library"); time.sleep(1); shot("23-library"); reach("Film creator")
         end = time.time() + 90
         while time.time() < end and not find("Save this print", screen()) and not find("This phone's page viewer", screen()): time.sleep(1)
         time.sleep(2); shot("24-lab")
