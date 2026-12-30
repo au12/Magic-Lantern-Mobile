@@ -20,7 +20,8 @@ import com.au12.mlm.core.Pipe
 /** The cable, on Android. The interface is taken away from Android's own driver, so that it leaves the card alone. */
 class AndroidPipe private constructor(
     val device: UsbDevice,
-    private val connection: UsbDeviceConnection,
+    private val manager: UsbManager,
+    @Volatile private var connection: UsbDeviceConnection,
     private val face: UsbInterface,
     private val sender: UsbEndpoint,
     private val receiver: UsbEndpoint,
@@ -41,6 +42,25 @@ class AndroidPipe private constructor(
     override fun clearSend() { connection.controlTransfer(0x02, 1, 0, sender.address, null, 0, 1000) }
     override fun clearReceive() { connection.controlTransfer(0x02, 1, 0, receiver.address, null, 0, 1000) }
     override fun reset() { connection.controlTransfer(0x21, 0xFF, 0, face.id, null, 0, 2000); Thread.sleep(100) }
+    /**
+     * Clearing a halt by hand tells only the reader to count from the beginning, and the phone goes on where it was: each
+     * then takes the other's packets for old ones. Choosing the interface once more is Android's only way to have both start anew.
+     */
+    override fun settle() { connection.setInterface(face) }
+
+    override fun again(): Boolean {
+        if (!alive) return false
+        val old = connection
+        try {
+            old.releaseInterface(face)
+            val c = manager.openDevice(device)
+            if (c != null && c.claimInterface(face, true)) { connection = c; old.close(); return true }
+            c?.close()
+        } catch (_: RuntimeException) {} // it was pulled just now
+        old.claimInterface(face, true)
+        return false
+    }
+
     override fun slots(): Int { val b = ByteArray(1); return if (connection.controlTransfer(0xA1, 0xFE, 0, face.id, b, 1, 1000) == 1) b[0].toInt() else 0 }
 
     fun close() {
@@ -65,7 +85,7 @@ class AndroidPipe private constructor(
             val c = m.openDevice(d) ?: return null
             if (!c.claimInterface(face, true)) { c.close(); return null }
             if (face.alternateSetting != 0) c.setInterface(face)
-            return AndroidPipe(d, c, face, out, back)
+            return AndroidPipe(d, m, c, face, out, back)
         }
     }
 }

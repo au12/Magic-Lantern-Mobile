@@ -18,6 +18,15 @@ class FakeReader(var card: MemoryBlocks?, private val r: Random = Random(1), pri
     var deadAfter = -1L
     var commands = 0L; private set
     var waits: (Int) -> Unit = {}
+    /**
+     * Adam's reader on 2026-12-30: from this command on it only gives wrong answers, and no reset helps. Once it has been let go
+     * and taken again, it keeps silent for [mutters] waits, and then all is well.
+     */
+    var sulksAt = -1L; var mutters = 2; private var sulking = false; private var mute = 0
+    var taken = 0
+    override fun again(): Boolean { taken++; if (sulking) { sulking = false; mute = mutters }; status = -1; pos = 0; halted = false; return true }
+    var rested = 0L
+    override fun rest(ms: Int) { rested += ms }
     private fun late(): Int { waits(patience); return Pipe.LATE }
 
     private fun oops() = trouble > 0 && r.nextInt(trouble) == 0
@@ -25,6 +34,8 @@ class FakeReader(var card: MemoryBlocks?, private val r: Random = Random(1), pri
     override fun send(b: ByteArray, at: Int, n: Int): Int {
         if (!alive) return -1
         if (deadAfter in 0..commands) return late()
+        if (sulksAt in 0..commands) { sulksAt = -1; sulking = true }
+        if (sulking) return n
         if (wedged) return -1
         if (status == -1) {
             if (n == 31) commands++
@@ -72,6 +83,8 @@ class FakeReader(var card: MemoryBlocks?, private val r: Random = Random(1), pri
     override fun receive(b: ByteArray, at: Int, n: Int): Int {
         if (!alive) return -1
         if (deadAfter in 0 until commands) return late()
+        if (sulking) return -1
+        if (mute > 0) { mute--; return late() }
         if (wedged) return -1
         if (halted) return -1
         if (status in 0..1 && !out && pos < data.size) {

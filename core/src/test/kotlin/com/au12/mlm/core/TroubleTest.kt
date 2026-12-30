@@ -40,6 +40,30 @@ class TroubleTest {
         }
     }
 
+    /** The reader loses its way, and no reset helps: it is taken anew, and the check goes on as if nothing had been. */
+    @Test fun sulkingReader() {
+        val n = commands(); val good = Checkup(Cache(broken.copy()), Rig.five)
+        for (k in 0 until n step maxOf(1, n / 60)) for (m in 0..2) {
+            val card = broken.copy(); val w = card.writes
+            val r = plug(card) { f, _ -> f.sulksAt = f.commands + k; f.mutters = m }
+            val up = Checkup(Cache(r.blocks), Rig.five, trace = r.trace)
+            assertEquals(good.photos, up.photos); assertEquals(good.findings.map { it.id }, up.findings.map { it.id }); assertEquals(1, r.fake.taken - (if (m > 0) m else 0), "after $k, $m")
+            assertTrue(r.clock[0] + r.fake.rested < 30_000); assertEquals(w, card.writes)
+        }
+    }
+
+    /** The same while the repair is being written: not one sector is wrong afterwards. */
+    @Test fun sulkingWhileWriting() {
+        for (k in 0 until 40) {
+            val card = broken.copy(); val r = plug(card) { _, _ -> }
+            val f = java.io.File.createTempFile("journal", ""); val j = Checkup(Cache(r.blocks), Rig.five).plan(f, "x")
+            val same = java.io.File.createTempFile("journal", "").also { f.copyTo(it, true) }; val whole = broken.copy(); Journal.read(same)!!.write(whole)
+            r.fake.sulksAt = r.fake.commands + k; r.fake.mutters = k % 3
+            j.write(r.blocks); assertTrue(k > 20 || r.fake.taken > 0)
+            for (s in whole.used + card.used) assertContentEquals(whole.read(s), card.read(s), "sector $s after $k")
+        }
+    }
+
     @Test fun pulledReader() {
         val n = commands()
         for (k in 0 until n step maxOf(1, n / 60)) {

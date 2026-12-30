@@ -9,6 +9,11 @@ interface Pipe {
     fun clearReceive()
     /** The reset of a USB disk ("Bulk-Only Mass Storage Reset"). */
     fun reset()
+    /** After a reset: both ends count their packets from the beginning again. */
+    fun settle() {}
+    /** Lets the reader go and takes it again. False if that wasn't possible, and all is as before. */
+    fun again(): Boolean = false
+    fun rest(ms: Int) = Thread.sleep(ms.toLong())
     /** The highest number of a slot. A reader with one slot says 0. */
     fun slots(): Int
     /** How long to wait for an answer, in milliseconds. */
@@ -38,19 +43,33 @@ class Reader(private val pipe: Pipe, private val log: (String) -> Unit = {}) {
 
     val slots: Int by lazy { pipe.slots().coerceIn(0, 7) + 1 }
 
-    private fun recover() { if (!pipe.alive) throw CardGone(); pipe.reset(); pipe.clearReceive(); pipe.clearSend() }
+    /**
+     * Brings a reader back that has lost its way. A cheap one can need seconds for it, and a fresh start: Adam's
+     * (14cd:1212) came back on 2026-12-30 only after it had been let go and taken again. So the first try is quick, and
+     * from the second on it gets both.
+     */
+    private fun recover(tries: Int) {
+        if (!pipe.alive) throw CardGone()
+        var rest = REST[minOf(tries, REST.size) - 1]
+        while (rest > 0) { pipe.rest(minOf(rest, 250)); rest -= 250; if (!pipe.alive) throw CardGone() }
+        val again = tries > 1 && pipe.again()
+        pipe.reset(); pipe.clearReceive(); pipe.clearSend(); pipe.settle()
+        if (tries > 1) log(if (again) "Took the reader anew, after a rest" else "Reset the reader, after a rest")
+    }
 
     /** One command. [data]: what goes out or comes in. */
     private fun command(slot: Int, cmd: ByteArray, data: ByteArray?, at: Int, n: Int, out: Boolean): Int {
-        var tries = 0
+        var tries = 0; var silent = 0
         while (true) {
-            try { return once(slot, cmd, data, at, n, out) } catch (e: Muddle) {
+            try { return once(slot, cmd, data, at, n, out).also { if (tries > 0) log("The reader answers again") } }
+            catch (e: Refused) { if (tries > 0) log("The reader answers again"); throw e }
+            catch (e: Muddle) {
                 if (!pipe.alive) throw CardGone(cause = e)
-                tries++
+                tries++; if (e.late) silent++
                 log("${if (e.late) "No answer" else "Muddled answer"} (${e.message}), try $tries")
-                // a reader that only gets its answers wrong is worth more tries than one that says nothing
-                if (tries > (if (e.late) 1 else 3)) throw ReaderStuck("The reader has stopped answering. Unplug it, plug it in again, and try once more", e)
-                try { recover() } catch (x: Muddle) { throw ReaderStuck("The reader has stopped answering. Unplug it, plug it in again, and try once more", x) }
+                // each silence takes seconds, a wrong answer none
+                if (silent > 2 || tries > REST.size) throw ReaderStuck("The reader has stopped answering. Unplug it, plug it in again, and try once more", e)
+                recover(tries)
             }
         }
     }
@@ -163,6 +182,8 @@ class Reader(private val pipe: Pipe, private val log: (String) -> Unit = {}) {
     private fun be32(b: ByteArray, o: Int, v: Long) { for (i in 0 until 4) b.p8(o + i, (v ushr (24 - 8 * i)).toInt() and 0xff) }
 
     companion object {
+        /** How long a reader is left alone before each new try, in milliseconds. */
+        private val REST = intArrayOf(0, 300, 1000, 2000, 3000, 4000)
         const val PIECE = 128
         private const val READ = 6000; private const val WRITE = 20_000; private const val SMALL = 4000
     }

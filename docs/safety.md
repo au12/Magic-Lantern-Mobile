@@ -27,4 +27,4 @@ The last twelve changes can be told apart by the card they belong to; the newest
 
 **Zips and bundles from others.** The app looks at what is inside before it keeps one. Files only go into Magic Lantern's and Filmback's own folders, and a file that looks like Canon's firmware is left out. But the app can't know what a program does in the camera: take builds and modules from people you trust.
 
-**Real cards:** one was repaired with 0.2.0, and its photos were out of sight afterwards. 0.2.1 knows that damage and corrects it; so far that was tried on a rebuilt image of the card.
+**Real cards:** one was repaired with 0.2.0, and its photos were out of sight afterwards. 0.2.1 knows that damage and corrects it; so far that was tried on a rebuilt image of the card. On 2026-12-30, 1.3.0 checked the card itself: photos had been taken on it since, so it changes nothing and says to copy both sets with a search. The reader (14cd:1212) stopped answering twice on that day; versions after 1.3.0 bring it back by themselves, tried with a pretend reader that does the same.
