@@ -94,12 +94,11 @@ private val SHOWS = setOf(Page.PHOTOS, Page.MODULES, Page.MODULE, Page.LOG, Page
 @Composable private fun NewsPage(a: Actions, way: Way) = Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = 520.dp).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Stage(Show.ALONE, Act.LOOK, "", Modifier.fillMaxWidth().height(210.dp).padding(top = 12.dp), "A lantern shines through an aperture")
-        Title("New in version 1.2", Modifier.padding(top = 8.dp, bottom = 12.dp).semantics { heading() }, 30, true)
+        Title("New in version 1.3", Modifier.padding(top = 8.dp, bottom = 12.dp).semantics { heading() }, 30, true)
         Sheet {
-            for ((i, x) in listOf(Triple(Sign.MODULES, "Modules under control", "Replace one with a newer file and go back if it was better before. And find the one that makes trouble, in a few starts"),
-                Triple(Sign.TWO, "Logs", "All of them in one file, a look at every file on the card, and what differs between a good start and a bad one"),
-                Triple(Sign.PHOTOS, "New photos", "Copy only those that aren't on the phone yet. Each copy is read back and compared"),
-                Triple(Sign.SPEED, "Card test", "Places that can't be read, how fast it is, and if it is as large as it says")).withIndex()) { if (i > 0) Divider(56); Now(x.first, x.second, x.third) }
+            for ((i, x) in listOf(Triple(Sign.KEEP, "Downloads in the app", "For some cameras, the newest version of an optional module comes with one tap. It is only looked for when you ask"),
+                Triple(Sign.LAMP, "Updates in parts", "See what a newer version would change on the card, and take all of it or a part. Your settings and your own files stay"),
+                Triple(Sign.UNDO, "One tap back", "An update can be undone, and an older version put back the same way")).withIndex()) { if (i > 0) Divider(56); Now(x.first, x.second, x.third) }
         }
     }
     Column(Modifier.widthIn(max = 520.dp).padding(horizontal = 20.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {

@@ -1,5 +1,23 @@
 # Changes
 
+## v1.3.0 — 2026-12-30
+
+The newest Filmback comes straight from GitHub with one tap, and goes on a card whole or in parts. It is no longer packed into the app, so a new one doesn't have to wait for a new app.
+
+**What has been tried:** everything runs in tests with pretend card readers and cards, and the real download ran on Android 10, 14, 15 and 16 in an emulator. No update has been written to a real card yet.
+
+### Added
+
+- **Download the newest.** For the EOS R and the first EOS 5D, under *Get a build* or on Filmback's own page. The app looks only when you tap, and keeps the file only if it matches the checksum that GitHub gives. If something goes wrong, the page says what, and the browser is still another way.
+- **Updates in parts.** Before anything is written you see which version is on the card, which one is in the file, and what would change. Take the program, the films and, on the EOS R, Magic Lantern together or one by one. Your settings, your own and changed films, those you took off, and their order stay. One tap undoes it.
+- **Zips from GitHub are recognized.** Open or share a release of Filmback with the app, also the one with films alone, and it says the version and the camera.
+- **Add Filmback to a card that has Magic Lantern,** on the EOS R, without setting the card up anew.
+
+### Changed
+
+- The app has the permission to use the internet now, for this download only. It sends nothing about you, your phone or your card. The film creator still works without a connection and can't use one.
+- Filmback isn't in the app any more. What you have on a card or saved as a bundle stays as it is. Magic Lantern for the EOS R still comes with the app.
+
 ## v1.2.1 — 2026-12-30
 
 Filmback's films are calmer: every one has the same, standard strength now, in the film creator and on the cards that you fill from the app.

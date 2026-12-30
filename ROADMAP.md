@@ -1,6 +1,6 @@
 # Roadmap
 
-## Next, 1.3
+## Shipped in 1.3
 
 - The newest Filmback from GitHub with one tap, put on a card whole or in parts.
 

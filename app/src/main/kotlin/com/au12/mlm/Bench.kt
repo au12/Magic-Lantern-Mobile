@@ -703,7 +703,7 @@ class Bench(private val context: Context, private val record: Record, private va
                     else if (have != null && Release.compare(have.release, n.version) >= 0) { made(have); failed = false; "The newest one, ${n.version}, is in the library already" }
                     else {
                         state.update { it.copy(fetching = Fetching(camera, n.version, 0, n.size)) }; var shown = 0L
-                        github.get(n, f, { got -> if (got - shown > n.size / 100 || got == n.size) { shown = got; state.update { it.copy(fetching = Fetching(camera, n.version, got, n.size)) } } }) { enough }
+                        github.get(n, f, { got, size -> if (got - shown > size / 100 || got == size) { shown = got; state.update { it.copy(fetching = Fetching(camera, n.version, got, size)) } } }) { enough }
                         val x = library.inspect(f, n.name)
                         if (x !is Incoming.Build || x.pack?.camera != camera || !x.pack!!.filmback) throw Fetch.Trouble("That file isn't a Filmback for this camera. Nothing was kept")
                         made(library.add(f, x)); shelf(); failed = false; null
@@ -1129,7 +1129,7 @@ class Bench(private val context: Context, private val record: Record, private va
 
     companion object {
         /** The version that [ui.NewsPage] is about. Raise it with the page. */
-        private const val NEWS = "1.2"
+        private const val NEWS = "1.3"
         /** What comes with the app. docs/third-party.md says which versions they are. */
         val BUILT_IN = listOf(
             Library.Built("eosr-ml", "eosr.zip", "Magic Lantern", "R", "5.130"),

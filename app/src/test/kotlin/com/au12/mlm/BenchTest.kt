@@ -183,21 +183,25 @@ class BenchTest {
         assertTrue("lost" in said(b, "a short one"))
         for ((g, w) in listOf(github(wrong = true) to "isn't whole", Fetch(1) { throw java.net.UnknownHostException("api") } to "can't be reached", Fetch(1) { throw java.net.SocketTimeoutException() } to "too long", Fetch(1) { throw java.net.SocketException("reset") } to "lost", Fetch(1) { throw javax.net.ssl.SSLHandshakeException("no") } to "safe connection",
             Fetch { Fetch.Answer(403, 0, "".byteInputStream()) } to "too many", Fetch { Fetch.Answer(404, 0, "".byteInputStream()) } to "no release", Fetch { Fetch.Answer(500, 0, "".byteInputStream()) } to "500", Fetch { Fetch.Answer(200, 3, "<ht".byteInputStream()) } to "makes no sense",
-            Fetch { Fetch.Answer(200, 3, "{\"assets\":[]}".byteInputStream()) } to "no file", github(other = true) to "no file")) { val x = Bench(app, app.record, Socket(), g); wait(x, "the library") { it.packs?.size == 2 }; val m = said(x, w); assertTrue("$w: $m", w in m) }
+            Fetch { Fetch.Answer(200, 3, "{\"assets\":[]}".byteInputStream()) } to "no file", github(other = true) to "no file", github(often = true, wrong = true) to "isn't whole")) { val x = Bench(app, app.record, Socket(), g); wait(x, "the library") { it.packs?.size == 2 }; val m = said(x, w); assertTrue("$w: $m", w in m) }
         // somebody changes their mind
         val slow = Bench(app, app.record, Socket(), github(wait = 30)); wait(slow, "the library") { it.packs?.size == 2 }; slow.fetch("R"); wait(slow, "some of it") { (it.fetching?.got ?: 0) > 0 }; slow.stopFetch(); wait(slow, "the end") { it.fetching == null }; assertNull(slow.ui.value.unfetched); assertNull(slow.ui.value.made); assertFalse(java.io.File(app.cacheDir, "fetched").exists())
         // it works, also if the connection drops twice, and the second time there is nothing to do
         val c = Bench(app, app.record, Socket(), github(drops = 2)); wait(c, "the library") { it.packs?.size == 2 }; c.fetch("5D"); wait(c, "it") { it.fetching == null && it.made != null }; val id = c.ui.value.made; c.opened(); assertNull(c.ui.value.message)
         c.fetch("5D"); wait(c, "nothing new") { it.fetching == null && it.made != null }; assertEquals(id, c.ui.value.made); assertTrue("in the library already" in c.ui.value.message!!); assertEquals(3, c.ui.value.packs!!.size); c.delete(id!!); wait(c, "it gone") { it.packs?.size == 2 }
+        // GitHub has had enough questions from this network: its page for people says the same
+        val e = Bench(app, app.record, Socket(), github(often = true)); wait(e, "the library") { it.packs?.size == 2 }; for (x in listOf("R" to "0.1.0", "5D" to "0.6.0")) { e.fetch(x.first); wait(e, "it") { it.fetching == null && it.made != null }; assertEquals(x.second, e.ui.value.packs!!.first { it.id == e.ui.value.made }.release); e.delete(e.ui.value.made!!); e.opened(); wait(e, "it gone") { it.packs?.size == 2 } }
     }
     private val KITS = java.io.File("../core/src/test/kits")
     private fun changes(b: Bench, id: String?): com.au12.mlm.core.Update.Look { var l: com.au12.mlm.core.Update.Look? = null; kotlinx.coroutines.runBlocking { l = b.changes(id) }; return l!! }
-    private fun github(cut: Boolean = false, wrong: Boolean = false, other: Boolean = false, wait: Long = 0, drops: Int = 0): Fetch { var left = drops; return Fetch(1) { link ->
+    private fun github(cut: Boolean = false, wrong: Boolean = false, other: Boolean = false, wait: Long = 0, drops: Int = 0, often: Boolean = false): Fetch { var left = drops; return Fetch(1) { link ->
         if (left-- > 0) throw java.net.SocketException("reset")
         val five = "5DC" in link; val f = java.io.File(KITS, if (five) "5d.zip" else "eosr.zip").readBytes(); val repo = "au12/Filmback-${if (five) "5DC" else "EOSR"}"; val v = if (five) "0.6.0" else "0.1.0"; val n = "Filmback-${if (five) "5DC" else "EOSR"}-$v.zip"
         val sum = java.security.MessageDigest.getInstance("SHA-256").digest(if (wrong) ByteArray(3) else f).joinToString("") { "%02x".format(it) }
         when (link) {
-            "https://api.github.com/repos/$repo/releases/latest" -> """{"tag_name":"v$v","assets":[{"name":"SHA256SUMS","size":9,"browser_download_url":"x"},{"name":"$n","size":${f.size},"digest":"sha256:$sum","browser_download_url":"https://github.com/${if (other) "somebody/else" else repo}/releases/download/v$v/$n"}]}""".let { Fetch.Answer(200, it.length.toLong(), it.byteInputStream()) }
+            "https://github.com/$repo/releases/latest" -> Fetch.Answer(200, 1, "x".byteInputStream(), "https://github.com/$repo/releases/tag/v$v")
+            "https://github.com/$repo/releases/expanded_assets/v$v" -> """<a href="/$repo/releases/download/v$v/$n" rel="nofollow"><span>$n</span></a> <span>sha256:$sum</span> <a href="/$repo/archive/refs/tags/v$v.zip">Source code</a>""".let { Fetch.Answer(200, -1, it.byteInputStream()) }
+            "https://api.github.com/repos/$repo/releases/latest" -> if (often) Fetch.Answer(403, 0, "".byteInputStream()) else """{"tag_name":"v$v","assets":[{"name":"SHA256SUMS","size":9,"browser_download_url":"x"},{"name":"$n","size":${f.size},"digest":"sha256:$sum","browser_download_url":"https://github.com/${if (other) "somebody/else" else repo}/releases/download/v$v/$n"}]}""".let { Fetch.Answer(200, it.length.toLong(), it.byteInputStream()) }
             "https://github.com/$repo/releases/download/v$v/$n" -> Fetch.Answer(200, f.size.toLong(), object : java.io.FilterInputStream((if (cut) f.copyOf(f.size / 2) else f).inputStream()) { override fun read(b: ByteArray, o: Int, l: Int): Int { if (wait > 0) Thread.sleep(wait); return super.read(b, o, l) } })
             else -> throw AssertionError("nobody asked for $link")
         }
