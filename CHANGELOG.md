@@ -1,5 +1,15 @@
 # Changes
 
+## v1.3.1 — 2026-12-30
+
+A card reader that stops in the middle of a job is brought back, and the job goes on.
+
+**What has been tried:** a pretend reader with the same fault, while checking and while writing. If it is enough for the real one that showed it isn't known yet.
+
+### Fixed
+
+- **"The reader has stopped answering".** The app gave up after a third of a second, and a check or a search had to begin again. Now it gives the reader a rest, connects to it anew and goes on at the same place, up to seven times. The log shows each try.
+
 ## v1.3.0 — 2026-12-30
 
 The newest Filmback comes straight from GitHub with one tap, and goes on a card whole or in parts. It is no longer packed into the app, so a new one doesn't have to wait for a new app.
