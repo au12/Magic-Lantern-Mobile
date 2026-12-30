@@ -14,7 +14,7 @@ import java.security.MessageDigest
  * The newest Filmback from its page on GitHub, and the only thing in this app that uses the internet. It asks when somebody
  * taps, and says nothing about the phone, the card or the person.
  */
-class Fetch(private val open: (String) -> Answer = ::web) {
+class Fetch(private val pause: Long = 1500, private val open: (String) -> Answer = ::web) {
     class Answer(val code: Int, val size: Long, val stream: InputStream)
     class Newest(val version: String, val name: String, val size: Long, val link: String, val sum: String?)
     /** [message] is a whole sentence for the person. */
@@ -33,22 +33,35 @@ class Fetch(private val open: (String) -> Answer = ::web) {
     }
 
     /** Writes it to [to], and compares it with what GitHub says about it. [told]: how much is there. [stop]: somebody has changed their mind. */
-    fun get(n: Newest, to: File, told: (Long) -> Unit, stop: () -> Boolean) = ask(n.link) { a ->
+    fun get(n: Newest, to: File, told: (Long) -> Unit, stop: () -> Boolean) = ask(n.link, stop) { a ->
         val sum = MessageDigest.getInstance("SHA-256"); var got = 0L
         a.stream.use { s -> to.outputStream().use { o -> val b = ByteArray(1 shl 16)
             while (true) { if (stop()) throw Trouble(""); val k = s.read(b); if (k < 0) break; got += k; if (got > n.size) break; try { o.write(b, 0, k) } catch (_: IOException) { throw Trouble("The phone has no room left for the download") }; sum.update(b, 0, k); told(got) } } }
+        if (got < n.size) throw IOException("only $got of ${n.size}") // cut off without a word
         if (got != n.size || n.sum != null && n.sum != sum.digest().joinToString("") { "%02x".format(it) }) throw Trouble("The download isn't whole. Nothing was kept. Try again")
     }
 
-    private fun <T> ask(link: String, what: (Answer) -> T): T = try {
-        val a = open(link)
-        when (a.code) { 200 -> what(a); 403, 429 -> throw Trouble("GitHub has had too many questions from this network. Try again in an hour, or use the browser"); 404 -> throw Trouble("There is no release on GitHub yet"); else -> throw Trouble("GitHub doesn't answer as it should (${a.code}). Try again later") }
-    } catch (e: Trouble) { throw e } catch (e: java.net.UnknownHostException) { throw Trouble("GitHub can't be reached. Is the phone on the internet?") }
-    catch (e: javax.net.ssl.SSLException) { throw Trouble("This phone can't make a safe connection to GitHub. Is its date right? If it is, use the browser", e) }
-    catch (e: java.net.SocketTimeoutException) { throw Trouble("GitHub takes too long to answer. Try again") } catch (e: IOException) { throw Trouble("The connection was lost. Try again") }
+    /** A phone's connection drops now and then: [TRIES] times before anybody hears of it. */
+    private fun <T> ask(link: String, stop: () -> Boolean = { false }, what: (Answer) -> T): T {
+        var n = 1
+        while (true) try {
+            val a = open(link)
+            return when (a.code) { 200 -> what(a); 403, 429 -> throw Trouble("GitHub has had too many questions from this network. Try again in an hour, or use the browser"); 404 -> throw Trouble("There is no release on GitHub yet"); else -> throw Trouble("GitHub doesn't answer as it should (${a.code}). Try again later") }
+        } catch (e: Trouble) { throw e } catch (e: IOException) {
+            android.util.Log.w("fetch", "try $n: $e ${e.cause ?: ""}")
+            if (stop()) throw Trouble("")
+            if (n++ >= TRIES || e is javax.net.ssl.SSLHandshakeException) throw Trouble(when (e) {
+                is java.net.UnknownHostException -> "GitHub can't be reached. Is the phone on the internet?"
+                is javax.net.ssl.SSLHandshakeException -> "This phone can't make a safe connection to GitHub. Is its date right? If it is, use the browser"
+                is java.net.SocketTimeoutException -> "GitHub takes too long to answer. Try again"
+                else -> "The connection was lost. Try again" }, e)
+            Thread.sleep(pause)
+        }
+    }
 
     companion object {
         private const val STRANGE = "GitHub's answer makes no sense to this app. Use the browser instead"
+        const val TRIES = 3
         private const val LARGEST = 100_000_000L
         private fun web(link: String): Answer {
             val c = URL(link).openConnection() as HttpURLConnection
