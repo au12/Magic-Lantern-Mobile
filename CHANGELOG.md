@@ -1,5 +1,18 @@
 # Changes
 
+## v1.2.1 — 2026-12-30
+
+Filmback's films are calmer: every one has the same, standard strength now, in the film creator and on the cards that you fill from the app.
+
+### Added
+
+- **Newer recipes for a card.** If films on a card have changed since, one tap on *Films* takes the new ones over. Films that you have changed or made yourself stay as they are.
+
+### Changed
+
+- 17 color films are at standard strength, as in the Film Lab online. Before, they were half as strong again, and Gold 200 and Portra 800 twice as strong.
+- The Filmback that the app puts on a card still brings the films from before. Take the newer ones over on *Films*.
+
 ## v1.2.0 — 2026-12-29
 
 Find out what goes wrong with Magic Lantern, know how good your card is, and, for cameras with Filmback, look after your films and make new ones on the phone.

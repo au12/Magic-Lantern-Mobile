@@ -2,13 +2,10 @@
 
 ## Shipped in 1.2
 
+- 1.2.1: films at one standard strength, and one tap to take newer recipes over to a card.
 - Replacing one module, finding the one that makes trouble, comparing two sets of logs.
 - The card test, copies that are compared with the card, and only the new photos.
 - Filmback's films from the phone, with the film creator in the app.
-
-## In the next version
-
-- All films at the strength of Filmback's films 0.5.0, and one tap to take newer recipes over to a card.
 
 ## Ideas
 
