@@ -5,7 +5,8 @@ apk, out, part = sys.argv[1:]
 os.makedirs(out, exist_ok=True)
 APP = "com.au12.magiclanternmobile"
 def adb(*a, binary=False):
-    r = subprocess.run(["adb", *a], capture_output=True, timeout=120)
+    try: r = subprocess.run(["adb", *a], capture_output=True, timeout=120)
+    except subprocess.TimeoutExpired: print("NO ANSWER to", a); return b"" if binary else ""
     return r.stdout if binary else r.stdout.decode(errors="replace")
 def screen():
     for _ in range(5):
@@ -53,7 +54,8 @@ def switch(name):
     y = see(name)[1]; adb("shell", "input", "tap", "960", str(y)); time.sleep(4)
 try:
     print(adb("install", "-r", apk))
-    adb("logcat", "-c"); adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+    adb("logcat", "-c"); live = open(f"{out}/live.txt", "wb"); subprocess.Popen(["adb", "logcat", "-v", "time"], stdout=live) # what it said last, if the emulator dies
+    adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
     for _ in range(60): # its launcher is slow to come
         if "isn't responding" not in screen(): break
         adb("shell", "input", "keyevent", "4"); time.sleep(2)
