@@ -157,6 +157,7 @@ internal fun label(s: UiState) = (if (s.camera?.medium == Medium.CF) "CF " else 
     if (c?.readable == true && idle && !s.unfinished && !s.released && s.trouble == null) Sheet(rows) {
         val broken = c.issues.any { Part.of(it) == Part.FILES || Part.of(it) == Part.RESTORE } || c.incomplete || c.needsSearch
         if (!c.incomplete && !c.needsSearch) {
+            if (s.hunt != null && c.sound) { RowItem(Sign.SEARCH, "Finding the bad module", huntLine(s.hunt), paint.care) { a.openModules(); way.open(Page.HUNT) }; Divider() }
             val it = c.installed
             RowItem(Sign.LAMP, it?.name ?: "Magic Lantern", if (it == null && !c.lantern) "Not on this card" else if (it == null) "Not whole" else if (c.issues.any { f -> Part.of(f) == Part.INSTALL }) "Files are missing or damaged" else listOfNotNull(s.named?.let { m -> "For ${the(m)}" }, if (c.starts) "starts" else "boot flag not set").joinToString(", "),
                 if (it == null && !c.lantern) null else if (it != null && c.starts && c.issues.none { f -> Part.of(f) == Part.INSTALL }) paint.good else paint.care) { way.open(Page.LANTERN) }
@@ -164,6 +165,9 @@ internal fun label(s: UiState) = (if (s.camera?.medium == Medium.CF) "CF " else 
             if (it != null && it.modules > 0) { RowItem(Sign.MODULES, "Modules", if (c.sound) "${it.on} of ${it.modules} on" else "${it.on} of ${it.modules} on. Repair the card first to change them") { if (c.sound) { a.openModules(); way.open(Page.MODULES) } else way.open(Page.FIX) }; Divider() }
         }
         RowItem(Sign.PHOTOS, "Photos", photos(s, c)) { a.openPhotos(); way.open(Page.PHOTOS) }; Divider()
+        val new = s.photos.orEmpty().filter { !it.copied }
+        if (new.isNotEmpty() && new.size < s.photos!!.size) { RowItem(Sign.KEEP, "Copy the ${count(new.size, "new photo")}", "To the phone, ${size(new.sumOf { it.size })}") { way.open(Page.PHOTOS); a.copy(new.map { it.path }) }; Divider() }
+        if (c.filmback && c.sound) { RowItem(Sign.FILM, "Films", "Add, sort, or make your own") { a.openFilms(); way.open(Page.FILMS) }; Divider() }
         val more = if (broken) "" else if (c.unseen > 0) "${size(c.unseen)} not searched yet" else if (c.spare > 0) "${size(c.spare)} can be freed" else if (c.older > 0) "deleted photos can be put back" else "${size(c.free)} free"
         RowItem(Sign.DOCTOR, "Card health", if (c.incomplete) "Can't be read completely" else if (c.needsSearch) "Needs a search first" else if (broken) "Needs a repair" else "In order, $more", if (broken) paint.care else null) { way.open(Page.CARD) }
     }
@@ -229,6 +233,7 @@ private fun photos(s: UiState, c: CardInfo): String {
     Group("What can be done")
     Sheet {
         RowItem(Sign.FIX, "Review", if (c.issues.isEmpty()) "No problems. What else can be repaired or freed" else "${count(c.issues.size, "problem")} found") { way.open(Page.FIX) }; Divider()
+        RowItem(Sign.SPEED, "Test the card", "Places that can't be read, its speed, its real size. Only reads") { way.open(Page.TEST) }; Divider()
         RowItem(Sign.SEARCH, "Check it again", "Only reads") { way.tab(Tab.CARD); a.check() }; Divider()
         RowItem(Sign.PHOTOS, "Search for deleted photos", "Reads the whole card, and copies what it finds to the phone") { way.open(Page.PHOTOS); a.rescue() }
         if (s.undo != null) { Divider(); RowItem(Sign.UNDO, "Undo the last change", s.undo.replaceFirstChar { it.uppercase() }) { way.tab(Tab.CARD); a.undo() } }
@@ -261,6 +266,7 @@ private fun photos(s: UiState, c: CardInfo): String {
             Divider(); RowItem(Sign.CAMERA, "In the camera", if (s.camera?.id in s.ran) "It has started from a card before" else "What to do there, once") { way.open(Page.FINISH) }
             Divider(); RowItem(Sign.DOCTOR, "It doesn't start", "The app looks for the reason") { way.open(Page.START) }
             Divider(); LogsRow(s, way)
+            if (c.filmback && c.sound) { Divider(); RowItem(Sign.FILM, "Films", "Add, sort, or make your own") { a.openFilms(); way.open(Page.FILMS) } }
             Divider(); if (naming) SaveCard(s, a) { naming = false } else RowItem(Sign.BUNDLE, "Save it in the library", "As a bundle, for this or another card", end = Sign.DOWN) { naming = true }
             if (program(c) == "Filmback") { Divider(); FilmReport(s, a) }
         }

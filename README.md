@@ -20,9 +20,12 @@
 - **Manages the card:** modules on, off, added and removed, with [optional ones](docs/using.md#modules) for cameras that can have them; replace a build, go back to an older one, or take Magic Lantern off; save its settings and put them back.
 - **Finds out why it doesn't start.** The app goes through everything a camera needs, one by one, puts right what it can, reads Magic Lantern's crash logs, and can switch all modules off for a try.
 - **Shows logs.** Everything that Magic Lantern and its modules have written on the card, to read, to search and to save as one zip, and [every other file](docs/using.md#logs-and-files) too.
+- **Finds a bad module.** It [halves them](docs/using.md#modules) until one is left, compares the logs of a good and a bad start, and swaps one module for a newer build, with the old one kept.
+- **Tests the card:** places that can't be read, how fast it reads, and whether its size is real. It [only reads](docs/using.md#card-test).
 - **Explains it.** *Learn* has what Magic Lantern is, first steps in the camera, what each module does, and what to do when it hangs. It works without a connection.
 - **Repairs cards,** if you ever need it: also what Android does to a camera card. [How it repairs](docs/repair.md)
-- **Copies photos** to the phone, and searches a card for deleted ones.
+- **Copies photos** to the phone, only the new ones if you like. It reads each copy back and compares it. It can search a card for deleted photos, too.
+- **Films, for cameras with Filmback:** sort them, add your own, and [make new ones](docs/using.md#films) with the film creator, in the app and without a connection.
 - **Never touches a photo.** It proves that before it writes, shows the plan first, reads back what it wrote, and can undo it. [Safety](docs/safety.md)
 
 ## What you need

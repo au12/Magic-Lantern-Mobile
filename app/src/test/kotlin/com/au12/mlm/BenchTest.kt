@@ -199,6 +199,64 @@ class BenchTest {
         b.saveFile("ML/LOGS/GONE.LOG", false, true); wait(b, "the refusal") { it.busy == null }; assertNotNull(b.ui.value.trouble)
     }
 
+    /** A module replaced and put back, the bad one found, two sets of logs, a card test, new photos, and the shelf of films. */
+    @Test fun tools() {
+        val s = Socket(); val b = Bench(app, app.record, s); val card = Practice.card(kit(), false); val before = photos(card)
+        fun vol() = Opening(Overlay(card)).volume!!
+        fun put(name: String, text: String) { val o = Overlay(card); val v = Opening(o).volume!!; v.write(name, text.toByteArray()); v.finish(); for (c in o.changes()) card.write(c.lba, c.count, c.data) }
+        fun <T> now(what: suspend () -> T?): T { var x: T? = null; val end = System.currentTimeMillis() + 20_000; while (x == null) { assertTrue(System.currentTimeMillis() < end); shadowOf(Looper.getMainLooper()).idle(); x = kotlinx.coroutines.runBlocking { what() }; Thread.sleep(5) }; return x }
+        fun look() { b.check(); wait(b, "the check") { it.card != null && it.busy == null }; assertNull(b.ui.value.trouble) }
+        put("ML/LOGS/A.LOG", "start\nall well\n1234 done\n")
+        s.ok = true; s.plug(FakeReader(card)); wait(b, "the card") { it.disk != null }; look()
+        if (!b.ui.value.card!!.sound || !b.ui.value.card!!.good) { b.fix(); wait(b, "a card in order") { it.busy == null && it.card?.good == true } }
+        assertTrue("known without asking", b.ui.value.photos!!.size == before.size)
+        val was = vol().let { it.bytes(it.find("ML/modules/lua.mo")!!) }
+
+        // another version comes from the browser. Both are shown first
+        val other = vol().let { it.bytes(it.find("ML/modules/bench.mo")!!) }; val f = java.io.File.createTempFile("lua", ".mo").also { it.writeBytes(other) }
+        b.file(CARD); b.arrived(listOf(android.net.Uri.fromFile(f) to "lua (1).mo"), false); wait(b, "the module") { it.arrival != null && it.shelving == null }
+        assertEquals("lua", b.ui.value.arrival!!.name); repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }; assertNotNull("not by itself", b.ui.value.arrival)
+        assertEquals(was.size.toLong(), now { b.version("lua") }.size); assertEquals(0L, now { b.version("nothere") }.size)
+        b.keep(null, CARD); wait(b, "the new one") { it.busy == null && it.kept.size == 1 }; assertArrayEquals(other, vol().let { it.bytes(it.find("ML/modules/lua.mo")!!) }); assertNull(b.ui.value.trouble)
+        look(); assertTrue("it is the person's own now", b.ui.value.card!!.good)
+        b.putBack(b.ui.value.kept[0].id); wait(b, "the old one") { it.busy == null && it.kept.size == 2 }; assertArrayEquals(was, vol().let { it.bytes(it.find("ML/modules/lua.mo")!!) })
+        for (k in b.ui.value.kept) b.dropKept(k.id); assertEquals(0, b.ui.value.kept.size)
+
+        // one of five hangs the camera
+        val five = listOf("adv_int", "arkanoid", "bench", "doom", "lua"); fun on() = Modules(vol()).list().filter { it.on }.map { it.name }.toSet()
+        for (m in Modules(vol()).list()) if (m.on != (m.name in five)) { b.openModules(); b.switchModule(m.name, m.name in five); wait(b, m.name) { it.busy == null } }
+        assertEquals(five.toSet(), on()); b.hunt(); wait(b, "all off") { it.busy == null && it.hunt != null }; assertEquals(emptySet<String>(), on())
+        var n = 0
+        while (!b.ui.value.hunt!!.over) {
+            assertTrue(n++ < 6)
+            // the camera had the card in between
+            s.reader!!.swap(card); wait(b, "the card again") { it.disk != null && it.card == null }; look(); assertNotNull("remembered", b.ui.value.hunt)
+            val h = b.ui.value.hunt; b.hunted("doom" in on()); wait(b, "the next") { it.busy == null && it.hunt !== h }; assertNull(b.ui.value.trouble)
+        }
+        assertEquals(listOf("doom"), b.ui.value.hunt!!.guilty); assertEquals(five.toSet() - "doom", on()); b.huntOver(false); look(); assertNull(b.ui.value.hunt)
+        b.hunt(); wait(b, "all off again") { it.busy == null && it.hunt != null }; b.huntOver(true); wait(b, "all back") { it.busy == null && it.hunt == null }; assertEquals(five.toSet() - "doom", on())
+
+        // a good start, and a bad one
+        b.keepLogs("Good"); wait(b, "the logs") { it.busy == null && it.sets.size == 1 }; assertEquals("Good", b.ui.value.sets[0].name)
+        put("ML/LOGS/A.LOG", "start\nerror 7\n9876 done\n"); s.reader!!.swap(card); wait(b, "the card with a bad log") { it.disk != null && it.card == null }
+        val c = now { b.compare(b.ui.value.sets[0].id, CARD, true) }.getOrThrow(); val p = c.logs.single { it.name == "A.LOG" }; assertEquals(1, p.less); assertEquals(1, p.more); assertTrue(c.settings.isEmpty())
+        assertEquals(1, c.logs.count { !it.same }); b.dropLogs(b.ui.value.sets[0].id); assertEquals(0, b.ui.value.sets.size); look()
+
+        // the test only reads
+        val written = card.writes; b.test(false); wait(b, "the test") { it.busy == null && it.test?.result != null }
+        val r = b.ui.value.test!!.result!!; assertTrue(r.good); assertEquals(100, r.cells.count { it.done }); assertEquals(written, card.writes); assertNotNull("still checked", b.ui.value.card)
+
+        // films: the last goes first, one goes, one's own comes
+        assertTrue(b.ui.value.filmy); b.openFilms(); wait(b, "the films") { it.busy == null && it.shelf?.card != null }; val all = b.ui.value.shelf!!.card!!; assertTrue(all.size > 30); assertEquals(56, b.ui.value.shelf!!.most)
+        b.keepFilm("NAME My Night 800\nKIND CINE\n".toByteArray(), "MYNIGHT8.FLM", "", ByteArray(0)); wait(b, "my film") { it.developed != null }
+        assertEquals("MYNIGHT8.FLM", b.ui.value.shelf!!.draft[0].file); assertTrue(b.ui.value.shelf!!.changed)
+        val want = listOf(all.last(), b.ui.value.shelf!!.draft[0]) + all.drop(1).dropLast(1); b.arrange(want); b.writeFilms(); wait(b, "the shelf") { it.busy == null && it.shelf?.changed == false }
+        assertNull(b.ui.value.trouble); assertEquals(want.map { it.file }, Films.list(vol()).map { it.file }); look(); assertTrue("no repair brings it back", b.ui.value.card!!.good)
+        b.openFilms(); wait(b, "the films again") { it.busy == null && it.shelf?.card != null }; b.dropFilm("MYNIGHT8.FLM"); b.arrange(b.ui.value.shelf!!.draft.drop(2)); b.writeFilms(); wait(b, "the shelf without them") { it.busy == null && it.shelf?.changed == false }
+        assertEquals("taken off the card, kept on the phone", listOf("MYNIGHT8.FLM"), b.ui.value.shelf!!.own.map { it.file })
+        assertEquals("no photo was touched", before, photos(card)); assertEquals(app.assets.list("lab/films")!!.count { it.endsWith(".FLM") }, app.assets.list("lab/cans")!!.size)
+    }
+
     /** The camera is chosen once, and the card has the last word. */
     @Test fun myCamera() {
         val s = Socket(); val b = Bench(app, app.record, s); wait(b, "the library") { it.packs?.size == 4 }

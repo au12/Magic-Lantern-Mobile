@@ -177,6 +177,13 @@ class Modules(private val v: Volume) {
         return unfit(data(all) + ("" to data), symbols(all))[""].orEmpty()
     }
 
+    /** Which modules need which others: a function that one asks for, and only another module has. */
+    fun needs(): Map<String, Set<String>> {
+        val all = v.list(folder ?: return emptyMap()).nodes.filter { !it.dir }
+        val elf = data(all).mapValues { elf(it.value) }; val names = symbols(all).orEmpty()
+        return elf.mapValues { (m, e) -> e?.wanted.orEmpty().filter { it !in names }.mapNotNullTo(LinkedHashSet()) { f -> elf.entries.firstOrNull { it.key != m && f in it.value?.given.orEmpty() }?.key } }
+    }
+
     fun switch(name: String, on: Boolean) {
         val path = "${settings()}/$name.en"
         val have = v.find(path)

@@ -101,7 +101,8 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
         if (f.length() > MOST) return Incoming.No("“$name” is too large to be Magic Lantern")
         if (head.be32(0) == 0x7F454C46L) {
             if (f.length() > MODULE) return Incoming.No("“$name” is too large for a module")
-            val n = short(name).filter { it.isLetterOrDigit() || it == '_' }
+            // a second download is called “mfnec (1).mo”, or “mfnec-1.mo”
+            val n = short(name).replace(Regex("\\s*(\\(\\d+\\)|-\\d+)$"), "").filter { it.isLetterOrDigit() || it == '_' }
             return if (!Modules.isModule(f.readBytes())) Incoming.No("“$name” isn't a module for these cameras") else if (n.length !in 1..8) Incoming.No("A module's name has 8 letters at the most") else Incoming.Module(n, f.readBytes())
         }
         if (head.be32(0) != 0x504B0304L) return Incoming.No("“$name” is neither a zip nor a module, so the app can't use it")

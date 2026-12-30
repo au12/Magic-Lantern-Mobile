@@ -1,0 +1,61 @@
+{
+ "5dc": {
+  "version": "0.5.0",
+  "api": 1,
+  "id": "5dc",
+  "name": "EOS 5D",
+  "models": [
+   "Canon EOS 5D"
+  ],
+  "raw": "CR2",
+  "sizes": [
+   {
+    "name": "Full",
+    "w": 4368,
+    "h": 2912,
+    "seconds": 18
+   }
+  ],
+  "needs": {
+   "LAYERS": "0.6.0"
+  },
+  "page": "https://github.com/au12/Filmback-5DC",
+  "at": "cameras/5dc-b606ae42/",
+  "release": null
+ },
+ "eosr": {
+  "version": "0.1.0",
+  "api": 1,
+  "id": "eosr",
+  "name": "EOS R",
+  "models": [
+   "Canon EOS R"
+  ],
+  "raw": "CR3",
+  "sizes": [
+   {
+    "name": "Full",
+    "w": 6720,
+    "h": 4480,
+    "seconds": 28
+   },
+   {
+    "name": "Phone",
+    "w": 1620,
+    "h": 1080,
+    "seconds": 5
+   },
+   {
+    "name": "Half",
+    "w": 3360,
+    "h": 2240,
+    "seconds": 20
+   }
+  ],
+  "try": true,
+  "needs": {},
+  "page": "https://github.com/au12/Filmback-EOSR",
+  "at": "cameras/eosr-fc96ca9c/",
+  "release": null
+ }
+}

@@ -33,12 +33,12 @@ import java.util.Date
 /** The way to the logs, from wherever somebody looks for them. */
 @Composable internal fun LogsRow(s: UiState, way: Way) = RowItem(Sign.FOLDER, "Logs and files", if (s.disk == null) "Of Magic Lantern and its modules. Needs a card in the reader" else "Read and save what is on the card") { way.open(if (s.disk == null) Page.CONNECT else Page.LOGS) }
 
-private fun day(t: Long) = if (t <= 0) "" else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(t))
-private fun exact(b: Long) = if (b < 10_000) count(b.toInt(), "byte") else size(b)
+internal fun day(t: Long) = if (t <= 0) "" else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(t))
+internal fun exact(b: Long) = if (b < 10_000) count(b.toInt(), "byte") else size(b)
 private fun line(vararg x: String) = x.filter { it.isNotEmpty() }.joinToString(", ")
 
 /** Asks again when a job is over, because then the card may be another one. */
-@Composable private fun <T> asked(s: UiState, vararg key: Any?, ask: suspend () -> T?): T? {
+@Composable internal fun <T> asked(s: UiState, vararg key: Any?, ask: suspend () -> T?): T? {
     var got by remember(*key) { mutableStateOf<T?>(null) }
     LaunchedEffect(s.busy == null, s.disk, *key) { if (s.busy == null) ask()?.let { got = it } }
     return got
@@ -74,6 +74,8 @@ private fun line(vararg x: String) = x.filter { it.isNotEmpty() }.joinToString("
             }
         }
         if (l != null && !all && l.files.size > 12) Quiet("Show all ${l.files.size}", color = amber()) { all = true }
+        Spacer(Modifier.height(14.dp))
+        Sheet { RowItem(Sign.TWO, "Compare two sets of logs", "A good start with a bad one: only what differs") { way.open(Page.COMPARE) } }
         What("What is in a log?", "logs", way, Modifier.padding(top = 6.dp))
     }
 }
@@ -163,4 +165,4 @@ private val TROUBLE = Regex("(?i)\\b(err(or)?|fail(ed|ure)?|assert|crash|panic|e
     }
 }
 
-@Composable private fun Mono11(t: String, color: Color, modifier: Modifier = Modifier) = Text(t, modifier, color = color, fontFamily = Mono, fontSize = 12.sp, lineHeight = 17.sp)
+@Composable internal fun Mono11(t: String, color: Color, modifier: Modifier = Modifier) = Text(t, modifier, color = color, fontFamily = Mono, fontSize = 12.sp, lineHeight = 17.sp)

@@ -68,7 +68,8 @@ import java.util.Date
             if (s.resting.isEmpty()) RowItem(Sign.MODULES, "Switch all modules off", if (c?.installed?.on == 0) "They are all off already" else "If it starts then, one of them is the reason") { if (idle && c?.installed?.on != 0) a.safe(true) }
             else RowItem(Sign.MODULES, "Switch the same ones on again", s.resting.joinToString { plain(it) }) { if (idle) a.safe(false) }
         }
-        if (s.resting.isNotEmpty()) Small("All modules are off now. Try the card in the camera. If it starts, switch them on one by one to find the one that stops it.", Modifier.padding(4.dp, 8.dp))
+        if (s.resting.isEmpty() && (c?.installed?.on ?: 0) > 0 || s.hunt != null) { Spacer(Modifier.height(8.dp)); Sheet { RowItem(Sign.SEARCH, "Find the module that makes trouble", if (s.hunt != null) huntLine(s.hunt) else "The app switches half of them, you try the camera, until one is left", if (s.hunt != null) paint.care else null) { a.openModules(); way.open(Page.HUNT) } } }
+        if (s.resting.isNotEmpty()) Small("All modules are off now. Try the card in the camera. If it starts, one of them is the reason. Switch them on again, and let the app find out which.", Modifier.padding(4.dp, 8.dp))
     }
     Group("What the camera has written down")
     Sheet { LogsRow(s, way) }

@@ -51,6 +51,8 @@ For whoever looks for a mistake in Magic Lantern or in a module of their own. It
 
 Nothing can be deleted or changed there.
 
+**Compare two sets of logs** shows what differs between a good start and a bad one. Keep the logs of a card on the phone under a name, and later choose two sets, or one and the card in the reader. The page lists the logs that aren't the same, the modules that are on, off or another version, and every setting that has changed. A tap on a log shows its lines: `−` is only in the first, `+` only in the second. Times and memory addresses don't count unless you want them to. Kept logs stay exact, with names and serial numbers, and never leave the phone.
+
 ## Learn
 
 A small book about Magic Lantern, inside the app: start here, in the camera, what you can do with it, when something is wrong, and every module in plain words.
@@ -89,13 +91,37 @@ The words on the left: `STEP` something new begins, `SCAN` how far it is, `FOUND
 
 Everything on the card, newest first. The button copies all that aren't on the phone yet; tap photos to pick some. They go to the gallery, album *Camera card*, raws as they are. Most Androids don't know what a CR3 is and keep it out of the gallery; those go to the downloads, into a folder of the same name.
 
+Each copy is read back from the phone and compared with what came off the card. A copy that isn't the same is made once more, and if that fails, too, it is thrown away and the app says so. The app remembers by name, size and time which photos it has copied. If only some are new, the page opens with those, and the first page has a button for them.
+
 **Search for deleted photos** reads the whole card and copies what it finds to the phone. 128 GB take half an hour or more, depending on the reader. Use it before new photos are taken on the card.
 
 ## Modules
 
 Every module on the card, with a switch. **Add a module** takes a `.mo` file from the phone. The app compares what it asks for with what the Magic Lantern on the card has, and tells you if they don't fit.
 
+A module's page also has its **versions**. *Replace it with a file* takes a newer `.mo`, shows both with what they say about themselves (version, build date, size, CRC), and swaps them when you tap. The switch stays as it was. The old one is kept on the phone, up to five of each module, and can be put back. Opening or sharing a `.mo` with the app does the same. A module you have replaced is yours: checking the card doesn't call it damaged.
+
+**Find the module that makes trouble** halves them. First all are off. You try the camera, put the card back, check it, and say if it still goes wrong. With each answer the app switches other ones on, until one is left: 8 modules take five starts at most, 16 take six. The search is kept with the card, so it can go on another day. At the end all but the bad one are on again. If it goes wrong with all of them off, no module is the reason.
+
 **Optional**, at the end of the page, has modules that the app brings along for your camera and that aren't on the card. Tap one to read what it does, and *Put it on the card* to add it. Now that is [Filmback](https://github.com/au12/Filmback-EOSR) for the EOS R, which develops film-like prints in the camera. Take it off again on the same page; what it has made stays. A zip of Filmback's own works like any other build, too. The first EOS 5D has [one that starts by itself](https://github.com/au12/Filmback-5DC), in its library.
+
+## Card test
+
+Under *Card health*. It only reads.
+
+- **Quick test**: samples from a hundred parts of the card, about 200 MB. **Read all of it** looks at every place and takes as long as the reader needs.
+- **Places that can't be read**, and the files that lie there.
+- **Reading speed**, in the middle and of the slowest part, beside what raw video asks for. A card writes slower than it reads, and a slow reader hides a fast card. The real number comes from the module Benchmarks in the camera.
+- **Its real size.** Counterfeit cards often begin again at their real end. The app looks for that at 1, 2, 4 GB and so on. There may be others that it doesn't find.
+
+## Films
+
+Only for cameras with Filmback: on the first page if the card has it, and in the library if your camera can have it.
+
+- **The list** is the camera's, in its order. Drag the handle, or use the arrow keys on it. *Put this on the card* writes all changes at once. The EOS R reads up to 56 films, the EOS 5D 40.
+- **Your own films** stay on the phone when they go off a card. A `.flm` file that you open with *Add a file* is kept there, too.
+- **The film creator** is [Filmback's Film Lab](https://au12.github.io/Filmback/), out of the app and without a network. *Develop* puts photos of the phone on a film, into the gallery album *Film prints*. *Make* has all the knobs, and *Save film* keeps the film and offers to put it on the card. *Camera* is the camera's own program with four photos to try it on. It needs Android System WebView 92 or later.
+- Filmback 0.5.0 for the EOS 5D doesn't know every word of the newer films yet. They look a little different there.
 
 ## Settings
 

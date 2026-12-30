@@ -48,6 +48,10 @@ internal fun about(p: Pack) = listOf(if (p.version != null && !p.name.contains(p
             if (builds.isEmpty()) Small(if (s.packs == null) "One moment" else "None yet. Get one below.", Modifier.padding(16.dp))
         }
         What("What are builds and bundles?", "builds", way, Modifier.padding(top = 6.dp))
+        if (s.filmy) {
+            Group("Films for Filmback")
+            Sheet { RowItem(Sign.FILM, "Films", "What is on the card, and what could be") { a.openFilms(); way.open(Page.FILMS) }; Divider(); RowItem(Sign.PEN, "Film creator", "Make a film of your own, try it on your photos") { a.develop(null); way.open(Page.LAB) } }
+        }
         Group("Add")
         Sheet {
             RowItem(Sign.OUT, "Get a build", "From the makers' page, for your camera") { way.open(Page.GET) }; Divider()
@@ -135,13 +139,17 @@ private enum class Ask { NAME, COPY, SHARE, DELETE }
     val idle = s.shelving == null
     var cam by remember(x) { mutableStateOf<CameraModel?>(null) }
     var pick by remember(x) { mutableStateOf<String?>(null) }
+    // what is on the card now, if it is a module that is there already
+    val there = if (x.kind == Arrival.Kind.MODULE && s.disk != null) asked(s, x) { a.version(x.name) } else null
+    val has = there != null && there.size > 0; val same = has && there!!.sum == x.version?.sum && there.size == x.version.size
     val title = when (x.kind) { Arrival.Kind.BUILD -> if (x.have) "Already in the library" else "A build"; Arrival.Kind.BUNDLE -> if (x.have) "Already in the library" else "A bundle"; Arrival.Kind.MODULE -> "A module"; Arrival.Kind.NO -> "This can't be used" }
+    val swaps = has && pick == CARD
     val onCard = s.card?.lantern == true && s.card.sound && s.card.installed?.modules != 0
     Sub(title, a::discard, foot = {
         when (x.kind) {
             Arrival.Kind.BUILD -> if (x.have) Big("OK", Modifier.fillMaxWidth()) { a.discard() } else Big(s.shelving ?: "Keep it in the library", Modifier.fillMaxWidth(), enabled = idle && (x.pack != null || cam != null)) { a.keep(cam) }
             Arrival.Kind.BUNDLE -> if (x.have) Big("OK", Modifier.fillMaxWidth()) { a.discard() } else Big(s.shelving ?: "Keep it in the library", Modifier.fillMaxWidth(), enabled = idle) { a.keep() }
-            Arrival.Kind.MODULE -> Big(s.shelving ?: "Add it", Modifier.fillMaxWidth(), enabled = idle && pick != null) { a.keep(null, pick) }
+            Arrival.Kind.MODULE -> Big(s.shelving ?: if (swaps) "Replace it on the card" else "Add it", Modifier.fillMaxWidth(), enabled = idle && pick != null && !(swaps && same)) { a.keep(null, pick) }
             Arrival.Kind.NO -> Big("Choose another file", Modifier.fillMaxWidth()) { a.discard(); a.file(null) }
         }
         if (!x.have) Quiet(if (x.kind == Arrival.Kind.NO) "Close" else "Don't keep it", Modifier.fillMaxWidth()) { a.discard() }
@@ -168,6 +176,13 @@ private enum class Ask { NAME, COPY, SHARE, DELETE }
             Arrival.Kind.MODULE -> {
                 Body("${below(x.name).ifEmpty { "${x.name}.mo" }.trimEnd('.')}. A module only works with the Magic Lantern that it was made for.", Modifier.padding(bottom = 6.dp))
                 val into = s.packs.orEmpty().filter { it.bundle }
+                if (has) {
+                    Group("Two versions")
+                    Sheet { VersionLines("On the card now", there!!, if (there.on) "Switched on" else "Switched off"); Divider(16); VersionLines("The new file", x.version!!, if (same) "The very same file" else null) }
+                    Small(if (same) "There is nothing to replace." else "The one from the card is kept on this phone. You can put it back from the module's page.", Modifier.padding(4.dp, 10.dp))
+                }
+                LaunchedEffect(onCard) { if (onCard && pick == null) pick = CARD }
+                if (s.disk != null && s.card == null) { Spacer(Modifier.height(8.dp)); Sheet { RowItem(Sign.CARD, "Check the card", "Then the module can go straight onto it") { a.check() } } }
                 Group("Where to")
                 if (!onCard && into.isEmpty()) Body("There is no bundle yet, and no card with Magic Lantern in the reader. Make a bundle from a build first, or check a card.")
                 else Sheet {

@@ -9,6 +9,7 @@
 - **No formatting.** Adam asked for repairs "without formatting or wiping any data". An app that can't format can't do it by accident.
 - **No internet permission.** What goes on a card is in the app.
 - **Never commit Canon's code,** a real camera's raw, or a report with somebody's names or serial numbers.
+- **`filmlab/lab` is never changed by hand.** `tools/filmlab.py` makes it out of au12/Filmback; what has to differ in the app is a line in there.
 - **The kits stay as they were built.** A new one replaces the whole zip, and `docs/third-party.md` says which commit it is. Films are changed in au12/Filmback, Filmback in its camera's repository.
 
 ## How it should stay
@@ -34,6 +35,8 @@ On 2026-12-28, after trying 0.1.0: "technical options on what the user chooses t
 - Filmback is an optional module at the end of *Modules*, "not to be prominent in the app". `Pack.extras` says which builds can have it.
 - Settings are one short list, each line with how things stand.
 - *Logs and files* (`Files.kt`) only reads, and works before a check. Nothing is deleted there: what is on a card and isn't the app's stays. What is shared leaves out names and serial numbers unless somebody turns that off. Adam wants it for debugging modules (2026-12-29).
+- Of 1.2, ordered by Adam on 2026-12-29: swap a module, find the bad one, compare logs, card test, only new photos, film shelf with the film creator. The card test never writes, and says that it can't measure writing. A module that goes is kept on the phone. Films are shown only if the camera or the card has Filmback (`UiState.filmy`).
+- A copied photo counts only after it was read back and compared.
 - `Learn.kt` says only what is known. What is true for some cameras only, says so.
 - A new kind of damage gets a case in `DamageTest` first, then its repair.
 - `Bench` with the pretend reader (`BenchTest`) is the only way to try the whole app without a phone. When a real reader does something new, teach `FakeReader` first.

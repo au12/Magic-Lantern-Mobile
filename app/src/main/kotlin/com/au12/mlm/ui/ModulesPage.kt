@@ -27,6 +27,10 @@ import com.au12.mlm.*
         Group("Optional")
         Sheet { more.forEachIndexed { i, m -> if (i > 0) Divider(16); ModuleLine(m, null, { way.open(Page.MODULE, "$m@$CARD") }) { Small("Not on the card", Modifier.padding(end = 8.dp)); SignIcon(Sign.NEXT, paint.quiet, 16) } } }
     }
+    if (list.any { it.on } || s.hunt != null) {
+        Group("When something goes wrong")
+        Sheet { RowItem(Sign.SEARCH, if (s.hunt == null) "Find the module that makes trouble" else "Finding the bad module", if (s.hunt == null) "The app switches, you try it in the camera" else huntLine(s.hunt), if (s.hunt == null) null else paint.care) { way.open(Page.HUNT) } }
+    }
 }
 
 /** A module with its switch at the end. [wrong]: why it won't load. */

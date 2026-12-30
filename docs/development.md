@@ -12,6 +12,8 @@
   - `Reader.kt`: the USB card reader. `Practice.kt`: the practice card.
   - `src/fake`: a card reader as a program, for the tests.
 - `app/`: Android. `Bench.kt` does the work, one thing after the other, and `State.kt` is all that a page can know. `ui/Stage.kt` draws the lantern, the card and the reader, `ui/Look.kt` has colors, buttons and signs, `ui/Frame.kt` the four tabs and the way between pages. The other files have a page or two each.
+  - `Hunt.kt`: which module makes trouble. `Notes.kt`: what a module says about itself, and the old ones on the phone. `Compare.kt`: two sets of logs. `Probe.kt`: the card test. `Films.kt`: Filmback's shelf.
+- `filmlab/lab`: au12/Filmback's Film Lab, made by `tools/filmlab.py ../filmback`. Never change it by hand. `Lab.kt` is what its page can ask of the phone, `ui/FilmPages.kt` shows it.
 - `kits/`: the packages for the cards. `tools/icon.py` draws the icon, `tools/blank-cards.py` makes the freshly formatted cards, `tools/pictures.sh` takes the pictures. `tools/mac-rescue.pl` copies photos off a card on a Mac, without the app.
 
 ## Build and test

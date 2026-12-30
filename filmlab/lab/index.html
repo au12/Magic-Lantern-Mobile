@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Film Lab - develop your photos on film</title>
+<meta name="description" content="Develop photos and whole rolls on 35 films, make a film of your own, and try a camera with Filmback in it right here. For the Canon EOS 5D and the EOS R, with their own programs. Nothing is uploaded.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?1251319482">
+<script src="phone.js"></script>
+<script type="module" src="lab.js?1251319482"></script>
+</head>
+<body class="develop">
+<header>
+  <a class="brand" href="https://github.com/au12/Filmback"><img src="icon.png" alt="" width="40" height="40"><span><b>Filmback</b> Film Lab</span></a>
+  <div class="modes" role="tablist" aria-label="What to do here">
+    <button id="mode-develop" role="tab">Develop<span> photos</span></button>
+    <button id="mode-make" role="tab">Make<span> a film</span></button>
+    <button id="mode-try" role="tab"><span>Try the</span><i>Camera</i></button>
+  </div>
+  <div class="tools make-only">
+    <button id="undo" class="icon" title="Undo (Ctrl Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M5 12h9a5 5 0 0 1 0 10h-2" /></svg></button>
+    <button id="redo" class="icon" title="Redo (Ctrl Shift Z)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 7 5 5-5 5M19 12h-9a5 5 0 0 0 0 10h2" /></svg></button>
+    <button id="dice" title="A film nobody has made yet">Surprise me</button>
+    <button id="open" title="Open a .FLM or a Soup Engine .fs file">Open</button>
+    <button id="share" title="A link that holds this film">Share</button>
+    <button id="save" class="go">Save film</button>
+  </div>
+</header>
+
+<section class="shelfbox" aria-label="Films">
+  <h2 class="step"><i>1</i><span>Film</span></h2>
+  <button class="nudge" id="left" aria-label="Back along the shelf"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+  <div id="shelf" class="shelf" role="listbox" aria-label="Films"></div>
+  <button class="nudge" id="right" aria-label="On along the shelf"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+</section>
+
+<main>
+  <section class="bench">
+    <canvas id="can" aria-label="The film's cartridge. Drag to turn it."></canvas>
+    <div class="about-film develop-only">
+      <h2 id="film-name"></h2>
+      <p id="film-maker"></p>
+      <p id="film-desc"></p>
+      <button id="change">Change this film</button>
+    </div>
+    <div class="make-only fields">
+      <label class="field wide"><span>Name</span><input id="name" maxlength="19" autocomplete="off" spellcheck="false"></label>
+      <div class="row">
+        <label class="field"><span>Maker</span><input id="maker" maxlength="19" autocomplete="off" spellcheck="false"></label>
+        <label class="field iso"><span>ISO</span><input id="iso" inputmode="numeric" maxlength="5" autocomplete="off"></label>
+      </div>
+      <label class="field wide"><span>In a few words</span><input id="desc" maxlength="55" autocomplete="off"></label>
+      <div id="kinds" class="chips"></div>
+      <div class="label"><div id="labels" class="labels" role="radiogroup" aria-label="Label design"></div>
+        <div class="swatches"><label class="swatch" title="Its color"><input type="color" id="accent" aria-label="The film's color"></label>
+        <label class="swatch" title="Its second color"><input type="color" id="accent2" aria-label="The second color"></label></div></div>
+    </div>
+  </section>
+
+  <section class="table">
+    <div class="frame" id="frame">
+      <div class="holes"></div>
+      <div class="print" id="print">
+        <canvas id="after"></canvas><canvas id="before"></canvas>
+        <div class="split" id="split" role="slider" tabindex="0" aria-label="Compare with a plain print" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+        <canvas id="loupe"></canvas>
+        <div class="busy" id="busy">Developing</div>
+      </div>
+      <div class="holes"></div>
+    </div>
+    <div class="under">
+      <h2 class="step"><i>2</i><span>Photos</span></h2>
+      <button id="add" class="go">Add photos</button>
+      <button id="folder">Add a folder</button>
+      <div class="say" id="say" role="status"></div>
+      <button id="clear" class="quiet" hidden>Start over</button>
+    </div>
+    <div id="photos" class="photos" role="listbox" aria-label="Photos"></div>
+    <div class="make-only" id="slot">
+      <div class="yours"><h2>On your</h2><div class="seg" id="yours" role="radiogroup" aria-label="Which camera"></div></div>
+      <p class="about">Your film is on its shelf. Save it, and the app offers to put it on the card for yours.</p>
+    </div>
+  </section>
+
+  <section class="panel make-only">
+    <nav id="tabs" class="tabs" role="tablist"></nav>
+    <div id="pages"></div>
+  </section>
+
+  <section class="panel prints develop-only">
+    <h2 class="step"><i>3</i><span>Prints</span></h2>
+    <div class="one" id="one">
+      <div class="who"><b id="who"></b><button id="skip" class="quiet"></button></div>
+      <div class="set"><span>Brightness</span><div class="stepper"><button id="darker" aria-label="Darker">&minus;</button><output id="ev">0</output><button id="lighter" aria-label="Lighter">+</button></div></div>
+    </div>
+    <div id="settings"></div>
+    <div class="act">
+      <button id="print-go" class="go large"></button>
+      <button id="print-one"></button>
+      <button id="print-folder"></button>
+      <div class="bar" id="bar" hidden><i></i></div>
+      <p id="result" role="status"></p>
+    </div>
+  </section>
+</main>
+
+<section class="stage" id="stage">
+</section>
+
+<div class="drop">Drop photos or a film. Nothing leaves your phone.</div>
+
+<footer>
+  <p>The programs on this page are the cameras' own, built for a page: <span id="versions"></span>. Your photos stay on your device. The cat is Chelsea, by Stefan van der Walt; <a href="https://github.com/au12/Filmback/blob/main/lab/photos/README.md">where the others come from</a>.</p>
+  <p>The films and their cartridges are a bow to the real ones. Their names belong to their makers, who have nothing to do with Filmback. The looks are impressions: <a href="https://github.com/au12/Filmback/blob/main/docs/matching.md">how they were matched</a>. <a href="https://github.com/au12/Filmback">Source</a>, GPL 2 or later. Films, CC BY-SA 4.0.</p>
+</footer>
+<input type="file" id="pick" hidden multiple accept=".cr2,.CR2,.cr3,.CR3,image/*">
+<input type="file" id="pickfolder" hidden webkitdirectory>
+<input type="file" id="pickfilm" hidden accept=".flm,.FLM,.fs,.FS,text/plain">
+<div id="toast" role="status"></div>
+</body>
+</html>

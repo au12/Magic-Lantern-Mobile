@@ -174,7 +174,8 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
         trace.step("Comparing the files of Magic Lantern", "${kit.files.size} files")
         val all = kit.compare(v, seen.same)
         val out = if (wish.replace) emptySet() else OnCard.leftOut(kit, had, all.missing)
-        val s = Kit.State(all.missing.filter { it !in out }, all.other, all.stray)
+        val theirs = if (wish.replace) emptySet() else OnCard.theirs(kit, had, all.other)
+        val s = Kit.State(all.missing.filter { it !in out }, all.other.filter { it !in theirs }, all.stray)
         val whose = OnCard.whose(v, kit, had, s)
         if (whose == OnCard.Whose.OTHER && !wish.replace) {
             findings += if (had != null && had!!.id == kit.id) Finding("ml-own", Weight.SMALL, "${kit.name} on this card isn't as it is in the library now. It stays as it is", "Choose it again to bring it up to date", false)

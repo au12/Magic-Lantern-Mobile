@@ -1,15 +1,17 @@
 # Roadmap
 
+## Shipped in 1.2
+
+- Replacing one module, finding the one that makes trouble, comparing two sets of logs.
+- The card test, copies that are compared with the card, and only the new photos.
+- Filmback's films from the phone, with the film creator in the app.
+
 ## Ideas
 
-- Finding the module that makes trouble: half of them off, start the camera, say how it went, and so on until one is left.
-- One module replaced by a newer file in one tap, with both versions shown and the old one kept.
-- Two sets of logs beside each other, with what changed between them.
 - Magic Lantern's settings, kept as named sets and put back.
 - Going on with a search after the reader was unplugged.
 - Picking which lost photos are put back.
-- A test that reads every sector, for a card that may be failing.
-- A list of phones and readers that work, from people's reports.
+- A list of cameras, phones and readers that work, from people's reports.
 - Newer Filmback and Magic Lantern without a new app. It would need the internet permission, which the app doesn't have.
 - Two builds on one card, chosen at the start.
 - Saying which module needs which other one.

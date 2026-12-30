@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.runtime.key
+import androidx.compose.ui.unit.dp
 import com.au12.mlm.core.Cameras
 import com.au12.mlm.core.Finding
 import com.au12.mlm.core.Pack
@@ -42,6 +43,10 @@ class ScreensTest(private val look: String) {
     private val fake = mutableStateOf<UiState?>(null)
     private val start = mutableStateOf("HOME")
     private var pulse: Pulse? = null
+    /** What the card is said to have of a module. */
+    private var answer: Version? = null
+    private var order = emptyList<String>()
+    private var two: Result<com.au12.mlm.core.Compare>? = null
     /** The real thing, but for the clock of a job that is only a picture. */
     private val acts by lazy { object : Actions by app.bench { override fun pulse() = pulse ?: app.bench.pulse(); override fun log() = app.bench.log(); override suspend fun thumb(path: String) = app.bench.thumb(path) } }
 
@@ -159,13 +164,13 @@ class ScreensTest(private val look: String) {
     }
 
     /** Every page that needs another camera, a library or a file from outside, with made-up states. */
-    @Test fun pages() {
+    @OptIn(ExperimentalTestApi::class) @Test fun pages() {
         when (look) { "small" -> RuntimeEnvironment.setQualifiers("w360dp-h640dp-xhdpi"); "wide" -> RuntimeEnvironment.setQualifiers("w1100dp-h720dp-mdpi") }
         val scale = mutableStateOf(1f)
         rule.setContent {
             val d = androidx.compose.ui.platform.LocalDensity.current
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, scale.value)) {
-                Room(dark, false) { key(start.value) { Everything(fake.value ?: UiState(), object : Actions { override fun pulse() = pulse }, start.value) } }
+                Room(dark, false) { key(start.value) { Everything(fake.value ?: UiState(), object : Actions { override fun pulse() = pulse; override suspend fun version(module: String) = answer; override suspend fun can(file: String) = app.bench.can(file); override suspend fun compare(a: String, b: String, loose: Boolean) = two; override fun arrange(l: List<com.au12.mlm.core.Film>) { order = l.map { it.name } } }, start.value) } }
             }
         }
         val some = listOf("adv_int", "arkanoid", "bench", "crop_rec", "deflick", "dual_iso", "ettr", "file_man", "lua", "mlv_lite", "mlv_play", "mlv_snd", "mymod", "silent")
@@ -181,7 +186,7 @@ class ScreensTest(private val look: String) {
         val card = CardInfo(62_333_952, "FAT32", 8192, 32768, 21_400_000_000, 1204, 1410, "Canon EOS 6D", false, emptyList(), true, true, false, firmware = "Firmware Version 1.1.6", installed = OnIt("s1", "Raw video", 14, 5))
         val at = UiState(reader = ReaderState.CARD, readerName = "UGREEN Storage", disk = Disk(card.sectors, false), card = card, camera = d6, mine = d6, packs = lib, pack = raw, logged = 90)
         val bare = card.copy(installed = null, lantern = false, starts = false)
-        fun look(name: String, page: String, s: UiState, text: String? = null) { start.value = "SWITCH"; rule.waitForIdle(); start.value = page; fake.value = s; rule.waitForIdle(); if (text != null) see(text); shot(name) }
+        fun look(name: String, page: String, s: UiState, text: String? = null) { start.value = "SWITCH"; rule.waitForIdle(); start.value = page; fake.value = s; rule.waitForIdle(); shot(name); if (text != null) see(text) }
         look("40-6d", "HOME", at, "Raw video")
         look("41-fresh", "HOME", at.copy(card = bare, pack = null), "Put Magic Lantern on it")
         look("42-set-up", "HOME", at.copy(done = "Card set up and verified", justSet = true), "Next: in the camera")
@@ -217,9 +222,46 @@ class ScreensTest(private val look: String) {
         look("70-5d", "HOME", at.copy(camera = five, card = card.copy(model = "Canon EOS 5D", filmback = true, installed = OnIt("5d", "Filmback", 0, 0), sectors = 15_000_000), disk = Disk(15_000_000, false)), "Filmback")
         look("71-lantern", "LANTERN", at); tap("Take it off the card"); shot("72-uninstall")
         look("80-arrival", "HOME", none.copy(arrival = Arrival(six.name, Arrival.Kind.BUILD, six, 14)), "Keep it in the library"); look("81-arrival-have", "LIBRARY", at.copy(arrival = Arrival(six.name, Arrival.Kind.BUILD, six, 14, have = true)), "Already in the library")
-        look("86-news", "HOME", none.copy(news = true), "New in version 1.1")
+        look("86-news", "HOME", none.copy(news = true), "New in version 1.2")
         look("82-arrival-unknown", "MORE", none.copy(arrival = Arrival("autobuild-latest", Arrival.Kind.BUILD, null, 14)), "For which camera"); look("83-arrival-bundle", "HOME", none.copy(arrival = Arrival("Night sky", Arrival.Kind.BUNDLE, modules = 14, camera = "6D", build = "2025-06-20")))
         look("84-arrival-module", "HOME", at.copy(arrival = Arrival("dual_iso", Arrival.Kind.MODULE)), "On the card in the reader"); look("85-arrival-no", "HOME", none.copy(arrival = Arrival("holiday.zip", Arrival.Kind.NO, why = "There is no ML folder in that zip, so Magic Lantern couldn't run from it")), "can't be used")
+        // the tools of 1.2
+        val old = Version(14_332, 0x1234abcd, "0.3, built 2026-12-20 18:02", true); fun put(v: Version?) { answer = v }
+        put(old); look("110-swap", "HOME", at.copy(arrival = Arrival("mfnec", Arrival.Kind.MODULE, version = Version(14_796, 0x77aa0011, "0.4, built 2026-12-29 21:40"))), "Replace it on the card")
+        look("111-swap-same", "HOME", at.copy(arrival = Arrival("mfnec", Arrival.Kind.MODULE, version = old)), "very same file")
+        look("112-swap-unchecked", "HOME", at.copy(card = null, arrival = Arrival("mfnec", Arrival.Kind.MODULE, version = old)), "Then the module can go straight onto it")
+        val eight = listOf("adv_int", "deflick", "dual_iso", "ettr", "lua", "mlv_lite", "mlv_play", "silent"); val mods = eight.map { ModuleItem(it, true, 41_000, true, emptyList()) }
+        look("113-module-versions", "MODULE:lua@card", at.copy(modules = mods, kept = listOf(com.au12.mlm.core.Kept.One("lua/1", "lua", 1_766_500_000_000, 300_100, 77, "built 2026-11-02 10:11", java.io.File("x")))), "From before"); put(null)
+        val on8 = at.copy(modules = mods, card = card.copy(installed = OnIt("s1", "Raw video", 14, 8)))
+        val h0 = com.au12.mlm.core.Hunt.begin(eight, mapOf("mlv_play" to setOf("mlv_lite")))
+        look("114-hunt", "HUNT", on8, "takes 5 starts at most"); look("115-hunt-1", "HUNT", on8.copy(hunt = h0), "All modules are off")
+        val h1 = h0.said(false); look("116-hunt-2", "HUNT", on8.copy(hunt = h1), "On for this start"); look("116-hunt-home", "HOME", on8.copy(hunt = h1), "Start 2. How did the camera do?")
+        var h2 = h1; while (!h2.over) h2 = h2.said("ettr" in h2.on); assertEquals(listOf("ettr"), h2.guilty); look("117-hunt-found", "HUNT", on8.copy(hunt = h2), "It is "); look("118-hunt-none", "HUNT", on8.copy(hunt = h0.said(true)), "It isn't a module")
+        var h3 = h1; while (!h3.over) h3 = h3.said(true); look("119-hunt-unclear", "HUNT", on8.copy(hunt = h3), "isn't one alone")
+        fun cells(n: Int) = List(100) { i -> if (i >= n) com.au12.mlm.core.Probe.Cell() else com.au12.mlm.core.Probe.Cell(true, 84_000_000, if (i == 41) 24 else 0, i in 55..57) }
+        look("120-test", "TEST", at, "Quick test"); look("121-test-runs", "TEST", at.copy(busy = Busy("Testing the card"), test = CardTest(false, cells(63), 63, 100)), "To come")
+        look("122-test-bad", "TEST", at.copy(test = CardTest(false, cells(100), 100, 100, com.au12.mlm.core.Probe.Result(cells(100), false, false, 84_000_000, 9_000_000, 209_000_000, 24, listOf("DCIM/100CANON/IMG_0412.CR2"), null))), "is failing")
+        look("123-test-fake", "TEST", at.copy(test = CardTest(false, cells(40), 100, 100, com.au12.mlm.core.Probe.Result(cells(40), false, false, 84_000_000, 70_000_000, 209_000_000, 0, emptyList(), 8L shl 30))), "smaller than it says")
+        look("124-photos-new", "PHOTOS", at.copy(photos = List(9) { PhotoItem("DCIM/100CANON/IMG_%04d.CR2".format(412 - it), 24_000_000, 1_766_500_000_000 - it * 60_000, it > 4) }), "Copy the 5 new ones"); look("125-home-new", "HOME", at.copy(photos = List(9) { PhotoItem("DCIM/100CANON/IMG_%04d.CR2".format(412 - it), 24_000_000, 0, it > 4) }), "Copy the 5 new photos")
+        fun logs(name: String, text: String, vararg m: Pair<String, com.au12.mlm.core.LogSet.Module>, more: Map<String, String> = emptyMap()) = com.au12.mlm.core.LogSet(name, 0, mapOf("ML/LOGS/MFNEC.LOG" to text.toByteArray(), "ML/LOGS/BOOT.LOG" to "same".toByteArray()) + more.mapValues { it.value.toByteArray() }, mapOf("magic.cfg: focus.peaking" to if (m.size > 1) "1" else "0"), m.toMap())
+        val lines = (1..40).map { "%05d mfnec: event 0x%08x, focus step $it".format(it * 131, it * 7919) }; val v3 = com.au12.mlm.core.LogSet.Module(true, 14_332, "1234abcd"); val v4 = com.au12.mlm.core.LogSet.Module(true, 14_796, "77aa0011")
+        two = Result.success(com.au12.mlm.core.Compare(logs("Good start", lines.joinToString("\n"), "mfnec" to v3), logs("On the card now", (lines.take(22) + "02890 mfnec: error, lens doesn't answer" + "02891 mfnec: give up" + lines.drop(25)).joinToString("\n"), "mfnec" to v4, "lua" to v3, more = mapOf("CRASH00.LOG" to "ASSERT")), true))
+        val sets = at.copy(sets = listOf(Backup("1", "Good start", "", 1_766_500_000_000, 0)))
+        look("126-compare", "COMPARE", sets, "2 lines new"); look("127-diff", "DIFF:1|card|true|ML/LOGS/MFNEC.LOG|ML/LOGS/MFNEC.LOG", sets); Thread.sleep(300); shot("127-diff"); see("lens doesn't answer"); two = null; look("128-compare-first", "COMPARE", at, "Two sets are needed")
+        // films
+        fun films(vararg n: String) = n.map { com.au12.mlm.core.Film.read("$it.FLM", app.assets.open("lab/films/$it.FLM").use { x -> x.readBytes() })!! }
+        val ship = films("PORTR400", "GOLD200", "EKTAR100", "VELVIA50", "ACROS100", "HP5"); val mine = com.au12.mlm.core.Film.read("NIGHTBUS.FLM", "NAME Night Bus 800\nMAKER Mine\nKIND CINE\nDESC Green tunnels and red lights\nACCENT 30 120 90\nACCENT2 230 60 40\n".toByteArray())!!
+        val r = Cameras.byId("R"); val filmed = at.copy(camera = r, mine = r, card = card.copy(filmback = true, installed = OnIt("eosr", "Magic Lantern", 9, 1)))
+        look("130-films", "FILMS", filmed.copy(shelf = Shelf(ship.take(4), listOf(mine) + ship.take(4), listOf(mine), ship, 56)), "Put this on the card"); look("131-films-none", "FILMS", none.copy(mine = r, shelf = Shelf(null, emptyList(), listOf(mine), ship, 56)), "Connect a card reader")
+        // sorted with a finger, and with keys
+        look("130-films-sort", "FILMS", filmed.copy(shelf = Shelf(ship.take(4), ship.take(4), emptyList(), ship, 56)))
+        val grip = rule.onNodeWithContentDescription("Sort Ektar 100, place 3").performScrollTo(); grip.performTouchInput { down(center); repeat(14) { moveBy(androidx.compose.ui.geometry.Offset(0f, -10.dp.toPx())) }; up() }; rule.waitForIdle()
+        assertEquals(listOf("Ektar 100", "Portra 400", "Gold 200", "Velvia 50"), order)
+        grip.requestFocus(); grip.performKeyInput { keyDown(androidx.compose.ui.input.key.Key.DirectionDown); keyUp(androidx.compose.ui.input.key.Key.DirectionDown) }; rule.waitForIdle(); assertEquals(listOf("Portra 400", "Gold 200", "Velvia 50", "Ektar 100"), order)
+        rule.onNodeWithContentDescription("Add Acros 100").performScrollTo().performClick(); rule.waitForIdle(); assertEquals("Acros 100", order[0]); assertEquals(5, order.size)
+        look("132-film", "FILM:NIGHTBUS.FLM", filmed.copy(shelf = Shelf(ship.take(4), ship.take(4), listOf(mine), ship, 56)), "Open it in the film creator"); look("133-film-shipped", "FILM:VELVIA50.FLM", filmed.copy(shelf = Shelf(ship.take(4), ship.take(4), listOf(mine), ship, 56)), "Take it off")
+        look("134-lab", "LAB", filmed.copy(shelf = Shelf(ship, ship, listOf(mine), ship, 56), developed = Fresh("NIGHTBUS.FLM", "Night Bus 800", "")), "Put it on the card"); look("135-library-films", "LIBRARY", none.copy(mine = r), "Film creator")
+        look("136-films-5d", "FILMS", filmed.copy(camera = five, mine = five, shelf = Shelf(ship.take(4), ship.take(4), emptyList(), ship, 40)), "Newer than the camera's Filmback")
         // the knowledge base
         look("30-learn", "LEARN", at, "Start here"); rule.onNodeWithContentDescription("Search in Learn").performTextInput("focus"); rule.waitForIdle(); see("focus peaking"); shot("31-learn-search")
         for (t in com.au12.mlm.core.Learn.topics) { look("32-topic-${t.id}", "TOPIC:${t.id}", none, t.title); for (x in t.see) assertNotNull(x, com.au12.mlm.core.Learn.topic(x)) }

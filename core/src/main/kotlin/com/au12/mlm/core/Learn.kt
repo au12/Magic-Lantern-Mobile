@@ -10,7 +10,7 @@ object Learn {
     fun topic(id: String) = topics.firstOrNull { it.id == id }
     fun module(file: String) = modules.firstOrNull { it.file.equals(file, true) }
     /** Found by a search and from the module's page, but not up front: only some cameras have it. */
-    val aside = setOf("film")
+    val aside = setOf("film", "films")
     val shelves get() = topics.map { it.shelf }.distinct()
     fun search(text: String): Pair<List<Topic>, List<ModuleInfo>> {
         val w = text.lowercase().split(' ').filter { it.isNotEmpty() }
@@ -132,7 +132,18 @@ object Learn {
         Topic("film", MAKE, "Filmback", "Shoot raw, develop rolls of film in the camera", listOf(
             "Filmback is an optional module for some cameras: you choose a film, shoot a roll in raw, and the camera develops the prints itself, with the colors and the grain of that film.",
             "If your camera can have it, it is in the list of modules, under Optional. It opens with the trash button, in place of Magic Lantern's menu. For cameras without a Magic Lantern of their own there is a Filmback that starts by itself.",
-            "The raws stay on the card untouched. Filmback is made by the same person as this app, and is still a test version."), listOf("what")),
+            "The raws stay on the card untouched. Filmback is made by the same person as this app, and is still a test version."), listOf("films", "what")),
+        Topic("films", MAKE, "Films and the film creator", "Which films the camera offers, and how to make one", listOf(
+            "A film is a small text file on the card, in FILMBACK/FILMS. It says how the film sees colors, how it draws light and dark, and how its grain and its cartridge look.",
+            "# The films on a card",
+            "Films shows them in the camera's order. Drag them, take some off, add others, then tap Put this on the card. A film of your own that you take off stays on this phone.",
+            "# Making one",
+            "1. Open the film creator, choose a film to begin with, and tap Make.",
+            "2. Turn the knobs, and look at your own photo while you do. Raws of the camera work best, and JPEGs work, too.",
+            "3. Give it a name and tap Save film. It is on this phone from then on.",
+            "4. Tap Put it on the card. It comes first in the camera's list.",
+            "The creator also develops photos: choose a film and photos under Develop, and the prints go to the phone's gallery. It has the camera's own program in it, so a print of a raw looks as it does from the camera.",
+            "It is the same page as the Film Lab on the web, out of this app. Nothing is sent anywhere. A link that you share has the whole film in it."), listOf("film")),
 
         Topic("nostart", HELP, "It doesn't start", "The usual reasons, in the order to check them", listOf(
             "Let the app look first: open Settings, then “It doesn't start”. It checks everything that a card can say.",
@@ -140,13 +151,14 @@ object Learn {
             "2. Does the camera have the firmware that the build is made for?",
             "3. Has the first installation been done in this camera? Without its switch, no card starts.",
             "4. Is the boot flag set? Formatting removes it, unless Magic Lantern was kept.",
-            "5. Does it start with all modules off? Then one of them is the reason. Switch them on one by one."), listOf("start", "firmware", "freeze")),
+            "5. Does it start with all modules off? Then one of them is the reason. Under Modules, the app finds out which in a few starts."), listOf("start", "firmware", "freeze")),
         Topic("freeze", HELP, "The camera hangs or shows an error", "What to do first", listOf(
             "1. Wait ten seconds, for the card light to go out. If the camera gets hot, take the battery out at once.",
             "2. Switch it off. If that does nothing, take the battery out, wait a few seconds, and put it back.",
             "3. If it hangs again at once, take the card out. Without the card, the camera is as Canon made it.",
             "4. In this app, switch all modules off, and try the card again.",
             "After a crash, Magic Lantern often leaves a file such as CRASH00.LOG on the card. The app shows it, and people on Magic Lantern's forum can read much from it.",
+            "If it only goes wrong with modules on, let the app find out which one: Modules, Find the module that makes trouble. It halves them with each start, so 16 modules take about six starts.",
             "! A camera that hangs even without a card and with a full battery has another problem."), listOf("nostart", "logs", "modules")),
         Topic("logs", HELP, "Logs, and what they are for", "What Magic Lantern and its modules write down", listOf(
             "A log is a text file in which a program notes what it did, and when. Whoever looks for a mistake wants to see it.",
@@ -156,8 +168,18 @@ object Learn {
             "2. Put the card in the reader and tap Logs and files. The card needn't be checked first.",
             "3. Tap Save all logs. The zip has every log, the settings, and a list of the modules with their check numbers, so that nobody has to ask which version it was.",
             "4. Next time, what has come since then is marked as new.",
+            "# A good start beside a bad one",
+            "When everything works, tap Compare two sets of logs and keep the logs. After a bad start, compare the card with them. The app shows only what differs: lines, settings, and modules. Times and memory addresses are others at every start, so they don't count unless you want them to.",
             "Lines with words like “error” or “assert” stand out in color. That is a hint, not a verdict.",
             "! The times are from the camera's clock. If that is wrong, so are they."), listOf("freeze", "ask")),
+        Topic("cardtest", HELP, "Testing a card", "What a test can tell, and what it can't", listOf(
+            "Cards wear out, and some were never what the label says. A test reads the card and never writes to it, so your photos are safe.",
+            "- Places that can't be read are the first sign of a card that is failing. The app says which files lie there. Copy your photos and stop using it.",
+            "- A counterfeit card says that it is larger than it is. Everything works until it is full, and then new photos overwrite old ones. The app looks if the beginning of the card shows up a second time further back. There may be counterfeits that do it another way.",
+            "- The speed is that of reading, through this reader and this phone. A slow reader makes a fast card look slow.",
+            "# Fast enough for raw video?",
+            "The camera has to write as fast as the video comes in. How much that is depends on the size of the picture: 1280 × 720 at 24 frames a second with 14 bits is about 39 MB in each second, 1920 × 1080 about 87. Cards write slower than they read, and some cameras are slower than the card.",
+            "The real number comes from the camera itself, with the module Benchmarks. The app doesn't measure writing, because it would have to write to your card for that."), listOf("rawvideo", "freeze")),
         Topic("err70", HELP, "Err 70 and “memory”", "When the camera runs out of room", listOf(
             "Canon's software and Magic Lantern share the camera's memory. When too many modules are loaded, there may be too little left, and the camera shows Err 70 or another error, often in long bursts.",
             "Take the battery out for a moment, then switch off modules that you don't use. Games and tests go first."), listOf("modules", "freeze")),

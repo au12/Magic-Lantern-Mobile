@@ -162,5 +162,5 @@ object Start {
         val on = m.list().filter { it.name in want && it.fits }.map { it.name }.toSet(); for (n in on) m.switch(n, true); unlock(v); return on
     }
     /** With this mark, the next start would leave all modules out. */
-    private fun unlock(v: Volume) { v.find(LOCK)?.takeIf { !it.dir }?.let { v.drop(it) } }
+    internal fun unlock(v: Volume) { v.find(LOCK)?.takeIf { !it.dir }?.let { v.drop(it) } }
 }

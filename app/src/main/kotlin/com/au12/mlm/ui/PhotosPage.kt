@@ -33,10 +33,16 @@ private val thumbs = LruCache<String, Bitmap>(240)
 
 @Composable internal fun PhotosPage(s: UiState, a: Actions, back: () -> Unit) {
     val lost = s.rescued != null
-    val all = s.rescued ?: s.photos
-    var picked by remember(all?.size) { mutableStateOf(emptySet<String>()) }
+    val every = s.rescued ?: s.photos
+    val some = every.orEmpty().count { it.copied }.let { it > 0 && it < every!!.size }
+    var onlyNew by remember { mutableStateOf(true) }
+    val all = if (onlyNew && some) every!!.filter { !it.copied } else every
+    var picked by remember(every?.size) { mutableStateOf(emptySet<String>()) }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Top(if (lost) "Photos found" else "Photos", back, 900) { if (picked.isNotEmpty()) Quiet("None") { picked = emptySet() } }
+        if (some) Row(Modifier.widthIn(max = 900.dp).fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
+            Pick("New, ${every!!.count { !it.copied }}", onlyNew) { onlyNew = true; picked = emptySet() }; Pick("All, ${every.size}", !onlyNew) { onlyNew = false; picked = emptySet() }
+        }
         if (all.isNullOrEmpty()) Column(Modifier.weight(1f).padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
             Title(when { s.busy != null -> s.busy.title; lost -> "No photos found"; s.trouble != null -> "That did not work"; else -> "No photos on this card" }, size = 24)
             Body(s.trouble ?: if (s.busy != null) s.busy.step.ifEmpty { "What it is doing is in the log" } else "Deleted some by accident? Take no new ones on this card, and search it.", Modifier.padding(top = 6.dp).widthIn(max = 400.dp))
@@ -55,8 +61,8 @@ private val thumbs = LruCache<String, Bitmap>(240)
                 val new = all.filter { !it.copied }
                 val take = if (picked.isEmpty()) new else all.filter { it.path in picked }
                 if (take.isEmpty()) Body("All of them are on the phone.", color = paint.good)
-                else Big(if (picked.isEmpty()) (if (new.size == all.size) "Copy all ${all.size} to the phone" else "Copy the ${new.size} new ones") else "Copy ${count(take.size, "photo")}", Modifier.fillMaxWidth()) { a.copy(take.map { it.path }); picked = emptySet() }
-                if (take.isNotEmpty()) Small("${size(take.sumOf { it.size })}. They stay on the card too.", Modifier.padding(top = 6.dp))
+                else Big(if (picked.isEmpty()) (if (new.size == every!!.size) "Copy all ${all.size} to the phone" else "Copy the ${new.size} new ones") else "Copy ${count(take.size, "photo")}", Modifier.fillMaxWidth()) { a.copy(take.map { it.path }); picked = emptySet() }
+                if (take.isNotEmpty()) Small("${size(take.sumOf { it.size })}. Each copy is compared with the card. They stay there, too.", Modifier.padding(top = 6.dp))
             }
         }
     }

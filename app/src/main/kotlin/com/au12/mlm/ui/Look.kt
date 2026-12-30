@@ -129,7 +129,7 @@ val Narrow = FontFamily(Font(R.font.barlowcond_bold, FontWeight.Bold))
 }
 @Composable fun Divider(from: Int = 70) = Box(Modifier.fillMaxWidth().padding(start = from.dp).height(1.dp).background(paint.line))
 
-enum class Sign { PHOTOS, MODULES, MORE, BACK, NEXT, EJECT, CHECK, FIX, CARD, UNDO, CAMERA, SEARCH, REPORT, HELP, PLAY, LAMP, ADD, REMOVE, FILM, DOWN, LOG, UP, LIBRARY, BUNDLE, DISK, SHARE, OUT, FILE, ZIP, PEN, BOOK, PLUG, DOCTOR, KEEP, GEAR, FOLDER }
+enum class Sign { PHOTOS, MODULES, MORE, BACK, NEXT, EJECT, CHECK, FIX, CARD, UNDO, CAMERA, SEARCH, REPORT, HELP, PLAY, LAMP, ADD, REMOVE, FILM, DOWN, LOG, UP, LIBRARY, BUNDLE, DISK, SHARE, OUT, FILE, ZIP, PEN, BOOK, PLUG, DOCTOR, KEEP, GEAR, FOLDER, TWO, SPEED, GRIP }
 
 @Composable fun SignBox(s: Sign, color: Color = paint.ink) = Box(Modifier.size(36.dp).background(paint.line.copy(alpha = if (paint.dark) 0.7f else 0.5f), RoundedCornerShape(8.dp)), Alignment.Center) { SignIcon(s, color, 20) }
 
@@ -154,6 +154,9 @@ private val drawn by lazy { mapOf(
     Sign.FOLDER to "M4,18.500v-13h5.500l2,2.500h8.500v10.500z",
     // three sliders
     Sign.GEAR to "M4,6h9M18,6h2M15.500,8.500a2.500,2.500 0 1 0 0,-5a2.500,2.500 0 1 0 0,5zM4,12h2M11,12h9M8.500,14.500a2.500,2.500 0 1 0 0,-5a2.500,2.500 0 1 0 0,5zM4,18h9M18,18h2M15.500,20.500a2.500,2.500 0 1 0 0,-5a2.500,2.500 0 1 0 0,5z",
+    Sign.TWO to "M4,4h6.500v16h-6.500zM13.500,4h6.500v16h-6.500zM6,8.500h2.500M15.500,8.500h2.500M15.500,12h2.500M6,12h2.500",
+    Sign.SPEED to "M4.500,18.500a9,9 0 1 1 15,0M12,14l4,-5",
+    Sign.GRIP to "M5,8.500h14M5,12h14M5,15.500h14",
     Sign.PEN to "M4,20l1,-4.500L16,4.500l3.500,3.500L8.500,19zM13.500,7l3.500,3.500",
 ).mapValues { listOf(PathParser().parsePathString(it.value).toPath()) } }
 

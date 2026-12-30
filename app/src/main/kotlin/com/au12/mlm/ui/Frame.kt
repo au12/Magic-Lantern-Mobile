@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.au12.mlm.*
 import kotlinx.coroutines.delay
 
-enum class Page { HOME, OPTIONS, LOG, FIX, PHOTOS, MODULES, LANTERN, PICK, CARD, FINISH, LIBRARY, GET, BUILD, BUNDLE, MORE, SWITCH, HELP, REPORT, ABOUT, LEARN, TOPIC, MODULE, ALL, START, CONNECT, LOGS, FILES, FILE }
+enum class Page { HOME, OPTIONS, LOG, FIX, PHOTOS, MODULES, LANTERN, PICK, CARD, FINISH, LIBRARY, GET, BUILD, BUNDLE, MORE, SWITCH, HELP, REPORT, ABOUT, LEARN, TOPIC, MODULE, ALL, START, CONNECT, LOGS, FILES, FILE, HUNT, COMPARE, DIFF, TEST, FILMS, FILM, LAB }
 enum class Tab(val title: String, val sign: Sign, val page: Page) { CARD("Card", Sign.CARD, Page.HOME), LIBRARY("Library", Sign.LIBRARY, Page.LIBRARY), LEARN("Learn", Sign.BOOK, Page.LEARN), MORE("Settings", Sign.GEAR, Page.MORE) }
 
 /** Where somebody is, and how to go on. A place is a page, and what it is about. */
@@ -41,10 +41,10 @@ class Way(private val trail: List<String>, private val set: (List<String>) -> Un
     fun tab(t: Tab, p: Page? = null, about: String = "") = set(listOfNotNull(t.page.name, p?.let { name(it, about) }))
 }
 
-private val NEEDS_CARD = setOf(Page.FIX, Page.MODULES, Page.CARD, Page.LANTERN, Page.PICK, Page.FINISH)
-private val NEEDS_DISK = setOf(Page.OPTIONS, Page.PHOTOS, Page.LOGS, Page.FILES, Page.FILE)
+private val NEEDS_CARD = setOf(Page.FIX, Page.MODULES, Page.CARD, Page.LANTERN, Page.PICK, Page.FINISH, Page.HUNT)
+private val NEEDS_DISK = setOf(Page.OPTIONS, Page.PHOTOS, Page.LOGS, Page.FILES, Page.FILE, Page.TEST)
 /** These show by themselves what is going on. */
-private val SHOWS = setOf(Page.PHOTOS, Page.MODULES, Page.MODULE, Page.LOG)
+private val SHOWS = setOf(Page.PHOTOS, Page.MODULES, Page.MODULE, Page.LOG, Page.HUNT, Page.TEST)
 
 @Composable fun Everything(s: UiState, a: Actions, start: String = Page.HOME.name) {
     var trail by rememberSaveable { mutableStateOf(if (Tab.entries.any { it.page.name == start }) listOf(start) else listOf(Page.HOME.name, start)) }
@@ -94,11 +94,12 @@ private val SHOWS = setOf(Page.PHOTOS, Page.MODULES, Page.MODULE, Page.LOG)
 @Composable private fun NewsPage(a: Actions, way: Way) = Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = 520.dp).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Stage(Show.ALONE, Act.LOOK, "", Modifier.fillMaxWidth().height(210.dp).padding(top = 12.dp), "A lantern shines through an aperture")
-        Title("New in version 1.1", Modifier.padding(top = 8.dp, bottom = 12.dp).semantics { heading() }, 30, true)
+        Title("New in version 1.2", Modifier.padding(top = 8.dp, bottom = 12.dp).semantics { heading() }, 30, true)
         Sheet {
-            for ((i, x) in listOf(Triple(Sign.CAMERA, "Your camera", "Choose it once from the list, and every page fits it. There is a choice for cameras that aren't on the list, too"),
-                Triple(Sign.MODULES, "Optional modules", "Extras that a camera can have are at the end of its modules. Add them with a tap"),
-                Triple(Sign.GEAR, "Settings", "Your camera, the reader, help and the app itself, in one short list")).withIndex()) { if (i > 0) Divider(56); Now(x.first, x.second, x.third) }
+            for ((i, x) in listOf(Triple(Sign.MODULES, "Modules under control", "Replace one with a newer file and go back if it was better before. And find the one that makes trouble, in a few starts"),
+                Triple(Sign.TWO, "Logs", "All of them in one file, a look at every file on the card, and what differs between a good start and a bad one"),
+                Triple(Sign.PHOTOS, "New photos", "Copy only those that aren't on the phone yet. Each copy is read back and compared"),
+                Triple(Sign.SPEED, "Card test", "Places that can't be read, how fast it is, and if it is as large as it says")).withIndex()) { if (i > 0) Divider(56); Now(x.first, x.second, x.third) }
         }
     }
     Column(Modifier.widthIn(max = 520.dp).padding(horizontal = 20.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -133,6 +134,13 @@ private val SHOWS = setOf(Page.PHOTOS, Page.MODULES, Page.MODULE, Page.LOG)
     Page.LOGS -> LogsPage(s, a, way)
     Page.FILES -> FolderPage(s, a, way, about)
     Page.FILE -> FilePage(s, a, way, about)
+    Page.HUNT -> HuntPage(s, a, way)
+    Page.COMPARE -> ComparePage(s, a, way)
+    Page.DIFF -> DiffPage(s, a, way, about)
+    Page.TEST -> TestPage(s, a, way)
+    Page.FILMS -> FilmsPage(s, a, way)
+    Page.FILM -> FilmPage(s, a, way, about)
+    Page.LAB -> LabPage(s, a, way)
     Page.REPORT -> ReportPage(s, a, way::back)
     Page.ABOUT -> AboutPage(a, way::back)
 }

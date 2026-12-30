@@ -40,6 +40,12 @@ class Bench(private val context: Context, private val record: Record, private va
     private val parcel = File(context.cacheDir, "arrived.bin")
     private val library = Library(File(context.filesDir, "library"), BUILT_IN) { context.assets.open(it) }
     private val sets = File(context.filesDir, "settings").apply { mkdirs() }
+    private val old = Kept(File(context.filesDir, "modules"))
+    private val logsets = File(context.filesDir, "logsets").apply { mkdirs() }
+    private val films = FilmStore(File(context.filesDir, "films"))
+    private val cans = File(context.filesDir, "cans").apply { mkdirs() }
+    /** What the film creator talks to. */
+    val lab = Lab(context, this)
     /** The library as it was when the plan was made. */
     @Volatile private var planned = 0
     /** What a camera needs once, and has had. */
@@ -70,7 +76,7 @@ class Bench(private val context: Context, private val record: Record, private va
     init {
         state.update { it.copy(possible = ports.possible, detailed = record.detailed, ran = ran.toSet(), mine = Cameras.byId(prefs.getString("camera", null)), news = updated() && prefs.getString("news", null) != NEWS) }
         if (!state.value.news) prefs.edit().putString("news", NEWS).apply()
-        scope.launch(Dispatchers.IO) { moveIn(); shelf(); state.update { it.copy(backups = backups()) } }
+        scope.launch(Dispatchers.IO) { moveIn(); shelf(); state.update { it.copy(backups = backups(), kept = old.list(), sets = sets()) } }
         ports.listen({ d, here -> if (here) plugged(d, false) else unplugged(d) }, { d -> if (ports.allowed(d)) plugged(d, false) else if (pipe == null) state.update { it.copy(reader = ReaderState.REFUSED) } })
         ports.find()?.let { plugged(it, true) }
         record.cutOff?.let { j -> state.update { it.copy(message = "Last time, the app was closed in the middle of: $j. Its log is in the report") } }
@@ -166,7 +172,7 @@ class Bench(private val context: Context, private val record: Record, private va
     private fun nothing(to: ReaderState) {
         card = null; disk = null; watched = null; checkup = null; now = null; view = null; seen = Searched()
         state.update { it.copy(reader = to, disk = null, card = null, busy = null, photos = null, modules = null, rescued = null, trouble = null, done = null, unfinished = false, undo = null, released = false,
-            depth = Depth.QUICK, asked = null, pick = null, pack = null, camera = null, start = null, resting = emptySet(), justSet = false, wish = Wish(phone = false)) }
+            depth = Depth.QUICK, asked = null, pick = null, pack = null, camera = null, start = null, resting = emptySet(), justSet = false, wish = Wish(phone = false), hunt = null, test = null, shelf = it.shelf?.let { x -> Shelf(null, emptyList(), x.own, x.shipped, x.most) }) }
     }
 
     /** Has a card been put in, or taken out? */
@@ -358,7 +364,8 @@ class Bench(private val context: Context, private val record: Record, private va
             if (runs.size > 24) t.say("PLAN", "and ${runs.size - 24} more places")
         }
         t.say("OK", "${info.photos} photos, ${info.issues.size} problems, ${info.plan.sectors} sectors to write. Nothing has been written", "camera ${cam?.name ?: "unknown"}")
-        state.update { it.copy(card = info, camera = cam, pack = pack, unfinished = false, photos = null, modules = null, start = null, undo = undoable()?.label?.substringAfter('|'), battery = battery()) }
+        state.update { it.copy(card = info, camera = cam, pack = pack, unfinished = false, photos = if (v == null || up.incomplete || up.needsSearch) null else photos(v), modules = null, start = null, shelf = null,
+            hunt = v?.let { _ -> prefs.getString("hunt ${id(c, v)}", null) }?.let(Hunt::read)?.takeIf { _ -> info.lantern }, undo = undoable()?.label?.substringAfter('|'), battery = battery()) }
     }
 
     private fun on(v: Volume): OnIt? {
@@ -530,6 +537,7 @@ class Bench(private val context: Context, private val record: Record, private va
     override fun practice(on: Boolean) {
         if (on) {
             nothing(ReaderState.CARD)
+            prefs.edit().apply { prefs.all.keys.filter { it.startsWith("practice hunt") }.forEach { remove(it) } }.apply()
             state.update { it.copy(practice = true, readerName = "Practice", message = null) }
             job("Making a practice card", quiet = true) {
                 pipe?.let { ports.close(it) }; pipe = null; reader = null; port = null
@@ -554,16 +562,21 @@ class Bench(private val context: Context, private val record: Record, private va
             trace.step("Reading the folders")
             // photos can be copied from a card that nobody has checked: it is only read
             val v = now ?: Opening(Overlay(c), trace).volume?.also { it.soft = true; now = it } ?: throw CardError("There is no file system on this card that the app knows. Search it for photos instead")
-            val had = if (copied.exists()) copied.readLines().toHashSet() else HashSet()
-            val out = ArrayList<PhotoItem>()
-            fun walk(d: Node, deep: Int) {
-                for (n in v.list(d).nodes) if (n.dir) { if (deep < 8 && !n.path.equals("ML", true)) walk(n, deep + 1) }
-                else if (Photos.isPhoto(n.name) && n.size > 0) out += PhotoItem(n.path, n.size, Volume.fromDos(n.time)).let { it.copy(copied = key(it) in had) }
-            }
-            walk(v.root, 0)
+            val out = photos(v)
             trace.say("OK", "${out.size} photos")
-            state.update { it.copy(photos = out.sortedByDescending { p -> p.time }) }
+            state.update { it.copy(photos = out) }
         }
+    }
+    /** The newest first, and which of them are on the phone already. */
+    private fun photos(v: Volume): List<PhotoItem> {
+        val had = if (copied.exists()) copied.readLines().toHashSet() else HashSet()
+        val out = ArrayList<PhotoItem>()
+        fun walk(d: Node, deep: Int) {
+            for (n in v.list(d).nodes) if (n.dir) { if (deep < 8 && !n.path.equals("ML", true)) walk(n, deep + 1) }
+            else if (Photos.isPhoto(n.name) && n.size > 0) out += PhotoItem(n.path, n.size, Volume.fromDos(n.time)).let { it.copy(copied = key(it) in had) }
+        }
+        walk(v.root, 0)
+        return out.sortedByDescending { it.time }
     }
 
     private fun source(path: String): Pair<Photos.Source, Long>? {
@@ -593,7 +606,7 @@ class Bench(private val context: Context, private val record: Record, private va
         val all = (s.photos.orEmpty() + s.rescued.orEmpty()).filter { it.path in want }
         if (all.isEmpty()) return
         job("Copying to the phone") {
-            val total = all.sumOf { it.size }; var done = 0L; var worn = 0; var n = 0; var down = 0; var failed = 0; var ended = false
+            val total = all.sumOf { it.size }; var done = 0L; var worn = 0; var n = 0; var down = 0; var failed = 0; var wrong = 0; var ended = false
             val v = now
             trace.step("Copying ${all.size} photos, ${Trace.size(total)}")
             for ((i, p) in all.withIndex()) {
@@ -604,12 +617,13 @@ class Bench(private val context: Context, private val record: Record, private va
                 val before = done
                 try {
                     val (src, size) = source(p.path) ?: continue
-                    val shown = Gallery.save(context, p.name, p.time) { out ->
-                        var a = 0L
+                    val sum = java.util.zip.CRC32()
+                    val shown = Gallery.save(context, p.name, p.time, sum = sum) { out ->
+                        var a = 0L; done = before; sum.reset()
                         while (a < size) {
                             val b = src.get(a, minOf(1 shl 20, (size - a).toInt()))
                             if (b.isEmpty()) break
-                            out.write(b); a += b.size; done += b.size
+                            out.write(b); sum.update(b); a += b.size; done += b.size
                             trace.beat(done, total, { "$it, ${i + 1} of ${all.size}" }, "COPY")
                             bar(done.toFloat() / total)
                         }
@@ -620,12 +634,13 @@ class Bench(private val context: Context, private val record: Record, private va
                     copied.appendText(key(p) + "\n")
                     state.update { st -> st.copy(photos = st.photos?.map { if (it.path == p.path) it.copy(copied = true) else it }, rescued = st.rescued?.map { if (it.path == p.path) it.copy(copied = true) else it }) }
                 } catch (_: Stopped) { ended = true; break }
+                catch (e: Gallery.Differs) { wrong++; done = before + p.size; trace.say("FAIL", "The copy of ${p.name} wasn't the same as on the card, and was thrown away") }
                 catch (e: Failing) { failed++; done = before + p.size; trace.say("FAIL", "${p.name} can't be read and was left out", e.message ?: "") }
                 finally { v?.soft = checkup == null }
             }
             val place = "“${Gallery.ALBUM}”"
             val where = when (down) { 0 -> "In the gallery, album $place"; n -> "In the downloads, folder $place"; else -> "In the gallery, album $place, and $down raws in the downloads, folder $place" }
-            state.update { it.copy(message = (if (n == 1) "1 photo is on the phone. " else "$n photos are on the phone. ") + where + (if (worn > 0) ". Parts of $worn of them can't be read on the card" else "") + (if (failed > 0) ". $failed could not be read at all" else "") + if (ended) ". Stopped before the rest" else "") }
+            state.update { it.copy(message = (if (n == 1) "1 photo is on the phone, read back and compared. " else "$n photos are on the phone, each one read back and compared. ") + where + (if (worn > 0) ". Parts of $worn of them can't be read on the card" else "") + (if (failed > 0) ". $failed could not be read at all" else "") + (if (wrong > 0) ". $wrong copies weren't the same and were thrown away. Copy them again" else "") + if (ended) ". Stopped before the rest" else "") }
         }
     }
     private var shown = 0L
@@ -672,12 +687,48 @@ class Bench(private val context: Context, private val record: Record, private va
         change("Adding $name", "adding $name", { examine(); readModules() }) { v -> OnCard.addFilmback(v, library.kit(p.twin!!), p.twin.takeIf { OnCard.installed(v)?.id == p.id }) }
     }
     private fun addModule(name: String, data: ByteArray) {
-        var missing: List<String>? = emptyList()
-        change("Adding $name", "adding $name", { readModules(); if (missing!!.isNotEmpty()) state.update { it.copy(message = "$name is on the card, but it asks for things that this Magic Lantern doesn't have. It is made for another version") } }) {
+        var missing: List<String>? = emptyList(); var swapped = false; val there = state.value.modules?.any { it.name == name } == true
+        change(if (there) "Replacing $name" else "Adding $name", if (there) "replacing $name" else "adding $name", {
+            state.update { it.copy(kept = old.list(), card = it.card?.copy(installed = now?.let { v -> on(v) })) }; readModules()
+            if (swapped) state.update { it.copy(message = "$name is replaced. The one from before is kept on this phone, on the module's page") }
+            if (missing!!.isNotEmpty()) state.update { it.copy(message = "$name is on the card, but it asks for things that this Magic Lantern doesn't have. It is made for another version") }
+        }) {
             missing = Modules(it).check(data)
             if (missing == null) throw CardError("$name isn't a Magic Lantern module")
-            Modules(it).add(name, data)
+            val n = it.find("ML/modules/$name.mo")
+            if (n == null) Modules(it).add(name, data) else { old.keep(name, it.bytes(n), System.currentTimeMillis()); swapped = true; OnCard.swap(it, name, data, kitOf(it)) }
         }
+    }
+    /** The build or bundle that this card's Magic Lantern came from, if it is in the library. */
+    private fun kitOf(v: Volume) = (OnCard.installed(v)?.id ?: state.value.pack?.id)?.let { library.find(it) }?.let { library.kit(it.id) }
+
+    override suspend fun version(module: String) = look { looked().let { v -> v.find("ML/modules/$module.mo")?.let { n -> val b = v.bytes(n); Version(n.size, Manifest.sum(b).crc, Notes.of(b).line, Modules(v).list().any { it.name == module && it.on }) } ?: Version(0, 0, "") } }?.getOrNull()
+    override fun putBack(id: String) { old.find(id)?.let { addModule(it.module, it.file.readBytes()) } }
+    override fun dropKept(id: String) { old.drop(id); state.update { it.copy(kept = old.list()) } }
+
+    // ---- the module that makes trouble
+
+    private fun huntKey(v: Volume?) = "${if (state.value.practice) "practice " else ""}hunt ${id(card ?: throw CardGone(), v)}"
+    private fun step(title: String, label: String, next: (Volume) -> Hunt?, on: (Hunt) -> Set<String>) {
+        var h: Hunt? = null; val was = state.value.hunt
+        change(title, label, {
+            prefs.edit().apply { if (h == null) remove(huntKey(now)) else putString(huntKey(now), h!!.text()) }.apply()
+            state.update { it.copy(hunt = h, card = it.card?.copy(installed = now?.let { v -> on(v) })) }; readModules()
+        }) { v -> h = next(v); val x = h ?: was ?: throw CardError("No module is switched on"); Hunt.set(v, x.was, on(x)) }
+    }
+    override fun hunt() = step("Switching all modules off", "switching all modules off", { v ->
+        Modules(v).list().firstOrNull { it.on && !it.fits }?.let { throw CardError("${it.name} is made for another Magic Lantern, and can keep the others from loading. Switch it off first") }
+        Hunt.begin(v) ?: throw CardError("No module is switched on, so none of them can be the reason")
+    }) { it.on }
+    override fun hunted(bad: Boolean) {
+        val h = state.value.hunt?.takeIf { !it.over } ?: return; val n = h.said(bad)
+        // if it is none of them alone, they all go back on
+        step(if (n.over) "Switching the modules back" else "Switching the next modules on", "switching modules to find a bad one", { n }) { if (it.phase == Hunt.Phase.FOUND || !it.over) it.on else it.was.toSet() }
+    }
+    override fun huntOver(back: Boolean) {
+        if (state.value.hunt == null) return
+        if (!back) { prefs.edit().remove(huntKey(now)).apply(); state.update { it.copy(hunt = null) }; return }
+        step("Switching the modules back", "switching the modules back", { null }) { it.was.toSet() }
     }
 
     override fun saveCard(name: String, settings: Boolean) {
@@ -719,7 +770,7 @@ class Bench(private val context: Context, private val record: Record, private va
         if (send) {
             val f = File(File(context.cacheDir, "shared").apply { deleteRecursively(); mkdirs() }, name)
             f.outputStream().use(fill); scope.launch { share(f, name, type) }
-        } else { Gallery.save(context, name, 0, Gallery.FILES, fill); state.update { it.copy(message = "Saved: $name. It is in the downloads, folder “${Gallery.FILES}”") } }
+        } else { Gallery.save(context, name, 0, Gallery.FILES, write = fill); state.update { it.copy(message = "Saved: $name. It is in the downloads, folder “${Gallery.FILES}”") } }
     }
 
     override fun saveLogs(clean: Boolean, send: Boolean) = job("Collecting the logs", quiet = true) {
@@ -752,6 +803,103 @@ class Bench(private val context: Context, private val record: Record, private va
             }
         }
     }
+
+    // ---- two sets of logs
+
+    private fun sets() = logsets.listFiles { f -> f.name.endsWith(".zip") }.orEmpty().map { Backup(it.name.dropLast(4), prefs.getString("logs ${it.name.dropLast(4)}", null) ?: "Logs", "", it.name.dropLast(4).toLongOrNull() ?: 0, 0) }.sortedByDescending { it.time }
+    override fun keepLogs(name: String) = job("Keeping these logs", quiet = true) {
+        val v = looked(); trace.step("Reading the logs"); val l = Files.logs(v)
+        val id = "%015d".format(System.currentTimeMillis()); val part = File(logsets, "new.part")
+        part.outputStream().use { o -> Files.packLogs(v, l, "", false, o) { trace.check() } }
+        if (!part.renameTo(File(logsets, "$id.zip"))) throw IOException("The phone can't keep the logs")
+        prefs.edit().putString("logs $id", name.trim().take(60)).apply()
+        state.update { it.copy(sets = sets(), message = "Kept on this phone as “${name.trim()}”") }
+    }
+    override fun dropLogs(id: String) { if (state.value.sets.any { it.id == id }) { File(logsets, "$id.zip").delete(); prefs.edit().remove("logs $id").apply(); state.update { it.copy(sets = sets()) } } }
+
+    private var compared: Pair<List<Any?>, Compare>? = null
+    override suspend fun compare(a: String, b: String, loose: Boolean): Result<Compare>? {
+        val key = listOf(a, b, loose, state.value.disk, state.value.sets.size); compared?.let { if (it.first == key) return Result.success(it.second) }
+        suspend fun set(x: String): LogSet {
+            if (x == CARD) return look { LogSet.of(looked(), "On the card now", System.currentTimeMillis()) }?.getOrThrow() ?: throw Again()
+            val s = state.value.sets.firstOrNull { it.id == x } ?: throw IOException("These logs aren't on the phone any more")
+            return withContext(Dispatchers.IO) { LogSet.read(File(logsets, "$x.zip"), s.name) }
+        }
+        return try { val x = set(a); val y = set(b); withContext(Dispatchers.Default) { Result.success(Compare(x, y, loose).also { compared = key to it }) } }
+        catch (_: Again) { null } catch (e: IOException) { Result.failure(e) }
+    }
+    private class Again : Exception()
+
+    // ---- a test of the card
+
+    override fun test(full: Boolean) {
+        if (state.value.busy != null) return
+        state.update { it.copy(test = CardTest(full, emptyList(), 0, 0)) }
+        job(if (full) "Reading the whole card" else "Testing the card") {
+            val w = watched ?: throw CardGone(); w.forgive(); w.lenient = true
+            // not through the memory of what was read before: it is the card that is timed
+            val v = checkup?.volume?.takeIf { state.value.card?.incomplete == false }
+            trace.step(if (full) "Reading every place on the card" else "Reading samples from all over the card")
+            val r = Probe(w, v, full).run({ c, read, total -> trace.beat(read, total, tag = "READ"); state.update { it.copy(test = CardTest(full, c, read, total)) } }, { trace.stopping })
+            w.lenient = false; w.forgive()
+            trace.say(if (r.good) "OK" else "BAD", "${Trace.size(r.read)} read, ${Trace.size(r.speed)}/s, ${r.bad} places can't be read", "slowest part ${Trace.size(r.slowest)}/s" + (r.real?.let { ", real size ${Trace.size(it)}" } ?: ""))
+            state.update { it.copy(test = it.test?.copy(cells = r.cells, result = r)) }
+        }
+    }
+
+    // ---- films
+
+    private val shipped by lazy {
+        val a = context.assets; val order = a.open("lab/films/list.txt").use { it.readBytes() }.decodeToString().lines().map { it.trim().uppercase() }
+        Films.sort(a.list("lab/films").orEmpty().filter(Films::isFilm).mapNotNull { n -> Film.read(n, a.open("lab/films/$n").use { it.readBytes() }) }, order)
+    }
+    /** [draft]: null: as they are on the card. */
+    private fun lay(v: Volume?, draft: List<Film>?) {
+        val on = v?.takeIf { state.value.card?.filmback == true }?.let(Films::list); val own = films.list(); val all = shipped
+        val new = state.value.developed?.let { d -> own.firstOrNull { it.file == d.file } }
+        val first = draft ?: on.orEmpty().let { l -> if (on == null || new == null) l else if (l.any { it.file.equals(new.file, true) }) l.map { if (it.file.equals(new.file, true)) new else it } else listOf(new) + l }
+        state.update { it.copy(shelf = Shelf(on, first, own, all, Films.most(if (on == null) null else it.camera?.id))) }
+    }
+    override fun openFilms() {
+        if (state.value.shelf != null && (state.value.shelf!!.card != null || state.value.card?.filmback != true)) return
+        if (state.value.card?.filmback == true) job("Reading the films", quiet = true) { lay(looked(), null) }
+        else scope.launch(Dispatchers.IO) { lay(null, null) }
+    }
+    override fun arrange(l: List<Film>) = state.update { it.copy(shelf = it.shelf?.copy(draft = l)) }
+    override fun writeFilms() {
+        val s = state.value.shelf ?: return; if (!s.changed) return
+        if (s.draft.isEmpty()) { state.update { it.copy(message = "Leave at least one film on the card") }; return }
+        if (s.draft.size > s.most) { state.update { it.copy(message = "This camera reads ${s.most} films. Take off ${s.draft.size - s.most}") }; return }
+        change("Putting the films on the card", "changing the films", {
+            state.update { it.copy(developed = null, message = "The films are on the card, in this order") }; lay(looked(), null)
+        }) { v ->
+            // one's own film that goes off the card stays on the phone
+            for (f in s.card.orEmpty()) if (s.draft.none { it.file.equals(f.file, true) } && s.isOwn(f)) films.keep(f.bytes, f.file, shipped.map { it.file })
+            Films.set(v, s.draft, kitOf(v))
+        }
+    }
+    override fun dropFilm(file: String) { films.drop(file); File(cans, file.substringBeforeLast('.') + ".webp").delete(); state.update { it.copy(shelf = it.shelf?.copy(own = films.list())) } }
+    override fun shareFilm(file: String) {
+        val f = state.value.shelf?.find(file) ?: return
+        val out = File(File(context.cacheDir, "shared").apply { deleteRecursively(); mkdirs() }, f.file); out.writeBytes(f.bytes); share(out, f.name, "application/octet-stream")
+    }
+    override fun keepFilm(text: ByteArray, file: String, note: String, can: ByteArray?) {
+        scope.launch {
+            val f = try { withContext(Dispatchers.IO) { films.keep(text, file.uppercase(), shipped.map { it.file })?.also { f -> if (can != null) File(cans, f.file.substringBeforeLast('.') + ".webp").writeBytes(can) } } } catch (e: IOException) { log("films", "$e"); null }
+            if (f == null) { state.update { it.copy(message = "The phone can't keep this film") }; return@launch }
+            state.update { s ->
+                // on top of the shelf, or in the place of the one that it was before
+                val x = s.shelf?.let { x -> val had = x.draft.indexOfFirst { it.file.equals(f.file, true) }; x.copy(own = films.list(), draft = if (x.card == null) x.draft else if (had >= 0) x.draft.toMutableList().also { it[had] = f } else listOf(f) + x.draft) }
+                s.copy(shelf = x, developed = Fresh(f.file, f.name, note), message = if (can == null) "“${f.name}” is on this phone, with your films" else s.message)
+            }
+        }
+    }
+    override suspend fun can(file: String): Bitmap? = withContext(Dispatchers.IO) {
+        val n = file.substringBeforeLast('.') + ".webp"
+        try { File(cans, n).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) } ?: context.assets.open("lab/cans/${n.uppercase().removeSuffix(".WEBP")}.webp").use { BitmapFactory.decodeStream(it) } } catch (_: IOException) { null }
+    }
+    override fun develop(file: String?) { lab.first = file?.let { state.value.shelf?.find(it) }; state.update { it.copy(developed = null) } }
+    internal fun say(text: String) = state.update { it.copy(message = text) }
 
     // ---- "it doesn't start", and settings
 
@@ -837,6 +985,7 @@ class Bench(private val context: Context, private val record: Record, private va
         if (files.isEmpty()) return
         if (into != null && into != CARD) return shelve("Adding to the bundle") { for ((u, n) in files) library.addFile(into, n, bytes(u)) }
         val (uri, name) = files[0]
+        if (name.endsWith(".flm", true)) return shelve("Looking at $name") { val b = bytes(uri); if (Film.read("X.FLM", b) == null) throw IllegalArgumentException("“$name” isn't a film"); scope.launch { keepFilm(b, name, "", null) } }
         shelve("Looking at $name") {
             came = null; state.update { it.copy(arrival = null) }
             open(uri).use { i -> parcel.outputStream().use { o -> val b = ByteArray(1 shl 16); var n = 0L; while (true) { val k = i.read(b); if (k < 0) break; n += k; if (n > 300_000_000) throw IllegalArgumentException("“$name” is too large to be Magic Lantern"); o.write(b, 0, k) } } }
@@ -845,10 +994,11 @@ class Bench(private val context: Context, private val record: Record, private va
             state.update { it.copy(arrival = when (x) {
                 is Incoming.Build -> Arrival(x.name, Arrival.Kind.BUILD, x.pack, x.kit.modules.size, have = x.pack != null && library.find(x.pack!!.id) != null)
                 is Incoming.Bundle -> Arrival(x.name, Arrival.Kind.BUNDLE, camera = x.camera, build = x.build)
-                is Incoming.Module -> Arrival(x.name, Arrival.Kind.MODULE)
+                is Incoming.Module -> Arrival(x.name, Arrival.Kind.MODULE, version = Version(x.data.size.toLong(), Manifest.sum(x.data).crc, Notes.of(x.data).line))
                 is Incoming.No -> Arrival(name, Arrival.Kind.NO, why = x.why)
             }) }
-            if (into == CARD && x is Incoming.Module) scope.launch { keep(null, CARD) }
+            // what is there already is only replaced after both were shown
+            if (into == CARD && x is Incoming.Module) scope.launch { if (version(x.name)?.size == 0L) keep(null, CARD) }
         }
     }
     private fun open(u: Uri) = try { context.contentResolver.openInputStream(u) } catch (e: SecurityException) { null } ?: throw IOException("the file can't be opened")
@@ -939,7 +1089,7 @@ class Bench(private val context: Context, private val record: Record, private va
 
     companion object {
         /** The version that [ui.NewsPage] is about. Raise it with the page. */
-        private const val NEWS = "1.1"
+        private const val NEWS = "1.2"
         /** What comes with the app. docs/third-party.md says which versions they are. */
         val BUILT_IN = listOf(
             Library.Built("eosr-ml", "eosr.zip", "Magic Lantern", "R", "5.130", true),

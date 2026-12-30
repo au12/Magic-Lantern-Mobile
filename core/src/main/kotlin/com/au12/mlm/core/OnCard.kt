@@ -100,6 +100,41 @@ object OnCard {
         return missing.filter { p -> p.uppercase() !in list && (p.endsWith(".mo", true) || Kit.isFilmback(p) || (Kit.personal(p) && p.endsWith(".en", true))) }.toSet()
     }
 
+    /**
+     * Puts another version of a module in the place of the one there, switched on or off as it was. From then on it is the
+     * person's own, and no repair puts the old one back, unless it is just what [kit] has.
+     */
+    fun swap(v: Volume, module: String, data: ByteArray, kit: Kit?) {
+        adopt(v, kit)
+        Modules(v).add(module, data)
+        mine(v, listOf("ML/modules/$module.mo"), kit)
+    }
+    /** A computer has put [kit] on the card: from now on there is a list of it, so that what the person changes can be told from what a phone has damaged. */
+    internal fun adopt(v: Volume, kit: Kit?) {
+        if (kit == null || installed(v) != null) return
+        val s = kit.compare(v); if (whose(v, kit, null, s) != Whose.THIS) return
+        val other = s.other.toSet(); val m = Manifest.of(kit)
+        v.write(LIST, Manifest(m.id, m.name, m.camera, m.files.filterKeys { it !in other }).text().toByteArray())
+    }
+    /** What is at [paths] now is the person's own and goes off the list, unless [kit] has just the same. */
+    internal fun mine(v: Volume, paths: Collection<String>, kit: Kit?) {
+        val had = installed(v) ?: return
+        val new = LinkedHashMap(had.files)
+        for (path in paths) {
+            val sum = v.find(path)?.takeIf { !it.dir }?.let { Manifest.sum(v.bytes(it)) }
+            val same = had.id == kit?.id && sum != null && kit.files.entries.any { it.key.equals(path, true) && Manifest.sum(it.value) == sum }
+            new.keys.filter { it.equals(path, true) }.forEach { new.remove(it) }
+            if (same) new[path] = sum!!
+        }
+        if (new != had.files) v.write(LIST, Manifest(had.id, had.name, had.camera, new).text().toByteArray())
+    }
+    /** What of [other] differs because the person has put their own there. */
+    fun theirs(k: Kit, had: Manifest?, other: List<String>): Set<String> {
+        if (had == null || had.id != k.id) return emptySet()
+        val list = had.files.keys.mapTo(HashSet()) { it.uppercase() }
+        return other.filterTo(HashSet()) { it.uppercase() !in list }
+    }
+
     /** Takes a module off, with everything that only it needs, and off the list. What it has made stays. */
     fun remove(v: Volume, module: String) {
         Modules(v).remove(module)

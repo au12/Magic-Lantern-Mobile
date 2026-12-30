@@ -117,6 +117,7 @@ private val signs = listOf(Sign.LAMP, Sign.CAMERA, Sign.PHOTOS, Sign.DOCTOR)
     val pack = s.packs?.firstOrNull { it.id == place }
     val busy = s.busy
     var sure by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf<String?>(null) }
     // taken off the card, or the card was taken out
     var was by remember { mutableStateOf(here != null) }
     LaunchedEffect(here != null, busy == null) { if (here != null) was = true else if (was && busy == null) way.back() }
@@ -138,12 +139,28 @@ private val signs = listOf(Sign.LAMP, Sign.CAMERA, Sign.PHOTOS, Sign.DOCTOR)
             if (busy != null) Small(busy.title + if (busy.writing) ". Leave the card in" else "", Modifier.padding(4.dp, 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
         }
         m?.care?.let { Spacer(Modifier.height(16.dp)); Care("Good to know", it) }
-        if (file == "filmback" && place == CARD && (here != null || s.card?.report == true)) { Spacer(Modifier.height(16.dp)); Sheet { FilmReport(s, a) } }
+        if (file == "filmback" && place == CARD && (here != null || s.card?.report == true)) { Spacer(Modifier.height(16.dp)); Sheet { if (s.card?.filmback == true) { RowItem(Sign.FILM, "Films", "Add, sort, or make your own") { a.openFilms(); way.open(Page.FILMS) }; Divider() }; FilmReport(s, a) } }
         Group("Details")
         Sheet { Line("File", "ML/modules/$file.mo"); here?.let { Line("Size", size(it.size)) }; m?.let { Line("Kind", it.group) } }
         if (here != null) {
             Spacer(Modifier.height(16.dp))
             Sheet { if (sure) Sure("Take $file.mo off the card? The build in the library keeps it.", "Remove", press = { sure = false; a.removeModule(file) }) { sure = false } else RowItem(Sign.REMOVE, "Take it off the card", "Switching it off is enough in most cases", danger = true, end = Sign.DOWN) { sure = true } }
+        }
+        val kept = s.kept.filter { it.module == file }
+        if (place == CARD && (here != null && s.card?.sound == true || kept.isNotEmpty())) {
+            val v = if (here != null) asked(s, file) { a.version(file) } else null
+            Group("Versions")
+            Sheet {
+                if (v != null && v.size > 0) { VersionLines("On the card", v, null); Divider(16) }
+                for (k in kept) {
+                    if (open == k.id) Column(Modifier.padding(bottom = 14.dp)) {
+                        VersionLines("From before, kept ${day(k.time)}", Version(k.size, k.sum, k.line), null)
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { Outline("Delete", Modifier.weight(1f)) { open = null; a.dropKept(k.id) }; Big("Put it back", Modifier.weight(1.4f), enabled = busy == null && s.card?.sound == true) { open = null; a.putBack(k.id) } }
+                    } else RowItem(Sign.UNDO, k.line.ifEmpty { exact(k.size) }, "From before, kept ${day(k.time)}", end = Sign.DOWN) { open = k.id }
+                    Divider()
+                }
+                RowItem(Sign.FILE, "Replace it with a file", "A newer $file.mo, for example. You see both versions first") { if (busy == null) a.file(CARD) }
+            }
         }
         What("How modules work", "modules", way, Modifier.padding(top = 10.dp))
         mapOf("dual_iso" to "dualiso", "ettr" to "ettr", "mlv_lite" to "rawvideo", "mlv_rec" to "rawvideo", "mlv_snd" to "rawvideo", "adv_int" to "timelapse", "deflick" to "timelapse", "filmback" to "film")[file]?.let { id -> Learn.topic(id)?.let { What("Read “${it.title}”", id, way) } }

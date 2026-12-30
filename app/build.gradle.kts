@@ -43,7 +43,7 @@ android {
     }
 
     // What the app puts on cards, and the texts that go with it
-    sourceSets["main"].assets.srcDirs(rootProject.file("kits"))
+    sourceSets["main"].assets.srcDirs(rootProject.file("kits"), rootProject.file("filmlab"))
 
     sourceSets["test"].kotlin.srcDir(rootProject.file("core/src/fake/kotlin"))
 

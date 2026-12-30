@@ -2,6 +2,11 @@ package com.au12.mlm
 
 import com.au12.mlm.core.CameraModel
 import com.au12.mlm.core.CardFile
+import com.au12.mlm.core.Compare
+import com.au12.mlm.core.Film
+import com.au12.mlm.core.Hunt
+import com.au12.mlm.core.Kept
+import com.au12.mlm.core.Probe
 import com.au12.mlm.core.Inside
 import com.au12.mlm.core.StartStep
 import com.au12.mlm.core.Finding
@@ -169,7 +174,19 @@ data class UiState(
     val detailed: Boolean = false,
     /** The card can be taken out. */
     val released: Boolean = false,
+    /** A search for the module that makes trouble, begun on this card. */
+    val hunt: Hunt? = null,
+    /** Modules that made room for another version. */
+    val kept: List<Kept.One> = emptyList(),
+    /** Logs kept on this phone, to compare others with them. */
+    val sets: List<Backup> = emptyList(),
+    val test: CardTest? = null,
+    val shelf: Shelf? = null,
+    /** The film that was just made, by its file. */
+    val developed: Fresh? = null,
 ) {
+    /** Films are only spoken of if they can be of use: this card has Filmback, or it is there for the camera that was chosen. */
+    val filmy get() = card?.filmback == true || (mine?.id in FILMY && (card == null || card.lantern.not() || camera?.id == mine?.id))
     /** The card's camera, if it may be called by its name: no camera is spoken of before somebody has chosen one. */
     val named get() = camera?.takeIf { mine != null || asked != null || practice }
     /** What the list of cameras shows as chosen. */
@@ -193,8 +210,27 @@ data class UiState(
 
 data class Backup(val id: String, val name: String, val camera: String, val time: Long, val files: Int)
 
+val FILMY = setOf("R", "5D")
+
+/** A test of the card. [cells]: a hundred parts of it, in order. */
+data class CardTest(val full: Boolean, val cells: List<Probe.Cell>, val read: Long, val total: Long, val result: Probe.Result? = null)
+
+/** Films: [card]: on the card, in its order. Null: no card was looked at. [draft]: as somebody has put them, not written yet. [own]: on this phone. [most]: a camera reads no more. */
+data class Shelf(val card: List<Film>?, val draft: List<Film>, val own: List<Film>, val shipped: List<Film>, val most: Int) {
+    val changed get() = card != null && card.map { it.file to it.sum } != draft.map { it.file to it.sum }
+    /** What could be added. */
+    val rest get() = (own + shipped).filter { x -> draft.none { it.file.equals(x.file, true) } }.distinctBy { it.file.uppercase() }
+    fun find(file: String) = draft.firstOrNull { it.file.equals(file, true) } ?: own.firstOrNull { it.file.equals(file, true) } ?: shipped.firstOrNull { it.file.equals(file, true) }
+    fun isOwn(f: Film) = shipped.none { it.file.equals(f.file, true) }
+}
+/** [note]: what a camera's Filmback may not know about it yet. */
+data class Fresh(val file: String, val name: String, val note: String)
+
+/** One version of a module. [line]: what it says about itself. */
+data class Version(val size: Long, val sum: Long, val line: String, val on: Boolean = false)
+
 /** Somebody chose this file, or another app sent it. [why]: it can't be used. [pack]: a build, and for which camera, if that could be found out. */
-data class Arrival(val name: String, val kind: Kind, val pack: Pack? = null, val modules: Int = 0, val why: String? = null, val have: Boolean = false, /** Of a bundle: for which camera, and of which build. */ val camera: String? = null, val build: String? = null) {
+data class Arrival(val name: String, val kind: Kind, val pack: Pack? = null, val modules: Int = 0, val why: String? = null, val have: Boolean = false, /** Of a bundle: for which camera, and of which build. */ val camera: String? = null, val build: String? = null, /** Of a module. */ val version: Version? = null) {
     enum class Kind { BUILD, BUNDLE, MODULE, NO }
 }
 
@@ -215,6 +251,34 @@ interface Actions {
     fun saveLogs(clean: Boolean, send: Boolean) {}
     /** One file, or a folder as a zip. What is saved is as it is; a text that is shared goes without names and serial numbers. */
     fun saveFile(path: String, dir: Boolean, send: Boolean) {}
+    /** A module as it is on the card. Null: ask again. [Version.size] 0: it isn't there. */
+    suspend fun version(module: String): Version? = null
+    /** One of [UiState.kept] takes the place of the module on the card. */
+    fun putBack(id: String) {}
+    fun dropKept(id: String) {}
+    /** Begins a search for the module that makes trouble: all of them go off. */
+    fun hunt() {}
+    /** How the camera did with what was on. */
+    fun hunted(bad: Boolean) {}
+    /** Ends the search. [back]: everything is as it was before. */
+    fun huntOver(back: Boolean) {}
+    fun keepLogs(name: String) {}
+    fun dropLogs(id: String) {}
+    /** [a], [b]: of [UiState.sets], or [CARD]. [loose]: times and addresses don't count. */
+    suspend fun compare(a: String, b: String, loose: Boolean): Result<Compare>? = null
+    fun test(full: Boolean) {}
+    fun openFilms() {}
+    /** How the films should be. Nothing is written yet. */
+    fun arrange(l: List<Film>) {}
+    fun writeFilms() {}
+    fun dropFilm(file: String) {}
+    fun shareFilm(file: String) {}
+    /** Keeps a film from the film creator. [can]: a picture of its cartridge. */
+    fun keepFilm(text: ByteArray, file: String, note: String, can: ByteArray?) {}
+    /** A picture of a film's cartridge. */
+    suspend fun can(file: String): android.graphics.Bitmap? = null
+    /** The recipe that the film creator opens with, once. */
+    fun develop(file: String?) {}
     fun allowReader() {}
     /** Checks the card. It is only read. */
     fun check() {}
