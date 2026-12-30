@@ -46,6 +46,9 @@ object OnCard {
 
     fun installed(v: Volume): Manifest? = v.find(LIST)?.takeIf { !it.dir && it.size in 1..2_000_000 }?.let { try { Manifest.read(v.bytes(it)) } catch (e: CardError) { null } }
 
+    /** What starts Magic Lantern 5.130 for the EOS R, as Filmback's test versions and 0.1.0 have it. */
+    private val STARTS = setOf(Manifest.Sum(461312, 0xd652d923), Manifest.Sum(461344, 0xa80ebad3))
+
     enum class Whose { NOBODY, THIS, OTHER }
 
     /** Can this be on the card out of another release than the rest? See [Update]. */
@@ -60,7 +63,8 @@ object OnCard {
             return if (both.keys.any { it.equals("autoexec.bin", true) } && both.all { m[it.key.uppercase()] == it.value }) Whose.THIS else Whose.OTHER
         }
         if (start == null) return Whose.NOBODY
-        // from before there was a list, or put there by a computer
+        // from before there was a list, or put there by a computer. A whole one of another version isn't a damaged one
+        if (STARTS.any { it.size == start.size } && s.other.any { it.equals("autoexec.bin", true) } && Manifest.sum(v.bytes(start)) in STARTS) return Whose.OTHER
         if (s.other.none { it.equals("autoexec.bin", true) }) return Whose.THIS
         val there = kit.files.count { (p, b) -> b.isNotEmpty() && !Kit.personal(p) } - s.missing.count { kit.files.getValue(it).isNotEmpty() }
         return if (there - s.other.size > s.other.size) Whose.THIS else Whose.OTHER
@@ -146,17 +150,6 @@ object OnCard {
         val its = { p: String -> p.equals("ML/modules/$module.mo", true) || (module == "filmback" && Kit.isFilmback(p)) }
         take(v, had.files.filterKeys(its)); if (module == "filmback") clear(v, "FILMBACK")
         v.write(LIST, Manifest(had.id, had.name, had.camera, had.files.filterKeys { !its(it) }).text().toByteArray())
-    }
-
-    /** Adds Filmback out of [k] to the Magic Lantern that is on the card, and switches it on. Films that somebody has changed stay. [id]: what the card has from then on. */
-    fun addFilmback(v: Volume, k: Kit, id: String?) {
-        val part = Kit(k.id, k.name, k.camera, k.files.filterKeys { Kit.isFilmback(it) && !Kit.personal(it) }, k, false)
-        val lacks = Modules(v).check(k.files.entries.first { it.key.equals("ML/modules/filmback.mo", true) }.value)
-        if (lacks == null || lacks.isNotEmpty() || v.find("ML/modules") == null) throw CardError("Filmback needs the Magic Lantern that comes with this app. Put that one on the card first")
-        part.install(v); Modules(v).switch("filmback", true)
-        val had = installed(v) ?: return
-        val new = Manifest.of(part).files; val names = new.keys.mapTo(HashSet()) { it.uppercase() }
-        v.write(LIST, Manifest(id ?: had.id, if (id != null) k.name else had.name, had.camera, had.files.filterKeys { it.uppercase() !in names } + new).text().toByteArray())
     }
 
     /** Drops those of [files] that are still as they were put there. */

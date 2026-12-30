@@ -11,7 +11,7 @@ class Kit(val id: String, val name: String, val camera: String, val files: Map<S
     /** Which Filmback is in it, if it says so. */
     val release: Release? by lazy { files.entries.firstOrNull { it.key.equals(Release.PATH, true) }?.let { Release.read(it.value) } ?: said }
     /** The same, with more films that are known to have come with Filmback: those before 0.6 for the 5D don't say it. */
-    fun knowing(more: Set<String>, r: Release?) = Kit(id, name, camera, files, known + more, choice, said ?: r)
+    fun knowing(more: Set<String>) = Kit(id, name, camera, files, known + more, choice, said)
     val modules get() = files.keys.filter { it.startsWith("ML/modules/", true) && it.endsWith(".mo", true) }.map { it.substringAfterLast('/').dropLast(3).lowercase() }
     fun on(module: String) = files.keys.any { it.equals("ML/SETTINGS/$module.en", true) }
     val hasMl get() = files.keys.any { it.startsWith("ML/", true) }

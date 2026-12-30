@@ -14,8 +14,9 @@
 - `app/`: Android. `Bench.kt` does the work, one thing after the other, and `State.kt` is all that a page can know. `ui/Stage.kt` draws the lantern, the card and the reader, `ui/Look.kt` has colors, buttons and signs, `ui/Frame.kt` the four tabs and the way between pages. The other files have a page or two each.
   - `Hunt.kt`: which module makes trouble. `Notes.kt`: what a module says about itself, and the old ones on the phone. `Compare.kt`: two sets of logs. `Probe.kt`: the card test. `Films.kt`: Filmback's shelf. `Release.kt`: a release of Filmback, its version, and an update in parts. `ReleaseTest` also tries the real zips in the folder `FILMBACK_RELEASES`, if that is set.
   - A release says what it is in `FILMBACK/VERSION.TXT`: `Filmback` in the first line, then `version`, `camera` (`5D`, `R`, or `any` for films alone), `firmware`, `films`, `lantern`, `source`. Older zips are known by their name. The camera repositories make that file; agree with them before it changes.
+- `Fetch.kt` in the app: the newest release of Filmback from GitHub, the only thing that uses the internet. `BenchTest.downloads` tries every way it can go wrong with a pretend GitHub.
 - `filmlab/lab`: au12/Filmback's Film Lab, made by `tools/filmlab.py ../filmback`. Never change it by hand. `Lab.kt` is what its page can ask of the phone, `ui/FilmPages.kt` shows it.
-- `kits/`: the packages for the cards. `tools/icon.py` draws the icon, `tools/blank-cards.py` makes the freshly formatted cards, `tools/pictures.sh` takes the pictures. `tools/mac-rescue.pl` copies photos off a card on a Mac, without the app.
+- `kits/eosr.zip`: Magic Lantern for the EOS R, made by `tools/kit.py` out of a release of Filmback. `core/src/test/kits` has whole releases of Filmback and older recipes, only for the tests. `tools/icon.py` draws the icon, `tools/blank-cards.py` makes the freshly formatted cards, `tools/pictures.sh` takes the pictures. `tools/mac-rescue.pl` copies photos off a card on a Mac, without the app.
 
 ## Build and test
 

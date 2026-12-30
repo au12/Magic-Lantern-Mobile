@@ -14,7 +14,7 @@ The last twelve changes can be told apart by the card they belong to; the newest
 
 **The camera.** The app never talks to it. The one lasting thing a camera can be asked to do is turning its start-up switch on or off, under *Settings*, *Let it start from a card*, and only for cameras that need it that way. Canon's own firmware does that, from a script of two lines, as Magic Lantern's installers have done it for years.
 
-**Privacy.** The app has no permission to use the internet. Photos go to your gallery, and reports go where you send them.
+**Privacy.** The app goes to the internet for one thing: when you tap *Download the newest* or *Look for a newer one*, it asks GitHub for the newest Filmback. It sends nothing about you, your phone or your card; GitHub sees the address of your connection, as with any page you open. What comes has to match the size and the SHA-256 sum that GitHub names, or it isn't kept. Photos go to your gallery, and reports go where you send them.
 
 **Tested**
 

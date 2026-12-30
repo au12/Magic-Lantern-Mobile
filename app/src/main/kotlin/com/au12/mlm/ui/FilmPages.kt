@@ -189,7 +189,7 @@ private val TYPES = mapOf("html" to "text/html", "js" to "text/javascript", "css
         WebView(c).apply {
             setBackgroundColor(0xFF0B0A09.toInt())
             if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
-            settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false; allowContentAccess = true; setSupportMultipleWindows(false); textZoom = 100 }
+            settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false; allowContentAccess = true; setSupportMultipleWindows(false); textZoom = 100; blockNetworkLoads = true }
             addJavascriptInterface(lab, "MobileLab")
             webViewClient = object : WebViewClient() {
                 // everything the page asks for is in the app. There is no way out

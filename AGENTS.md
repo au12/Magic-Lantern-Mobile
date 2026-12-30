@@ -7,10 +7,10 @@
 - **Never write to a sector that belongs to a photo,** and never delete, move onto or shorten one. `Checkup` proves it before each write; that proof stays.
 - **Never write to a card except through `Journal`** (`Commit.kt`): planned in memory, checked, old state saved on the phone, written, read back.
 - **No formatting.** Adam asked for repairs "without formatting or wiping any data". An app that can't format can't do it by accident.
-- **No internet permission.** What goes on a card is in the app.
+- **The internet for one thing only:** the newest Filmback from GitHub, when somebody taps the button. Adam, 2026-12-30: "the filmback releases don't need to ship included with the app. Have it be an easy download built into the app to grab from latest on github". `Fetch.kt` is the only place that goes there. It never looks by itself, sends nothing about the phone, the card or the person, and keeps only what has the size and the sum that GitHub names. The film creator can't reach the net.
 - **Never commit Canon's code,** a real camera's raw, or a report with somebody's names or serial numbers.
 - **`filmlab/lab` is never changed by hand.** `tools/filmlab.py` makes it out of au12/Filmback; what has to differ in the app is a line in there.
-- **The kits stay as they were built.** A new one replaces the whole zip, and `docs/third-party.md` says which commit it is. Films are changed in au12/Filmback, Filmback in its camera's repository.
+- **The kit stays as it was built.** `kits/eosr.zip` is Magic Lantern for the EOS R alone, taken out of a Filmback release by `tools/kit.py`; Filmback isn't in the app. The releases in `core/src/test/kits` are for the tests only. `docs/third-party.md` says which commit it is. Films are changed in au12/Filmback, Filmback in its camera's repository.
 
 ## How it should stay
 
@@ -30,9 +30,9 @@ On 2026-12-28, after trying 0.1.0: "technical options on what the user chooses t
 - Neutral grays, one warm color, letters in Barlow, the log in a monospaced one. Light and dark.
 - A file on a card is only replaced or taken away if the app's own list (`ML/MLM.TXT`) or a known build says that it is the app's, and nobody has changed it. Another Magic Lantern stays until somebody chooses to replace it.
 - What a camera is for and which firmware is never guessed: the files beside the modules say it, or the person.
-- Builds of others aren't in the app and aren't downloaded by it: the browser does that. Adam chose it on 2026-12-29.
+- Builds of others (all but Filmback) aren't downloaded by the app: the browser does that. Adam chose it on 2026-12-29.
 - **No camera is called by its name, and Filmback isn't spoken of, before somebody has chosen that camera** from the one list (`CameraField`), which ends with *Other camera*. Adam's words on 2026-12-29: "to make this app universal, it should not call out a specific camera at all (unless selected by the user from a dropdown of supported cameras [including other option for unsupported cameras that it could still work for])". `UiState.named` and `the()` are for that. A card that says something else goes before the choice.
-- Filmback is an optional module at the end of *Modules*, "not to be prominent in the app". `Pack.extras` says which builds can have it.
+- Filmback is an optional module at the end of *Modules*, "not to be prominent in the app". It is downloaded on its page or in *Get a build*, and added to the Magic Lantern on the card.
 - A Filmback release from GitHub is recognized by `FILMBACK/VERSION.TXT` and can go on a card whole or in parts: program, films, Magic Lantern (Adam, 2026-12-30). An update never touches own or changed films, their order, or settings, and never leaves a program beside a Magic Lantern that it doesn't run with.
 - Settings are one short list, each line with how things stand.
 - *Logs and files* (`Files.kt`) only reads, and works before a check. Nothing is deleted there: what is on a card and isn't the app's stays. What is shared leaves out names and serial numbers unless somebody turns that off. Adam wants it for debugging modules (2026-12-29).
@@ -51,5 +51,4 @@ On 2026-12-28, after trying 0.1.0: "technical options on what the user chooses t
 
 ## Adam's to decide
 
-- Whether newer Filmback builds should come by themselves (needs internet).
 - Google wants makers of Android apps registered from 2027 on; he has to do that himself.

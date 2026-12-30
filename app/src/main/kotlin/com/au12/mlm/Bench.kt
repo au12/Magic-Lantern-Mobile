@@ -29,7 +29,7 @@ import java.io.IOException
 import java.util.concurrent.Executors
 
 /** The one place that works on a card. Everything runs one after the other, on a thread of its own. */
-class Bench(private val context: Context, private val record: Record, private val ports: Ports = Readers(context)) : Actions {
+class Bench(private val context: Context, private val record: Record, private val ports: Ports = Readers(context), private val github: Fetch = Fetch()) : Actions {
     private val state = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = state
 
@@ -274,7 +274,6 @@ class Bench(private val context: Context, private val record: Record, private va
         if (c == null) return null
         if (c === Cameras.PRACTICE) return library.all().firstOrNull { it.builtIn && it.camera == c.id }
         // put there by a computer: the one that has what the card has
-        if (v.find("ML/modules/filmback.mo") != null) library.all().firstOrNull { it.builtIn && it.camera == c.id && "filmback" in it.modules }?.let { return it }
         return library.find(prefs.getString("pack ${c.id}", null)) ?: library.all().firstOrNull { it.builtIn && it.camera == c.id }
     }
 
@@ -682,21 +681,40 @@ class Bench(private val context: Context, private val record: Record, private va
     override fun openModules() { if (state.value.modules == null) job("Reading the modules", quiet = true) { readModules() } }
     override fun switchModule(name: String, on: Boolean) = change(if (on) "Switching $name on" else "Switching $name off", "switching $name ${if (on) "on" else "off"}", { state.update { it.copy(card = it.card?.copy(installed = now?.let { v -> on(v) })) }; readModules() }) { Modules(it).switch(name, on) }
     override fun removeModule(name: String) = change("Removing $name", "removing $name", { examine(); readModules() }) { OnCard.remove(it, name) }
-    override fun addOptional(name: String) {
-        val s = state.value; val p = s.packs?.firstOrNull { it.builtIn && it.camera == s.camera?.id && name in it.extras } ?: return
-        change("Adding $name", "adding $name", { examine(); readModules() }) { v ->
-            // the newest one that runs with the Magic Lantern on the card
-            val k = s.packs.filter { !it.bundle && it.filmback && it.camera == p.camera }.sortedWith { a, b -> Release.compare(library.kit(b.id).release?.version, library.kit(a.id).release?.version) }.map { library.kit(it.id) }.firstOrNull { Update.runs(v, it) } ?: library.kit(p.twin!!)
-            OnCard.addFilmback(v, k, if (k.id == p.twin) p.twin.takeIf { OnCard.installed(v)?.id == p.id } else k.id.takeIf { Update.whole(v, k) })
-        }
-    }
-
     // ---- a newer Filmback
 
-    /** Which Filmback is on a card. Those before 0.6 don't say it, but the app knows the ones that it has put there itself. */
+    /** Which Filmback is on a card. Those before 0.6 don't say it, but one that somebody has added has it in its name. */
     private fun release(v: Volume) = Release.of(v)?.version ?: if (v.find("ML/modules") == null && v.find("FILMBACK/FILMBACK.BIN") != null) OnCard.installed(v)?.let { library.find(it.id) }?.takeIf { it.filmback && !it.bundle }?.version else null
     private fun source(id: String?) = if (id == null) (came as? Incoming.Films)?.kit else library.find(id)?.let { library.kit(it.id) }
     override suspend fun changes(id: String?) = look { source(id)?.let { k -> looked().let { v -> Update.look(v, k, kitOf(v)) } } }?.getOrNull()
+    @Volatile private var enough = false
+    override fun stopFetch() { enough = true }
+    override fun fetch(camera: String) {
+        if (state.value.fetching != null) return
+        if (state.value.shelving != null) { state.update { it.copy(message = "Still busy with the last file. Try again in a moment") }; return }
+        enough = false; state.update { it.copy(fetching = Fetching(camera), message = null) }
+        scope.launch {
+            val f = File(context.cacheDir, "fetched")
+            val said = withContext(Dispatchers.IO) {
+                try {
+                    val n = github.newest(camera); log("github", "${n.name}, ${n.size} bytes")
+                    val have = library.all().filter { !it.bundle && it.filmback && it.camera == camera }.maxWithOrNull { a, b -> Release.compare(a.release, b.release) }
+                    if (enough) null
+                    else if (have != null && Release.compare(have.release, n.version) >= 0) { made(have); "The newest one, ${n.version}, is in the library already" }
+                    else {
+                        state.update { it.copy(fetching = Fetching(camera, n.version, 0, n.size)) }; var shown = 0L
+                        github.get(n, f, { got -> if (got - shown > n.size / 100 || got == n.size) { shown = got; state.update { it.copy(fetching = Fetching(camera, n.version, got, n.size)) } } }) { enough }
+                        val x = library.inspect(f, n.name)
+                        if (x !is Incoming.Build || x.pack?.camera != camera || !x.pack!!.filmback) throw Fetch.Trouble("That file isn't a Filmback for this camera. Nothing was kept")
+                        made(library.add(f, x)); shelf(); null
+                    }
+                } catch (e: IOException) { log("github", "$e"); if (enough) null else if (e is Fetch.Trouble) e.message else "The phone can't keep the download: ${e.message}" }
+                catch (e: IllegalArgumentException) { e.message } catch (_: OutOfMemoryError) { "The phone has too little free memory for that file" }
+                finally { f.delete() }
+            }
+            state.update { it.copy(fetching = null, message = said ?: it.message) }
+        }
+    }
     override fun update(id: String?, pieces: Set<Piece>) {
         val k = source(id) ?: return; if (pieces.isEmpty()) return
         val name = k.release?.version?.let { if (id == null) "films $it" else "Filmback $it" } ?: "Filmback"
@@ -1114,10 +1132,8 @@ class Bench(private val context: Context, private val record: Record, private va
         private const val NEWS = "1.2"
         /** What comes with the app. docs/third-party.md says which versions they are. */
         val BUILT_IN = listOf(
-            Library.Built("eosr-ml", "eosr.zip", "Magic Lantern", "R", "5.130", true),
-            Library.Built("eosr", "eosr.zip", "Magic Lantern", "R", "5.130"), // the same, with the optional module Filmback
-            Library.Built("5d", "5d.zip", "Filmback", "5D", "0.5.0"),
-            Library.Built("practice", "eosr.zip", "Magic Lantern", "practice", "5.130", true),
+            Library.Built("eosr-ml", "eosr.zip", "Magic Lantern", "R", "5.130"),
+            Library.Built("practice", "eosr.zip", "Magic Lantern", "practice", "5.130"),
         )
     }
 }

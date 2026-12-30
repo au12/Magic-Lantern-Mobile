@@ -15,7 +15,7 @@ class LibraryTest {
     private fun t(s: String) = s.toByteArray()
     private fun six(tag: String = "a") = zip("autoexec.bin" to ByteArray(300_000) { (it + tag[0].code).toByte() }, "ML-SETUP.FIR" to ByteArray(1000) { 5 }, "ML/modules/6D_116.sym" to t("00001000 printf\n"),
         "ML/modules/mlv_lite.mo" to module(1), "ML/modules/dual_iso.mo" to module(2), "ML/modules/lua.mo" to module(3), "ML/fonts/argnor23.rbf" to ByteArray(5000) { 3 }, "ML/scripts/hello.lua" to t("print($tag)"))
-    private fun lib(d: File = dir) = Library(d, listOf(Library.Built("eosr-ml", "eosr.zip", "Magic Lantern", "R", "5.130", true), Library.Built("eosr", "eosr.zip", "Magic Lantern", "R", "5.130"), Library.Built("5d", "5d.zip", "Filmback", "5D", "0.5.0"))) { File(Rig.root, "kits/$it").inputStream() }
+    private fun lib(d: File = dir) = Library(d, listOf(Library.Built("eosr-ml", "kits/eosr.zip", "Magic Lantern", "R", "5.130"), Library.Built("eosr", "core/src/test/kits/eosr.zip", "Magic Lantern", "R", "5.130"), Library.Built("5d", "core/src/test/kits/5d.zip", "Filmback", "5D", "0.6.0"))) { File(Rig.root, it).inputStream() }
     private fun add(l: Library, f: File, n: String) = l.add(f, l.inspect(f, n) as Incoming.Build)
 
     @Test fun cameras() {
@@ -156,18 +156,16 @@ class LibraryTest {
         assertEquals(emptyMap(), add(l, zip("autoexec.bin" to exe, "ML/modules/bad.mo" to module("fire")), "x.6D.116.zip").unfit)
     }
 
-    /** The optional module: added to the Magic Lantern on a card or in a bundle, and taken off again. */
+    /** The optional module: added to the Magic Lantern on a card, and taken off again. */
     @Test fun optional() {
-        val l = lib(); assertEquals(listOf("filmback"), l.find("eosr-ml")!!.extras); assertEquals(emptyList(), l.find("eosr")!!.extras); assertEquals("eosr", l.find("eosr-ml")!!.twin); assertNull(l.find("5d")!!.twin)
-        val b = l.copy("eosr-ml", "Mine"); assertEquals(listOf("filmback"), b.extras); assertFalse("filmback" in b.modules)
-        l.switch(b.id, "filmback", true); val c = l.find(b.id)!!; assertEquals("eosr", c.base); assertTrue("filmback" in c.on); assertTrue(l.kit(b.id).on("filmback")); assertEquals(emptyList(), c.extras)
+        val l = lib()
         for (blank in listOf("exfat-8", "fat32-1")) for (removed in listOf("filmback", "lua")) {
             val card = Practice.blank(blank); Practice.fill(card, 6, 3, 90_000); val quiet = Wish(restore = false, phone = false, install = false, flags = false)
             fun vol() = Opening(Overlay(card)).volume!!
             fun change(what: (Volume) -> Unit) { val up = Checkup(card, null as Kit?, quiet, change = what); assertTrue(up.changed); Rig.apply(up.overlay, card); assertEquals("", Rig.fsck(card)) }
             fun fine(id: String) { val u = Checkup(card, l.kit(id)); assertTrue(u.healthy, "$blank $id " + u.findings.map { it.id + it.detail }); assertEquals(6, u.photos) }
             Rig.apply(Checkup(card, l.kit("eosr-ml"), Wish(replace = true)).overlay, card); fine("eosr-ml")
-            change { OnCard.addFilmback(it, l.kit("eosr"), "eosr") }; fine("eosr"); assertEquals("eosr", OnCard.installed(vol())!!.id); assertTrue(Modules(vol()).list().single { it.on }.name == "filmback")
+            change { Update.apply(it, l.kit("eosr"), null, setOf(Piece.PROGRAM, Piece.FILMS)) }; fine("eosr"); assertEquals("eosr", OnCard.installed(vol())!!.id); assertTrue(Modules(vol()).list().single { it.on }.name == "filmback")
             assertEquals(Manifest.of(l.kit("eosr")).files.toSortedMap(), OnCard.installed(vol())!!.files.toSortedMap())
             change { it.write("FILMBACK/MINE.DAT", ByteArray(10)) }
             change { OnCard.remove(it, removed) }; assertNull(vol().find("ML/modules/$removed.mo")); fine("eosr"); assertNotNull(vol().find("FILMBACK/MINE.DAT")); assertEquals(removed != "filmback", vol().find("FILMBACK/FILMS.PAK") != null)
@@ -176,14 +174,24 @@ class LibraryTest {
             val u = Checkup(card, l.kit("eosr")); assertFalse(u.healthy); Rig.apply(u.overlay, card); assertNull(vol().find("ML/modules/$removed.mo")); assertNotNull(vol().find("ML/modules/bench.mo")); fine("eosr")
         }
         // nothing to stand on
-        val bare = Practice.blank("exfat-8"); assertFailsWith<CardError> { Checkup(bare, null as Kit?, Wish(restore = false, phone = false, install = false, flags = false)) { OnCard.addFilmback(it, l.kit("eosr"), null) } }
+        val bare = Practice.blank("exfat-8"); assertFailsWith<CardError> { Checkup(bare, null as Kit?, Wish(restore = false, phone = false, install = false, flags = false)) { Update.apply(it, l.kit("eosr"), null, setOf(Piece.PROGRAM)) } }
+    }
+
+    /** Bundles from when the app had Filmback in it: they go on with the newest one that was added, or without. */
+    @Test fun bundlesFromBefore() {
+        val d = Files.createTempDirectory("before").toFile(); val old = Library(d, listOf(Library.Built("eosr", "core/src/test/kits/eosr.zip", "Magic Lantern", "R", "5.130"), Library.Built("5d", "core/src/test/kits/5d.zip", "Filmback", "5D", "0.6.0"))) { File(Rig.root, it).inputStream() }
+        val r = old.copy("eosr", "Mine").id; old.switch(r, "lua", true); val f = old.copy("5d", "Five").id
+        val new = Library(d, listOf(Library.Built("eosr-ml", "kits/eosr.zip", "Magic Lantern", "R", "5.130"))) { File(Rig.root, it).inputStream() }
+        assertEquals("eosr-ml", new.find(r)!!.base); assertEquals(setOf("lua"), new.find(r)!!.on); assertNull(new.find(f)); assertTrue(new.kit(r).files.isNotEmpty())
+        val e = add(new, File(Rig.root, "core/src/test/kits/eosr.zip"), "a.zip"); val g = add(new, File(Rig.root, "core/src/test/kits/5d.zip"), "b.zip")
+        assertEquals(e.id, new.find(r)!!.base); assertEquals(setOf("filmback", "lua"), new.find(r)!!.on); assertEquals(g.id, new.find(f)!!.base); assertTrue(new.kit(f).hasFilmback)
     }
 
     /** Filmback as it is downloaded from its own pages. */
     @Test fun filmbackFromOutside() {
-        val l = lib(); val r = l.inspect(File(Rig.root, "kits/eosr.zip"), "Filmback-EOSR.zip"); val five = l.inspect(File(Rig.root, "kits/5d.zip"), "Filmback-5DC.zip")
+        val l = lib(); val r = l.inspect(File(Rig.root, "core/src/test/kits/eosr.zip"), "Filmback-EOSR.zip"); val five = l.inspect(File(Rig.root, "core/src/test/kits/5d.zip"), "Filmback-5DC.zip")
         assertEquals("R", (r as Incoming.Build).pack!!.camera); assertTrue(r.kit.hasFilmback); assertEquals("5D", (five as Incoming.Build).pack!!.camera)
-        val p = add(l, File(Rig.root, "kits/eosr.zip"), "Filmback-EOSR.zip"); assertTrue("filmback" in p.modules)
+        val p = add(l, File(Rig.root, "core/src/test/kits/eosr.zip"), "Filmback-EOSR.zip"); assertTrue("filmback" in p.modules)
         val m = File.createTempFile("filmback", ".mo"); m.writeBytes(l.kit("eosr").files.getValue("ML/modules/filmback.mo")); assertTrue(l.inspect(m, "filmback.mo") is Incoming.Module)
     }
 

@@ -25,7 +25,7 @@
 - **Explains it.** *Learn* has what Magic Lantern is, first steps in the camera, what each module does, and what to do when it hangs. It works without a connection.
 - **Repairs cards,** if you ever need it: also what Android does to a camera card. [How it repairs](docs/repair.md)
 - **Copies photos** to the phone, only the new ones if you like. It reads each copy back and compares it. It can search a card for deleted photos, too.
-- **Films, for cameras with Filmback:** put a [newer release](docs/using.md#a-newer-filmback) on the card, whole or in parts, sort the films, add your own, and [make new ones](docs/using.md#films) with the film creator, in the app and without a connection.
+- **Films, for cameras with Filmback:** [download the newest](docs/using.md#a-newer-filmback) with one tap, put it on the card whole or in parts, sort the films, add your own, and [make new ones](docs/using.md#films) with the film creator, in the app and without a connection.
 - **Never touches a photo.** It proves that before it writes, shows the plan first, reads back what it wrote, and can undo it. [Safety](docs/safety.md)
 
 ## What you need
@@ -66,7 +66,7 @@ No card at hand? **Try it with a practice card** on the first page has one that 
 
 ## What it can't do
 
-- Download by itself. It has no permission to use the internet, so your browser does that.
+- Download anything but Filmback. Builds and modules of others come through your browser.
 - Turn on the switch in the camera that lets it start from cards. Magic Lantern's installer does that, in the camera.
 - Resolve what a module needs from other modules, or edit Magic Lantern's settings one by one.
 - Repair a card that a phone has **formatted as its own storage**. Android scrambles those. It can search them for older photos.

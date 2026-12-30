@@ -42,7 +42,7 @@ class BenchTest {
             Thread.sleep(10)
         }
     }
-    private fun kit() = Kit.read("eosr", "Filmback", "EOS R", app.assets.open("eosr.zip"))
+    private fun kit() = Kit.read("eosr", "Filmback", "EOS R", java.io.File(KITS, "eosr.zip").inputStream())
     private fun photos(c: MemoryBlocks): Map<String, Int> { val v = Opening(Overlay(c)).volume!!; return v.list(v.find("DCIM")!!).nodes.filter { it.dir }.flatMap { v.list(it).nodes }.associate { it.name to v.bytes(it).contentHashCode() } }
 
     @Test fun cardProblemOnTheGo() {
@@ -107,7 +107,7 @@ class BenchTest {
 
     /** A new card, a camera picked by hand, everything installed. */
     @Test fun newCard() {
-        val s = Socket(); val b = Bench(app, app.record, s); val card = Practice.blank("exfat-8")
+        val s = Socket(); val b = Bench(app, app.record, s, github()); val card = Practice.blank("exfat-8")
         s.ok = true; s.plug(FakeReader(card)); wait(b, "the card") { it.disk != null }; b.check(); wait(b, "the check") { it.card != null && it.busy == null }
         assertTrue(b.ui.value.card!!.good); assertNull(b.ui.value.camera)
         b.camera(Cameras.byId("R")); wait(b, "the choice") { it.busy == null && it.camera == Cameras.byId("R") }
@@ -125,8 +125,10 @@ class BenchTest {
         b.diagnose(); wait(b, "the look") { it.start != null && it.busy == null }
         assertTrue(b.ui.value.start!!.joinToString { it.what + it.ok }, b.ui.value.start!!.size > 4 && b.ui.value.start!!.none { it.ok == false }); assertNotNull("the page stays", b.ui.value.done)
         // the optional module, on its own tap
-        b.addOptional("filmback"); wait(b, "Filmback") { it.busy == null && it.modules.orEmpty().any { m -> m.name == "filmback" && m.on } }; assertNull(b.ui.value.trouble)
-        assertTrue(b.ui.value.card!!.good); assertTrue(b.ui.value.card!!.filmback); assertEquals("eosr", b.ui.value.card!!.installed!!.id); assertEquals("Magic Lantern", b.ui.value.card!!.installed!!.name); assertEquals(emptyList<String>(), b.ui.value.optional)
+        b.fetch("R"); wait(b, "the download") { it.fetching == null && it.made != null }; val film = b.ui.value.made!!; b.opened(); assertTrue(b.ui.value.updates(b.ui.value.packs!!.first { it.id == film }))
+        val l = changes(b, film); assertEquals(0, l.lantern); assertEquals(35, l.fresh.size); assertEquals(0, l.off); assertFalse(l.needs)
+        b.update(film, l.advice); wait(b, "the update") { it.busy == null && it.card?.release == "0.1.0" }; b.openModules(); wait(b, "Filmback") { it.busy == null && it.modules.orEmpty().any { m -> m.name == "filmback" && m.on } }; assertNull(b.ui.value.trouble)
+        assertTrue(b.ui.value.card!!.good); assertTrue(b.ui.value.card!!.filmback); assertEquals(film, b.ui.value.card!!.installed!!.id); assertEquals("Filmback 0.1.0", b.ui.value.card!!.installed!!.name); assertEquals(emptyList<String>(), b.ui.value.optional)
 
         fun on() = Modules(Opening(Overlay(card)).volume!!).list().filter { it.on }.map { it.name }.toSet()
         b.safe(true); wait(b, "all modules off") { it.busy == null && it.resting.isNotEmpty() }; assertEquals(emptySet<String>(), on())
@@ -150,38 +152,64 @@ class BenchTest {
 
     /** Filmback's release from GitHub, for a card that has an older one: named, kept, its parts seen, and put on. Then the films alone. */
     @Test fun release() {
-        val s = Socket(); val b = Bench(app, app.record, s); val card = Practice.blank("exfat-8"); com.au12.mlm.core.Practice.fill(card, 3, 3, 50_000)
+        val s = Socket(); val b = Bench(app, app.record, s, github()); val card = Practice.blank("exfat-8"); com.au12.mlm.core.Practice.fill(card, 3, 3, 50_000)
         s.ok = true; s.plug(FakeReader(card)); wait(b, "the card") { it.disk != null && it.packs != null }; b.check(); wait(b, "the check") { it.card != null && it.busy == null }
-        b.camera(Cameras.byId("5D")); wait(b, "the choice") { it.busy == null && it.camera?.id == "5D" && it.pack?.id == "5d" }; b.fix(); wait(b, "the set-up") { it.done != null && it.busy == null }
-        assertEquals("0.5.0", b.ui.value.card!!.release); assertNull(b.ui.value.newer)
+        b.camera(Cameras.byId("5D")); wait(b, "the choice") { it.busy == null && it.camera?.id == "5D" }; assertNull(b.ui.value.pack)
+        b.fetch("5D"); wait(b, "the download") { it.fetching == null && it.made != null }; val first = b.ui.value.made!!; b.opened(); b.pick(first); wait(b, "the plan") { it.busy == null && it.pack?.id == first }; b.fix(); wait(b, "the set-up") { it.done != null && it.busy == null }
+        assertEquals("0.6.0", b.ui.value.card!!.release); assertNull(b.ui.value.newer)
         fun zip(vararg more: Pair<String, ByteArray>, kit: Boolean = true) = java.io.File.createTempFile("rel", ".zip").also { f -> java.util.zip.ZipOutputStream(f.outputStream()).use { z ->
-            val all = LinkedHashMap<String, ByteArray>(); if (kit) java.util.zip.ZipInputStream(app.assets.open("5d.zip")).use { i -> while (true) { val e = i.nextEntry ?: break; if (!e.isDirectory) all["x/" + e.name.substringAfter('/')] = i.readBytes() } }
+            val all = LinkedHashMap<String, ByteArray>(); if (kit) java.util.zip.ZipInputStream(java.io.File(KITS, "5d.zip").inputStream()).use { i -> while (true) { val e = i.nextEntry ?: break; if (!e.isDirectory) all["x/" + e.name.substringAfter('/')] = i.readBytes() } }
             for ((n, d) in more) all["x/$n"] = d; for ((n, d) in all) { z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(d); z.closeEntry() } } }
         val prog = ByteArray(200_000) { (it * 3).toByte() }; val film = "NAME New One\nCONTRAST 110\n".toByteArray()
-        val f = zip("card/FILMBACK/FILMBACK.BIN" to prog, "card/FILMBACK/FILMS/NEWONE.FLM" to film, "card/FILMBACK/VERSION.TXT" to "Filmback\nversion 0.6.0\ncamera 5D\nfirmware 1.1.1\nfilms 0.5.0\n".toByteArray())
-        b.arrived(listOf(android.net.Uri.fromFile(f) to "Filmback-5DC-0.6.0 (1).zip"), true); wait(b, "the look at it") { it.arrival != null && it.shelving == null }
-        assertEquals(listOf("Filmback 0.6.0", "0.6.0", "5D"), b.ui.value.arrival!!.let { listOf(it.name, it.pack!!.version, it.pack!!.camera) })
+        val f = zip("card/FILMBACK/FILMBACK.BIN" to prog, "card/FILMBACK/FILMS/NEWONE.FLM" to film, "card/FILMBACK/VERSION.TXT" to "Filmback\nversion 0.6.5\ncamera 5D\nfirmware 1.1.1\nfilms 0.5.0\n".toByteArray())
+        b.arrived(listOf(android.net.Uri.fromFile(f) to "Filmback-5DC-0.6.5 (1).zip"), true); wait(b, "the look at it") { it.arrival != null && it.shelving == null }
+        assertEquals(listOf("Filmback 0.6.5", "0.6.5", "5D"), b.ui.value.arrival!!.let { listOf(it.name, it.pack!!.version, it.pack!!.camera) })
         b.keep(); wait(b, "the shelf") { it.made != null && it.shelving == null }; val id = b.ui.value.made!!; b.opened(); assertEquals(id, b.ui.value.newer?.id)
-        fun changes(id: String?): com.au12.mlm.core.Update.Look { var l: com.au12.mlm.core.Update.Look? = null; kotlinx.coroutines.runBlocking { l = b.changes(id) }; return l!! }
-        val l = changes(id); assertEquals(setOf(com.au12.mlm.core.Piece.PROGRAM, com.au12.mlm.core.Piece.FILMS), l.advice); assertEquals(listOf("New One"), l.fresh)
-        b.update(id, l.advice); wait(b, "the update") { it.busy == null && it.card?.release == "0.6.0" }; assertNull(b.ui.value.trouble)
+        val l = changes(b, id); assertEquals(setOf(com.au12.mlm.core.Piece.PROGRAM, com.au12.mlm.core.Piece.FILMS), l.advice); assertEquals(listOf("New One"), l.fresh)
+        b.update(id, l.advice); wait(b, "the update") { it.busy == null && it.card?.release == "0.6.5" }; assertNull(b.ui.value.trouble)
         fun now(p: String) = Opening(Overlay(card)).volume!!.let { v -> v.bytes(v.find(p)!!) }
-        assertArrayEquals(prog, now("FILMBACK/FILMBACK.BIN")); assertEquals(id, b.ui.value.card!!.installed!!.id); assertTrue(b.ui.value.card!!.good); assertNull(b.ui.value.newer); assertTrue(changes(id).nothing)
+        assertArrayEquals(prog, now("FILMBACK/FILMBACK.BIN")); assertEquals(id, b.ui.value.card!!.installed!!.id); assertTrue(b.ui.value.card!!.good); assertNull(b.ui.value.newer); assertTrue(changes(b, id).nothing)
         // the films alone, straight onto the card
         b.arrived(listOf(android.net.Uri.fromFile(zip("card/FILMBACK/FILMS/OTHER.FLM" to "NAME Other\n".toByteArray(), "VERSION.TXT" to "Filmback\nversion 0.7.0\ncamera any\n".toByteArray(), kit = false)) to "Filmback-Films-0.7.0.zip"), true)
-        wait(b, "the films") { it.arrival?.kind == Arrival.Kind.FILMS && it.shelving == null }; assertEquals(listOf("Other"), changes(null).fresh)
+        wait(b, "the films") { it.arrival?.kind == Arrival.Kind.FILMS && it.shelving == null }; assertEquals(listOf("Other"), changes(b, null).fresh)
         b.update(null, setOf(com.au12.mlm.core.Piece.FILMS)); wait(b, "them on the card") { it.busy == null && it.arrival == null && it.message?.startsWith("Films 0.7.0") == true }; assertEquals("NAME Other\n", String(now("FILMBACK/FILMS/OTHER.FLM"))); assertTrue(b.ui.value.card!!.good)
         b.undo(); wait(b, "the undo") { it.busy == null && Opening(Overlay(card)).volume!!.find("FILMBACK/FILMS/OTHER.FLM") == null }
     }
 
+    /** GitHub, as it answers: the way it should, and every other way. Nothing half is ever kept. */
+    @Test fun downloads() {
+        val b = Bench(app, app.record, Socket(), github(cut = true)); wait(b, "the library") { it.packs?.size == 2 }
+        fun said(b: Bench, what: String): String { b.fetch("5D"); assertNotNull(b.ui.value.fetching); wait(b, what) { it.fetching == null }; assertNull(b.ui.value.made); assertEquals(2, b.ui.value.packs!!.size); return b.ui.value.message.orEmpty().also { b.seen() } }
+        assertTrue("isn't whole" in said(b, "a short one"))
+        for ((g, w) in listOf(github(wrong = true) to "isn't whole", Fetch { throw java.net.UnknownHostException("api") } to "can't be reached", Fetch { throw java.net.SocketTimeoutException() } to "too long", Fetch { throw java.net.SocketException("reset") } to "lost",
+            Fetch { Fetch.Answer(403, 0, "".byteInputStream()) } to "too many", Fetch { Fetch.Answer(404, 0, "".byteInputStream()) } to "no release", Fetch { Fetch.Answer(500, 0, "".byteInputStream()) } to "500", Fetch { Fetch.Answer(200, 3, "<ht".byteInputStream()) } to "makes no sense",
+            Fetch { Fetch.Answer(200, 3, "{\"assets\":[]}".byteInputStream()) } to "no file", github(other = true) to "no file")) { val x = Bench(app, app.record, Socket(), g); wait(x, "the library") { it.packs?.size == 2 }; val m = said(x, w); assertTrue("$w: $m", w in m) }
+        // somebody changes their mind
+        val slow = Bench(app, app.record, Socket(), github(wait = 30)); wait(slow, "the library") { it.packs?.size == 2 }; slow.fetch("R"); wait(slow, "some of it") { (it.fetching?.got ?: 0) > 0 }; slow.stopFetch(); wait(slow, "the end") { it.fetching == null }; assertNull(slow.ui.value.message); assertNull(slow.ui.value.made); assertFalse(java.io.File(app.cacheDir, "fetched").exists())
+        // it works, and the second time there is nothing to do
+        val c = Bench(app, app.record, Socket(), github()); wait(c, "the library") { it.packs?.size == 2 }; c.fetch("5D"); wait(c, "it") { it.fetching == null && it.made != null }; val id = c.ui.value.made; c.opened(); assertNull(c.ui.value.message)
+        c.fetch("5D"); wait(c, "nothing new") { it.fetching == null && it.made != null }; assertEquals(id, c.ui.value.made); assertTrue("in the library already" in c.ui.value.message!!); assertEquals(3, c.ui.value.packs!!.size); c.delete(id!!); wait(c, "it gone") { it.packs?.size == 2 }
+    }
+    private val KITS = java.io.File("../core/src/test/kits")
+    private fun changes(b: Bench, id: String?): com.au12.mlm.core.Update.Look { var l: com.au12.mlm.core.Update.Look? = null; kotlinx.coroutines.runBlocking { l = b.changes(id) }; return l!! }
+    private fun github(cut: Boolean = false, wrong: Boolean = false, other: Boolean = false, wait: Long = 0) = Fetch { link ->
+        val five = "5DC" in link; val f = java.io.File(KITS, if (five) "5d.zip" else "eosr.zip").readBytes(); val repo = "au12/Filmback-${if (five) "5DC" else "EOSR"}"; val v = if (five) "0.6.0" else "0.1.0"; val n = "Filmback-${if (five) "5DC" else "EOSR"}-$v.zip"
+        val sum = java.security.MessageDigest.getInstance("SHA-256").digest(if (wrong) ByteArray(3) else f).joinToString("") { "%02x".format(it) }
+        when (link) {
+            "https://api.github.com/repos/$repo/releases/latest" -> """{"tag_name":"v$v","assets":[{"name":"SHA256SUMS","size":9,"browser_download_url":"x"},{"name":"$n","size":${f.size},"digest":"sha256:$sum","browser_download_url":"https://github.com/${if (other) "somebody/else" else repo}/releases/download/v$v/$n"}]}""".let { Fetch.Answer(200, it.length.toLong(), it.byteInputStream()) }
+            "https://github.com/$repo/releases/download/v$v/$n" -> Fetch.Answer(200, f.size.toLong(), object : java.io.FilterInputStream((if (cut) f.copyOf(f.size / 2) else f).inputStream()) { override fun read(b: ByteArray, o: Int, l: Int): Int { if (wait > 0) Thread.sleep(wait); return super.read(b, o, l) } })
+            else -> throw AssertionError("nobody asked for $link")
+        }
+    }
+
     /** A download from the browser, a bundle made of it, on a card for the 6D, and saved from there. */
     @Test fun fromTheBrowserToTheCard() {
-        val s = Socket(); val b = Bench(app, app.record, s); val card = Practice.blank("fat32-1"); wait(b, "the library") { it.packs?.size == 4 }
+        val s = Socket(); val b = Bench(app, app.record, s); val card = Practice.blank("fat32-1"); wait(b, "the library") { it.packs?.size == 2 }
         val zip = java.io.File.createTempFile("build", ".zip"); val auto = ByteArray(300_000) { (it * 7).toByte() }
         java.util.zip.ZipOutputStream(zip.outputStream()).use { z -> for ((n, d) in listOf("autoexec.bin" to auto, "ML-SETUP.FIR" to ByteArray(900) { 3 }, "ML/modules/6D_116.sym" to "00001000 printf\n".toByteArray(), "ML/fonts/argnor23.rbf" to ByteArray(999) { 1 }, "ML/scripts/hello.lua" to ByteArray(9) { 65 })) { z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(d); z.closeEntry() } }
         b.arrived(listOf(android.net.Uri.fromFile(zip) to "magiclantern.2025-06-20.6D.116.zip"), true)
-        wait(b, "the look at it") { it.arrival != null }; assertEquals("6D", b.ui.value.arrival!!.pack!!.camera); assertEquals(4, b.ui.value.packs!!.size)
-        b.keep(); wait(b, "the shelf") { it.packs?.size == 5 && it.arrival == null && it.shelving == null }; val build = b.ui.value.made!!; b.opened()
+        wait(b, "the look at it") { it.arrival != null }; assertEquals("6D", b.ui.value.arrival!!.pack!!.camera); assertEquals(2, b.ui.value.packs!!.size)
+        b.keep(); wait(b, "the shelf") { it.packs?.size == 3 && it.arrival == null && it.shelving == null }; val build = b.ui.value.made!!; b.opened()
         b.bundle(build, "Mine"); wait(b, "the bundle") { it.made != null && it.shelving == null }; val mine = b.ui.value.made!!
         b.file(mine); b.arrived(listOf(android.net.Uri.fromFile(java.io.File.createTempFile("mine", ".lua").also { it.writeText("x") }) to "mine.lua"), false); wait(b, "my script") { it.shelving == null && it.packs!!.first { p -> p.id == mine }.own.size == 1 }
 
@@ -189,11 +217,11 @@ class BenchTest {
         b.pick(mine); wait(b, "the plan") { it.busy == null && it.pack?.id == mine }; assertEquals("6D", b.ui.value.camera!!.id)
         b.fix(); wait(b, "the set-up") { it.busy == null && it.done != null }
         val v = Opening(Overlay(card)).volume!!; assertArrayEquals(auto, v.bytes(v.find("autoexec.bin")!!)); assertNotNull(v.find("ML/scripts/mine.lua")); assertEquals(Flags.State.START, Flags.read(v))
-        b.saveCard("Copy", true); wait(b, "the copy") { it.busy == null && it.packs!!.size == 7 }; assertEquals(build, b.ui.value.packs!!.first { it.name == "Copy" }.base)
+        b.saveCard("Copy", true); wait(b, "the copy") { it.busy == null && it.packs!!.size == 5 }; assertEquals(build, b.ui.value.packs!!.first { it.name == "Copy" }.base)
         // the next card for this camera gets the same one offered
         s.reader!!.swap(Practice.blank("fat32-1")); wait(b, "another card") { it.disk != null && it.card == null }; b.check(); wait(b, "its check") { it.card != null && it.busy == null }
         b.camera(Cameras.byId("6D")); wait(b, "its plan") { it.busy == null && it.pack != null }; assertEquals(mine, b.ui.value.pack!!.id); assertTrue(b.ui.value.card!!.fresh)
-        b.delete(build); wait(b, "the empty shelf") { it.shelving == null && it.packs!!.size == 4 }
+        b.delete(build); wait(b, "the empty shelf") { it.shelving == null && it.packs!!.size == 2 }
     }
 
     /** What stays behind, settings and logs, isn't a Magic Lantern. */
@@ -285,7 +313,7 @@ class BenchTest {
 
     /** The camera is chosen once, and the card has the last word. */
     @Test fun myCamera() {
-        val s = Socket(); val b = Bench(app, app.record, s); wait(b, "the library") { it.packs?.size == 4 }
+        val s = Socket(); val b = Bench(app, app.record, s); wait(b, "the library") { it.packs?.size == 2 }
         assertNull(b.ui.value.mine); assertEquals("nobody asked for these", emptyList<Pack>(), b.ui.value.fits(null))
         b.camera(Cameras.byId("5D3")); assertEquals("5D3", b.ui.value.mine!!.id)
         s.ok = true; s.plug(FakeReader(Practice.card(kit(), false))); wait(b, "the card") { it.disk != null }; b.check(); wait(b, "the check") { it.card != null && it.busy == null }

@@ -103,7 +103,7 @@ A module's page also has its **versions**. *Replace it with a file* takes a newe
 
 **Find the module that makes trouble** halves them. First all are off. You try the camera, put the card back, check it, and say if it still goes wrong. With each answer the app switches other ones on, until one is left: 8 modules take five starts at most, 16 take six. The search is kept with the card, so it can go on another day. At the end all but the bad one are on again. If it goes wrong with all of them off, no module is the reason.
 
-**Optional**, at the end of the page, has modules that the app brings along for your camera and that aren't on the card. Tap one to read what it does, and *Put it on the card* to add it. Now that is [Filmback](https://github.com/au12/Filmback-EOSR) for the EOS R, which develops film-like prints in the camera. Take it off again on the same page; what it has made stays. A zip of Filmback's own works like any other build, too. The first EOS 5D has [one that starts by itself](https://github.com/au12/Filmback-5DC), in its library.
+**Optional**, at the end of the page, has modules for your camera that aren't on the card. Tap one to read what it does. Now that is [Filmback](https://github.com/au12/Filmback-EOSR) for the EOS R, which develops film-like prints in the camera: *Download the newest* fetches it, and the next page adds it to the Magic Lantern on the card. Take it off again on its page; what it has made stays. For the first EOS 5D there is [a Filmback that starts by itself](https://github.com/au12/Filmback-5DC).
 
 ## Card test
 
@@ -126,12 +126,14 @@ Only for cameras with Filmback: on the first page if the card has it, and in the
 
 ### A newer Filmback
 
-1. Download the zip for your camera from its page: [EOS R](https://github.com/au12/Filmback-EOSR/releases), [EOS 5D](https://github.com/au12/Filmback-5DC/releases). Take the one called `Filmback-…`, not *Source code*, and leave it zipped.
-2. Open or share it with this app, or use *Add a file* in the library. The app reads the version, the camera and the firmware from the zip.
-3. Keep it. If the card in the reader has Filmback, the page shows what is on the card, what is in the file, and what would change: the **program**, the **films** (how many are new, how many have a newer recipe), and on the EOS R **Magic Lantern**, if it differs.
+1. Choose your camera, open *Get a build* in the library, and tap *Download the newest*. The app fetches the newest release from GitHub (EOS R 8 MB, EOS 5D 0.2 MB) and checks that it is whole. It only looks when you tap.
+2. The build opens. If a card is in the reader and checked, the page shows what is on it, what is in the file, and what would change: the **program**, the **films** (how many are new, how many have a newer recipe), and on the EOS R **Magic Lantern**, if it differs.
+3. If the EOS R's card has Magic Lantern but no Filmback, the same page adds it. An empty card gets everything with *Put it on the card*.
 4. Switch off what you don't want, and tap *Update the card*.
 
 Photos, settings, your own films, films that you have changed or taken off, and the order you gave them stay. One tap undoes the update. The program and Magic Lantern go together if they need each other; the page says so. An older version can be put back the same way.
+
+**Without a connection, or another version:** download the zip on any device from its page ([EOS R](https://github.com/au12/Filmback-EOSR/releases), [EOS 5D](https://github.com/au12/Filmback-5DC/releases)). Take the one called `Filmback-…`, not *Source code*, and leave it zipped. Open or share it with this app, or use *Add a file*.
 
 `Filmback-Films-….zip` from [au12/Filmback](https://github.com/au12/Filmback/releases) has the films alone. It goes straight onto a card whose Filmback says its version (0.6.0 on the EOS 5D, 0.1.0 on the EOS R, and later).
 

@@ -117,7 +117,7 @@ class ToolsTest {
         val lab = java.io.File("../filmlab/lab/films"); val known = Films.known(java.io.File(lab, "shipped.txt").readText()); assertTrue(known.size > 100)
         val now = lab.listFiles()!!.filter { Films.isFilm(it.name) }.map { Film.read(it.name, it.readBytes())!! }; assertEquals(35, now.size); assertTrue(now.all { Films.cksum(it.bytes) in known })
         // the films as Filmback for the EOS R once brought them
-        val old = Rig.eosr.files.filterKeys { it.endsWith(".FLM") }.map { (p, b) -> Film.read(p.substringAfterLast('/'), b)!! }.filter { f -> now.any { it.file == f.file } }
+        val old = java.util.zip.ZipFile(File(Rig.root, "core/src/test/kits/films-0.4.0.zip")).use { z -> z.entries().asSequence().map { e -> Film.read(e.name, z.getInputStream(e).use { it.readBytes() })!! }.toList() }.filter { f -> now.any { it.file == f.file } }
         val better = Films.newer(old, now, known); assertTrue(better.size >= 17, "${better.size}"); assertTrue(better.all { it in now }); assertEquals(emptyList<Film>(), Films.newer(now, now, known))
         val mine = Film.read(old[0].file, old[0].bytes + "# mine\n".toByteArray())!!; assertEquals(emptyList<Film>(), Films.newer(listOf(mine), now, known))
     }

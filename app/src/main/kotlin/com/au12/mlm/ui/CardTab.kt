@@ -269,6 +269,7 @@ private fun photos(s: UiState, c: CardInfo): String {
             Divider(); LogsRow(s, way)
             if (c.filmback && c.sound) {
                 s.newer?.let { p -> Divider(); RowItem(Sign.FILM, "Update Filmback", "${p.release} is in the library. The card has ${c.release ?: "an earlier one"}", paint.care) { way.open(Page.BUILD, p.id) } }
+                if (s.newer == null && s.named?.id in FILMY) { Divider(); RowItem(Sign.FILM, "Look for a newer Filmback", (c.release ?: "An earlier one") + " is on the card") { way.open(Page.GET) } }
                 Divider(); RowItem(Sign.FILM, "Films", "Add, sort, or make your own") { a.openFilms(); way.open(Page.FILMS) }
             }
             Divider(); if (naming) SaveCard(s, a) { naming = false } else RowItem(Sign.BUNDLE, "Save it in the library", "As a bundle, for this or another card", end = Sign.DOWN) { naming = true }

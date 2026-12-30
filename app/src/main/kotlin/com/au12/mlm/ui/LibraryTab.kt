@@ -78,7 +78,7 @@ private enum class Ask { NAME, COPY, SHARE, DELETE }
     val ready = c?.readable == true && !c.incomplete && !c.needsSearch && s.busy == null && c.findings.none { it.id == "other" }
     val build = s.packs.firstOrNull { it.id == p.base }
     // the card has a Filmback already, and this is another one: only that is exchanged
-    val over = ready && c!!.sound && c.installed?.id != p.id && s.updates(p)
+    val over = ready && c!!.sound && (c.installed?.id != p.id || c.release != p.release) && s.updates(p)
     val look = if (over) asked(s, id) { a.changes(id) } else null
     var parts by remember(id, look?.advice) { mutableStateOf(look?.advice.orEmpty()) }
     val some = over && look?.nothing == false
@@ -86,7 +86,7 @@ private enum class Ask { NAME, COPY, SHARE, DELETE }
         if (!ready) Small(if (c == null) "To put it on a card, connect one and check it first." else "This card has to be repaired first.", Modifier.padding(bottom = 10.dp))
         if (over && look == null) Big("Comparing with the card", Modifier.fillMaxWidth(), enabled = false) {}
         else if (some) {
-            Big(if (Release.compare(p.release, look!!.has) < 0) "Go back to this one" else "Update the card", Modifier.fillMaxWidth(), enabled = idle && allowed(look, parts)) { a.update(p.id, parts) }
+            Big(if (Release.compare(p.release, look!!.has) < 0) "Go back to this one" else if (!c!!.filmback) "Add it to the card" else "Update the card", Modifier.fillMaxWidth(), enabled = idle && allowed(look, parts)) { a.update(p.id, parts) }
             Quiet("Set the card up anew with it instead", Modifier.fillMaxWidth()) { if (idle) { a.pick(p.id); way.tab(Tab.CARD, Page.FIX) } }
         }
         else Big(if (c?.installed?.id == p.id || over) "Compare with the card" else "Put it on the card", Modifier.fillMaxWidth(), enabled = ready && idle) { a.pick(p.id); way.tab(Tab.CARD, Page.FIX) }
@@ -96,7 +96,7 @@ private enum class Ask { NAME, COPY, SHARE, DELETE }
             if (p.bundle) Line("Build", build?.name ?: "Its own") else p.version?.let { Line("Version", it) }
             Line("Size", size(p.bytes)); if (p.builtIn) Line("Comes from", "This app")
         }
-        if (over && look != null) Changes(look, p.release, parts, idle) { parts = it }
+        if (over && look != null) Changes(look, p.release, parts, idle, !c!!.filmback) { parts = it }
         Spacer(Modifier.height(16.dp))
         Sheet {
             if (ask == Ask.COPY) Naming(if (p.bundle) "${p.name} 2" else "My ${p.name}".take(60), "Make it", { ask = null; a.bundle(p.id, it) }) { ask = null }
@@ -129,10 +129,6 @@ private enum class Ask { NAME, COPY, SHARE, DELETE }
             }
             if (!p.bundle) Small("A build stays as its makers have zipped it. Make a bundle to choose modules before they are on a card.", Modifier.padding(4.dp, 10.dp))
         }
-        if (p.extras.isNotEmpty()) {
-            Group("Optional")
-            Sheet { p.extras.forEachIndexed { i, m -> if (i > 0) Divider(16); ModuleLine(m, null, { way.open(Page.MODULE, "$m@${p.id}") }) { if (p.bundle) Switch(false, plain(m), idle) { a.moduleIn(p.id, m, true) } else SignIcon(Sign.NEXT, paint.quiet, 16) } } }
-        }
         if (p.bundle) {
             Group("Your own files")
             Sheet {
@@ -151,14 +147,14 @@ private enum class Ask { NAME, COPY, SHARE, DELETE }
 private fun allowed(l: Update.Look, on: Set<Piece>) = on.isNotEmpty() && !(l.needs && Piece.PROGRAM in on && Piece.LANTERN !in on) && !(l.early && on == setOf(Piece.FILMS))
 
 /** What a release of Filmback would change on the card, part by part. */
-@Composable internal fun Changes(l: Update.Look, version: String?, on: Set<Piece>, idle: Boolean, choose: (Set<Piece>) -> Unit) {
+@Composable internal fun Changes(l: Update.Look, version: String?, on: Set<Piece>, idle: Boolean, absent: Boolean = false, choose: (Set<Piece>) -> Unit) {
     fun flip(p: Piece): (Boolean) -> Unit = { choose(if (it) on + p else on - p) }
     Group("On this card")
     val newer = Release.compare(version, l.has)
     if (l.nothing) Sheet { Line("Filmback", l.has ?: "The same", true); Small("The card has all of it already." + if (l.own > 0) " ${if (l.own == 1) "One film is" else "${l.own} films are"} your own version." else "", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) }
     else {
         Sheet {
-            Line("Filmback now", l.has ?: "An earlier one"); Line("In this file", listOfNotNull(version, if (newer > 0) "newer" else if (newer < 0) "older" else null).joinToString(", ").ifEmpty { "Not known" }, if (newer > 0) true else if (newer < 0) false else null)
+            Line("Filmback now", if (absent) "Not on it" else l.has ?: "An earlier one"); Line("In this file", listOfNotNull(version, if (absent) null else if (newer > 0) "newer" else if (newer < 0) "older" else null).joinToString(", ").ifEmpty { "Not known" }, if (newer > 0) true else if (newer < 0) false else null)
         }
         Spacer(Modifier.height(16.dp))
         Sheet {
@@ -170,7 +166,7 @@ private fun allowed(l: Update.Look, on: Set<Piece>) = on.isNotEmpty() && !(l.nee
             rows.forEachIndexed { i, r -> if (i > 0) Divider(16); r() }
         }
         if (l.needs && Piece.PROGRAM in on && Piece.LANTERN !in on) Care("They belong together", "This Filmback asks for things that the Magic Lantern on the card doesn't have. Switch Magic Lantern on, too.")
-        else if (l.early && on == setOf(Piece.FILMS)) Care("The program has to come along", "The Filmback on the card is from before these films, and may not know all that they ask for.")
+        else if (l.early && on == setOf(Piece.FILMS)) Care("The program has to come along", if (absent) "Films are of no use without Filmback itself." else "The Filmback on the card is from before these films, and may not know all that they ask for.")
         else if (l.clash.isNotEmpty() && Piece.LANTERN in on) Care(if (l.clash.size == 1) "One module would be switched off" else "${l.clash.size} modules would be switched off", l.clash.joinToString { plain(it) } + " won't load with the new Magic Lantern, and would keep the others from loading.")
         else if (l.clash.isNotEmpty()) Small("Magic Lantern is left as it is, because ${l.clash.joinToString { plain(it) }} on this card wouldn't load with the new one. This Filmback runs with both.", Modifier.padding(4.dp, 10.dp))
         Small(listOfNotNull("Your photos, your settings, your own films and their order stay.",

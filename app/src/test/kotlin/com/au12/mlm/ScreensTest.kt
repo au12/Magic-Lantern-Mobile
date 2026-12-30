@@ -130,7 +130,7 @@ class ScreensTest(private val look: String) {
         back()
         tap("Card"); tap("Card health"); shot("17-info"); back()
         tap("Magic Lantern"); shot("18-lantern")
-        tap("Replace it"); shot("18-pick"); assertTrue(app.bench.ui.value.packs!!.size >= 3)
+        tap("Replace it"); shot("18-pick"); assertTrue(app.bench.ui.value.packs!!.size >= 2)
         tap("Only repair the file system"); app.bench.pick(null); settle(); back(); back()
         tap("Settings"); tap("Undo the last change"); see("as it was before")
         fun card(k: CardInfo, u: (UiState) -> UiState = { it }) = u(UiState(reader = ReaderState.CARD, disk = Disk(249_737_216, false), logged = 40, card = k))
@@ -181,8 +181,8 @@ class ScreensTest(private val look: String) {
         val raw = Pack("s1", "Raw video", true, "6D", "1.1.6", "2025-06-20", some, setOf("mlv_lite", "mlv_play", "mlv_snd", "dual_iso", "mymod"), mapOf("ML/modules/mymod.mo" to 41_000L, "ML/scripts/bracket.lua" to 2_300L, "ML/SETTINGS/magic.cfg" to 900L), "b6", 9_400_000, fir = true)
         val lib = listOf(raw, raw.copy(id = "s2", name = "Time lapse", on = setOf("adv_int", "deflick"), own = emptyMap()), raw.copy(id = "s3", name = "Wedding, second camera, with everything that Marianne asked for last year", camera = "5D3", base = "b5"), six,
             build("b5", "magiclantern-crop_rec_4k.2018-07-05.5D3.113-experimental-build-from-the-forum", "5D3", "1.1.3", "2018-07-05"),
-            Pack("eosr", "Magic Lantern", false, "R", "1.8.0", "5.130", some + "filmback", setOf("filmback"), builtIn = true, bytes = 12_000_000, twin = "eosr-ml"),
-            Pack("eosr-ml", "Magic Lantern", false, "R", "1.8.0", "5.130", some, emptySet(), builtIn = true, bytes = 9_000_000, twin = "eosr", extras = listOf("filmback")), Pack("5d", "Filmback", false, "5D", "1.1.1", "0.5.0", emptyList(), emptySet(), builtIn = true, bytes = 900_000))
+            Pack("eosr", "Filmback 0.1.0", false, "R", "1.8.0", "0.1.0", some + "filmback", setOf("filmback"), bytes = 12_000_000, release = "0.1.0"),
+            Pack("eosr-ml", "Magic Lantern", false, "R", "1.8.0", "5.130", some, emptySet(), builtIn = true, bytes = 9_000_000), Pack("5d", "Filmback 0.5.0", false, "5D", "1.1.1", "0.5.0", emptyList(), emptySet(), bytes = 900_000))
         val none = UiState(packs = lib)
         val d6 = Cameras.byId("6D"); val five = Cameras.byId("5D")
         val card = CardInfo(62_333_952, "FAT32", 8192, 32768, 21_400_000_000, 1204, 1410, "Canon EOS 6D", false, emptyList(), true, true, false, firmware = "Firmware Version 1.1.6", installed = OnIt("s1", "Raw video", 14, 5))
@@ -207,7 +207,7 @@ class ScreensTest(private val look: String) {
         rule.onNodeWithContentDescription("Search cameras").performTextInput("rebel t3i"); rule.waitForIdle(); see("EOS 600D"); shot("46-search")
         look("47-get", "GET", at, "which is right")
         look("48-get-5d3", "GET", none.copy(mine = Cameras.byId("5D3"))); look("49-get-early", "GET", none.copy(mine = Cameras.byId("80D")), "has none for this camera"); look("50-get-r", "GET", none.copy(mine = Cameras.byId("R")), "Nothing to download"); look("50-get-other", "GET", none.copy(mine = Cameras.OTHER), "Look up your camera"); look("50-get-nobody", "GET", none, "EOS 5D Mark II")
-        look("51-library", "LIBRARY", at, "Raw video"); look("52-library-first", "LIBRARY", UiState(packs = lib.filter { it.builtIn }), "None yet"); look("52-library-r", "LIBRARY", none.copy(mine = Cameras.byId("R")), "5.130"); look("53-build-own", "BUILD:eosr-ml", none.copy(mine = Cameras.byId("R")), "Optional"); look("16-settings-r", "MORE", none.copy(mine = Cameras.byId("R")), "Let it start from a card"); look("19-switch", "SWITCH", none.copy(mine = Cameras.byId("R")), "has run in this camera")
+        look("51-library", "LIBRARY", at, "Raw video"); look("52-library-first", "LIBRARY", UiState(packs = lib.filter { it.builtIn }), "None yet"); look("52-library-r", "LIBRARY", none.copy(mine = Cameras.byId("R")), "5.130"); look("53-build-own", "BUILD:eosr-ml", none.copy(mine = Cameras.byId("R")), "This app"); look("16-settings-r", "MORE", none.copy(mine = Cameras.byId("R")), "Let it start from a card"); look("19-switch", "SWITCH", none.copy(mine = Cameras.byId("R")), "has run in this camera")
         look("53-build", "BUILD:b6", at)
         tap("Delete it"); see("2 bundles are"); shot("54-delete")
         look("55-bundle", "BUNDLE:s1", at); tap("Share it"); shot("56-share")
@@ -219,7 +219,7 @@ class ScreensTest(private val look: String) {
         look("63-review-own", "FIX", at.copy(pack = six, card = card.copy(installed = OnIt(null, "Magic Lantern", 20, 4), findings = listOf(Finding("ml-own", Weight.SMALL, "x", "y", false)))), "stays as it is")
         look("64-review-unknown", "FIX", at.copy(camera = null, pack = null, card = bare.copy(model = "Canon EOS R50")), "Choose your camera")
         look("65-other", "HOME", at.copy(card = bare.copy(kind = "", findings = listOf(Finding("other", Weight.STOPS, "This was formatted by a computer (NTFS), and cameras don't read that. Nothing will be changed on it", "Copy what is on it, then format it in the camera", false)))), "Formatted by a computer")
-        look("66-finish-fir", "FINISH", at, "Firmware ver."); look("67-finish-r", "FINISH", at.copy(camera = Cameras.byId("R"), card = card.copy(installed = OnIt("eosr", "Magic Lantern", 9, 1), filmback = true)), "Let it start from a card"); look("37-optional", "MODULES", at.copy(camera = Cameras.byId("R"), mine = Cameras.byId("R"), card = card.copy(installed = OnIt("eosr-ml", "Magic Lantern", 9, 1)), modules = listOf(ModuleItem("lua", true, 90_000, true, emptyList()))), "Optional"); look("37-optional-module", "MODULE:filmback@card", at.copy(camera = Cameras.byId("R"), mine = Cameras.byId("R"), card = card.copy(installed = OnIt("eosr-ml", "Magic Lantern", 9, 1)), modules = listOf(ModuleItem("lua", true, 90_000, true, emptyList()))), "Put it on the card")
+        look("66-finish-fir", "FINISH", at, "Firmware ver."); look("67-finish-r", "FINISH", at.copy(camera = Cameras.byId("R"), card = card.copy(installed = OnIt("eosr", "Magic Lantern", 9, 1), filmback = true)), "Let it start from a card"); look("37-optional", "MODULES", at.copy(camera = Cameras.byId("R"), mine = Cameras.byId("R"), card = card.copy(installed = OnIt("eosr-ml", "Magic Lantern", 9, 1)), modules = listOf(ModuleItem("lua", true, 90_000, true, emptyList()))), "Optional"); look("37-optional-module", "MODULE:filmback@card", at.copy(camera = Cameras.byId("R"), mine = Cameras.byId("R"), card = card.copy(installed = OnIt("eosr-ml", "Magic Lantern", 9, 1)), modules = listOf(ModuleItem("lua", true, 90_000, true, emptyList()))), "is in the library. You see")
         look("68-finish-5d", "FINISH", at.copy(camera = five, card = card.copy(filmback = true, installed = OnIt("5d", "Filmback", 0, 0))), "installer a second time"); look("69-finish-ran", "FINISH", at.copy(ran = setOf("6D")))
         look("70-5d", "HOME", at.copy(camera = five, card = card.copy(model = "Canon EOS 5D", filmback = true, installed = OnIt("5d", "Filmback", 0, 0), sectors = 15_000_000), disk = Disk(15_000_000, false)), "Filmback")
         look("71-lantern", "LANTERN", at); tap("Take it off the card"); shot("72-uninstall")
@@ -231,10 +231,13 @@ class ScreensTest(private val look: String) {
         val f6 = Pack("b6f", "Filmback 0.6.0", false, "5D", "1.1.1", "0.6.0", emptyList(), emptySet(), bytes = 480_000, release = "0.6.0"); val fr = Pack("b1f", "Filmback 0.1.0", false, "R", "1.8.0", "0.1.0", listOf("lua", "filmback"), setOf("filmback"), bytes = 33_400_000, release = "0.1.0")
         val on5 = at.copy(camera = five, mine = five, packs = listOf(f6, fr) + lib, card = card.copy(model = "Canon EOS 5D", filmback = true, release = "0.5.0", installed = OnIt("5d", "Filmback", 0, 0)))
         fun change(has: String?, version: String, program: Boolean, lantern: Int, needs: Boolean = false, clash: List<String> = emptyList(), fresh: Int = 0, better: Int = 0, own: Int = 0, off: Int = 0) { update = com.au12.mlm.core.Update.Look(has, version, program, lantern, needs, clash, List(fresh) { "a$it" }, List(better) { "b$it" }, own, off, 0) }
+        val bareR = none.copy(mine = Cameras.byId("R"), packs = lib.filter { it.builtIn }); look("139-get-r", "GET", bareR, "Download the newest"); look("140-get-5d", "GET", bareR.copy(mine = five), "Starts by itself")
+        look("141-fetching", "GET", bareR.copy(fetching = Fetching("R", "0.1.0", 3_100_000, 8_069_283)), "of 8"); look("142-asking", "GET", bareR.copy(mine = five, fetching = Fetching("5D")), "Asking GitHub")
         look("130-release", "HOME", on5.copy(packs = lib, arrival = Arrival(f6.name, Arrival.Kind.BUILD, f6, 0)), "what it would change")
         change("0.5.9", "0.6.0", true, 0, fresh = 14, better = 14, own = 2, off = 1); look("131-update", "BUILD:b6f", on5, "Update the card")
         val onR = on5.copy(camera = Cameras.byId("R"), mine = Cameras.byId("R"), card = card.copy(model = "Canon EOS R", filmback = true, release = null, installed = OnIt("eosr", "Magic Lantern", 9, 1)))
         change(null, "0.1.0", true, 7, better = 17, clash = listOf("mfnec")); look("132-update-r", "BUILD:b1f", onR, "left as it is"); change("0.1.0", "0.1.0", false, 0, own = 1); look("133-update-none", "BUILD:b1f", onR.copy(card = onR.card!!.copy(release = "0.1.0")), "has all of it already")
+        change(null, "0.1.0", true, 0, fresh = 35); look("143-add-r", "BUILD:b1f", onR.copy(card = onR.card!!.copy(filmback = false, installed = OnIt("eosr-ml", "Magic Lantern", 8, 1))), "Add it to the card")
         change("0.7.0", "0.6.0", true, 0, better = 3); look("134-update-back", "BUILD:b6f", on5, "Go back to this one"); look("135-lantern-newer", "LANTERN", on5, "Update Filmback")
         val arr = Arrival("Filmback's films", Arrival.Kind.FILMS, modules = 35, build = "0.7.0"); change("0.6.0", "0.7.0", false, 0, fresh = 3, better = 5, own = 1); look("136-films-alone", "HOME", on5.copy(arrival = arr), "Put them on the card")
         change(null, "0.7.0", false, 0, fresh = 3); look("137-films-old", "HOME", on5.copy(arrival = arr), "is older"); look("138-films-no-card", "HOME", on5.copy(card = null, arrival = arr), "Then the films can go onto it"); update = null

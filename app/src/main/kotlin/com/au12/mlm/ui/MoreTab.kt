@@ -53,7 +53,7 @@ import com.au12.mlm.*
     Spacer(Modifier.height(18.dp))
     Sheet {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
-            Body("Puts Magic Lantern on a camera's cards, looks after it, and repairs cards. No internet, no accounts, no ads.", color = paint.ink)
+            Body("Puts Magic Lantern on a camera's cards, looks after it, and repairs cards. No accounts, no ads. It uses the internet only when you tap to download Filmback.", color = paint.ink)
             Body("Not made by Canon and not by the Magic Lantern team, and neither can help with it. Magic Lantern isn't approved by Canon, and you use it at your own risk.", color = paint.ink)
         }
     }

@@ -1,8 +1,11 @@
 # Roadmap
 
+## Next, 1.3
+
+- The newest Filmback from GitHub with one tap, put on a card whole or in parts.
+
 ## Shipped in 1.2
 
-- Next: Filmback's releases from GitHub, recognized and put on a card whole or in parts.
 - 1.2.1: films at one standard strength, and one tap to take newer recipes over to a card.
 - Replacing one module, finding the one that makes trouble, comparing two sets of logs.
 - The card test, copies that are compared with the card, and only the new photos.
@@ -14,7 +17,7 @@
 - Going on with a search after the reader was unplugged.
 - Picking which lost photos are put back.
 - A list of cameras, phones and readers that work, from people's reports.
-- Newer Filmback and Magic Lantern without a new app. It would need the internet permission, which the app doesn't have.
+- A newer Magic Lantern without a new app.
 - Two builds on one card, chosen at the start.
 - Saying which module needs which other one.
 - Reports from people with each camera, on the page about it.

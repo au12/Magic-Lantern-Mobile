@@ -26,8 +26,6 @@ data class Pack(
     val fir: Boolean = false,
     /** Modules that ask for functions which this Magic Lantern doesn't have, and for which. Empty as well if it doesn't say what it has. */
     val unfit: Map<String, List<String>> = emptyMap(),
-    /** The same build with or without its optional modules, and those that this one leaves out. */
-    val twin: String? = null, val extras: List<String> = emptyList(),
     /** Which Filmback is in it, if it says so. */
     val release: String? = null,
 ) {
@@ -49,8 +47,7 @@ sealed class Incoming {
 /** The builds and bundles that the app keeps. [builtIn] come with it, and [asset] opens them. */
 class Library(private val dir: File, private val builtIn: List<Built> = emptyList(), /** SHIPPED.TXT of au12/Filmback. */ private val shipped: () -> String = { "" }, private val asset: (String) -> InputStream = { throw IOException("Not there") }) {
     private val came by lazy { shipped().lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toSet() }
-    /** [lantern]: without Filmback. */
-    class Built(val id: String, val file: String, val name: String, val camera: String, val version: String, val lantern: Boolean = false)
+    class Built(val id: String, val file: String, val name: String, val camera: String, val version: String)
 
     /** Counts up with every change: a plan that was made before one of them may be out of date. */
     @Volatile var changes = 0; private set
@@ -74,10 +71,7 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
     fun find(id: String?) = id?.let { i -> all().firstOrNull { it.id == i } }
 
     private fun look(id: String): Pack {
-        builtIn.firstOrNull { it.id == id }?.let { b -> return describe(id, b.name, b.camera, Cameras.byId(b.camera)?.firmware?.firstOrNull(), b.version, base(id)).let { p ->
-            val twin = builtIn.firstOrNull { it.file == b.file && it.camera == b.camera && it.lantern != b.lantern }
-            p.copy(builtIn = true, twin = twin?.id, extras = if (twin == null || !b.lantern) emptyList() else base(twin.id).modules.filter { it !in p.modules })
-        } }
+        builtIn.firstOrNull { it.id == id }?.let { b -> return describe(id, b.name, b.camera, Cameras.byId(b.camera)?.firmware?.firstOrNull(), b.version, base(id)).copy(builtIn = true) }
         if (id.startsWith("s")) return bundle(id).pack
         val m = lines(File(dir, "$id.txt").readText())
         return describe(id, m["name"] ?: id, m["camera"] ?: "", m["firmware"]?.ifEmpty { null }, m["version"]?.ifEmpty { null }, base(id))
@@ -96,9 +90,8 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
     @Synchronized private fun base(id: String): Kit = kits.getOrPut(id) {
         val b = builtIn.firstOrNull { it.id == id }
         val cam = b?.camera ?: ""
-        if (b?.lantern == true) builtIn.firstOrNull { it.file == b.file && !it.lantern }?.let { return@getOrPut base(it.id).mlOnly() }
         val k = (if (b != null) asset(b.file) else file(id).inputStream()).use { Kit.read(id, b?.name ?: id, cam, it) }
-        if (b?.lantern == true) k.mlOnly() else k.knowing(came, if (b?.camera == "5D") Release(b.version, "5D") else null)
+        k.knowing(came)
     }
 
     // ---- from outside
@@ -119,7 +112,7 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
         } catch (e: IllegalArgumentException) { return Incoming.No(e.message ?: "The bundle is damaged") } catch (e: IOException) { return Incoming.No("The zip isn't whole. Download it again") }
         val k = try { f.inputStream().use { Kit.read("new", name, "", it) } } catch (e: IllegalArgumentException) {
             return Incoming.No((e.message ?: "The zip can't be used") + if (zipHas(f, ".c", ".h")) ". It may be the source code instead of a build" else "") } catch (e: IOException) { return Incoming.No("The zip isn't whole. Download it again") }
-        if (k.files.keys.none { it.equals("autoexec.bin", true) }) return Incoming.Films("Filmback's films", k.release?.version, k.release?.camera?.takeIf { it != "any" }, k.knowing(came, null))
+        if (k.files.keys.none { it.equals("autoexec.bin", true) }) return Incoming.Films("Filmback's films", k.release?.version, k.release?.camera?.takeIf { it != "any" }, k.knowing(came))
         if (!k.hasMl && !k.hasFilmback) return Incoming.No("There is no ML folder in that zip, so Magic Lantern couldn't run from it")
         // what lies beside the modules says for sure which camera it is made for
         val r = k.release?.takeIf { k.hasFilmback }
@@ -160,7 +153,7 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
         forget(id)
     }
     /** A bundle that is made of it has to be described again, too. */
-    private fun forget(id: String) { changes++; known.remove(id); kits.remove(id); known.values.filter { it.base == id }.map { it.id }.forEach { known.remove(it) } }
+    private fun forget(id: String) { changes++; known.remove(id); kits.remove(id); known.values.filter { it.bundle }.map { it.id }.forEach { known.remove(it) } }
 
     /** What depends on a build goes with it, so [uses] is asked first. */
     fun uses(id: String) = all().filter { it.base == id }
@@ -183,11 +176,14 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
     }
     private fun bundle(id: String): Whole {
         val f = file(id)
-        val i = zip(f).use { z -> list(z).also { own(z, it) } }
+        val i = zip(f).use { z -> list(z).also { own(z, it) } }; i.base = stand(i.base)
         val b = if (i.base == NONE) null else (known.getOrPut(i.base) { look(i.base) })
         val mods = (b?.modules.orEmpty() + i.own.keys.filter { isModule(it) }.map { short(it) }).distinct().sorted()
-        return Whole(i, Pack(id, i.name, true, i.camera, b?.firmware ?: Cameras.byId(i.camera)?.firmware?.firstOrNull(), b?.version, mods, i.on.filter { it in mods }.toSet(), i.own.mapValues { it.value.size.toLong() }, i.base, (b?.bytes ?: 0) + i.own.values.sumOf { it.size.toLong() }, fir = b?.fir == true || i.own.keys.any { it.endsWith(".fir", true) }, unfit = unfit(b?.let { base(it.id).files.filterKeys { p -> p.startsWith("ML/modules/", true) && i.own.keys.none { it.equals(p, true) } } }.orEmpty() + i.own), extras = b?.extras.orEmpty().filter { it !in mods }))
+        return Whole(i, Pack(id, i.name, true, i.camera, b?.firmware ?: Cameras.byId(i.camera)?.firmware?.firstOrNull(), b?.version, mods, i.on.filter { it in mods }.toSet(), i.own.mapValues { it.value.size.toLong() }, i.base, (b?.bytes ?: 0) + i.own.values.sumOf { it.size.toLong() }, fir = b?.fir == true || i.own.keys.any { it.endsWith(".fir", true) }, unfit = unfit(b?.let { base(it.id).files.filterKeys { p -> p.startsWith("ML/modules/", true) && i.own.keys.none { it.equals(p, true) } } }.orEmpty() + i.own)))
     }
+    /** Up to 1.2.1 the app had Filmback in it, and bundles may be made of that. The newest one in the library takes its place. */
+    private fun stand(id: String): String = if (file(id).exists() || builtIn.any { it.id == id }) id else when (id) { "eosr" -> newest("R") ?: "eosr-ml"; "5d" -> newest("5D") ?: id; else -> id }
+    private fun newest(camera: String) = dir.listFiles().orEmpty().filter { it.name.startsWith("b") && it.name.endsWith(".zip") }.map { it.name.dropLast(4) }.mapNotNull { try { known.getOrPut(it) { look(it) } } catch (e: IOException) { null } catch (e: IllegalArgumentException) { null } }.filter { it.camera == camera && it.filmback }.maxWithOrNull { a, b -> Release.compare(a.release, b.release) }?.id
     /** All that is in [z] under [OWN], and nothing that doesn't belong on a card. */
     private fun own(z: ZipFile, i: Inside) {
         var sum = 0L
@@ -222,8 +218,6 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
         val id = fresh(); store(id, i); return find(id)!!
     }
     fun switch(id: String, module: String, on: Boolean) = edit(id) {
-        // an optional module comes with the other half of the same build
-        if (on && module in find(id)?.extras.orEmpty()) find(it.base)?.twin?.let { t -> it.base = t }
         if (on) it.on += module else it.on -= module
     }
     /** Puts a file where Magic Lantern looks for its kind. */
@@ -261,12 +255,8 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
         pack(out, i, settings, if (i.base == NONE) null else ({ open(i.base) }))
     }
     private fun open(id: String): InputStream {
-        val b = builtIn.firstOrNull { it.id == id } ?: return file(id).inputStream()
-        if (!b.lantern) return asset(b.file)
-        // the same zip without Filmback, but with its licenses
-        val o = ByteArrayOutputStream()
-        ZipOutputStream(o).use { out -> java.util.zip.ZipInputStream(asset(b.file)).use { z -> while (true) { val e = z.nextEntry ?: break; if (e.isDirectory || "/FILMBACK/" in e.name.uppercase() || e.name.substringAfterLast('/').startsWith("filmback.", true)) continue; out.putNextEntry(ZipEntry(e.name)); z.copyTo(out); out.closeEntry() } } }
-        return o.toByteArray().inputStream()
+        val b = builtIn.firstOrNull { it.id == id }
+        return if (b == null) file(id).inputStream() else asset(b.file)
     }
 
     /** Takes over somebody's bundle, and its build if the app doesn't have it. */

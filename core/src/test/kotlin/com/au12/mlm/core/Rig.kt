@@ -7,8 +7,8 @@ import java.security.MessageDigest
 object Rig {
     val root = File(System.getProperty("mlm.root"))
     val rounds = System.getProperty("mlm.rounds").toInt()
-    val eosr: Kit by lazy { Kit.read("eosr", "Filmback", "EOS R", File(root, "kits/eosr.zip").inputStream()) }
-    val five: Kit by lazy { Kit.read("5d", "Filmback", "EOS 5D", File(root, "kits/5d.zip").inputStream()) }
+    val eosr: Kit by lazy { Kit.read("eosr", "Filmback", "EOS R", File(root, "core/src/test/kits/eosr.zip").inputStream()) }
+    val five: Kit by lazy { Kit.read("5d", "Filmback", "EOS 5D", File(root, "core/src/test/kits/5d.zip").inputStream()) }
 
     fun apply(o: Overlay, card: Blocks) { for (c in o.changes()) card.write(c.lba, c.count, c.data) }
 

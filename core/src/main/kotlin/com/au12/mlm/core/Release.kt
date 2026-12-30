@@ -58,10 +58,17 @@ object Update {
 
     private fun same(v: Volume, p: String, b: ByteArray) = v.find(p)?.let { n -> !n.dir && n.size == b.size.toLong() && (b.isEmpty() || v.bytes(n).contentEquals(b)) } == true
 
+    /** The films of Filmback up to 0.5.0. */
+    internal const val FIRST = "ACROS100 CINE800T DELTA32 EKTACHR EKTAR100 FP4 GOLD200 HP5 KODACHRM PLAIN PORTR160 PORTR400 PORTR800 PRO400H PROVIA SUPERIA4 TMAX100 TRIX400 ULTRAMAX VELVIA50 VISION5"
+
     private class Shelf(val write: Set<String>, val fresh: List<String>, val better: List<String>, val own: Int, val off: Int, val over: Int)
     private fun films(v: Volume, k: Kit, was: Kit?, most: Int): Shelf {
         val had = OnCard.installed(v)?.files?.keys?.mapTo(HashSet()) { it.uppercase() }
-        val before = was?.files?.keys.orEmpty().mapTo(HashSet()) { it.uppercase() }
+        // it may be a newer one than was once put on this card. Then only the first films are known to have been there, or all of them if one of the later ones is
+        val like = was?.takeIf { it.hasFilmback } ?: k; val old = Release.of(v)?.version != like.release?.version
+        val first = FIRST.split(' ').mapTo(HashSet()) { "${Films.FOLDER}/$it.FLM".uppercase() }
+        val those = like.files.keys.filter { it.startsWith("${Films.FOLDER}/", true) && it.endsWith(".FLM", true) }.mapTo(HashSet()) { it.uppercase() }
+        val before = if (!old || had != null && those.any { it !in first && it in had }) those else those.filterTo(HashSet()) { it in first }
         val order = k.files.entries.firstOrNull { it.key.equals("${Films.FOLDER}/ORDER.TXT", true) }?.let { String(it.value, Charsets.ISO_8859_1) }.orEmpty().lines().map { it.trim().uppercase() }
         val all = Films.sort(k.files.filterKeys { it.startsWith("${Films.FOLDER}/", true) && Films.isFilm(it.substringAfterLast('/')) }.mapNotNull { (p, b) -> Film.read(p.substringAfterLast('/'), b) }, order)
         val write = LinkedHashSet<String>(); val fresh = ArrayList<String>(); val better = ArrayList<String>(); var own = 0; var off = 0; var over = 0
@@ -71,7 +78,7 @@ object Update {
             when {
                 n != null -> if (!same(v, p, f.bytes)) { if (k.theirs(p, v.bytes(n))) own++ else { better += f.name; write += p.uppercase() } }
                 // the app had put it there, and somebody has taken it off since
-                had != null && p.uppercase() in before && p.uppercase() !in had -> off++
+                had != null && had.any { it.startsWith("${Films.FOLDER}/", true) } && p.uppercase() in before && p.uppercase() !in had -> off++
                 room <= 0 -> over++
                 else -> { room--; fresh += f.name; write += p.uppercase() }
             }
@@ -100,6 +107,8 @@ object Update {
     fun apply(v: Volume, k: Kit, was: Kit?, pieces: Set<Piece>) {
         if (Piece.PROGRAM in pieces && Piece.LANTERN !in pieces && !runs(v, k)) throw CardError("This Filmback needs the Magic Lantern that comes with it. Switch that on, too")
         if (pieces == setOf(Piece.FILMS) && Release.of(v) == null) throw CardError("The Filmback on this card is too old for these films. Put a newer one on it first")
+        val added = k.hasMl && v.find("ML/modules/filmback.mo") == null
+        if (k.hasMl && v.find("ML/modules") == null) throw CardError("Magic Lantern has to be on the card first")
         val had = OnCard.installed(v); val names = k.files.keys.mapTo(HashSet()) { it.uppercase() }
         val s = if (Piece.FILMS in pieces) films(v, k, was, Films.most(k.camera, if (Piece.PROGRAM in pieces) k.release?.version else Release.of(v)?.version)) else null
         val files = k.files.filterKeys { p -> val x = piece(k, p)
@@ -109,6 +118,7 @@ object Update {
         OnCard.take(v, old)
         if (Piece.LANTERN in pieces) for (n in v.find("ML/modules")?.takeIf { it.dir }?.let { v.list(it).nodes }.orEmpty()) if (!n.dir && n.name.endsWith(".sym", true) && "ML/MODULES/${n.name.uppercase()}" !in names) v.drop(n)
         Kit(k.id, k.name, k.camera, files, k, false).install(v)
+        if (added && Piece.PROGRAM in pieces) Modules(v).switch("filmback", true)
         // one module that asks for something which isn't there keeps all of them from loading
         if (Piece.LANTERN in pieces) for (m in Modules(v).list()) if (m.on && !m.fits && m.name !in k.modules) Modules(v).switch(m.name, false)
         val new = Manifest.of(k).files.filterKeys { p -> p in files || had != null && had.files.keys.any { it.equals(p, true) } || (had == null || piece(k, p) == Piece.LANTERN) }.filter { (p, x) -> v.find(p)?.let { n -> !n.dir && n.size == x.size && Manifest.sum(v.bytes(n)) == x } == true }

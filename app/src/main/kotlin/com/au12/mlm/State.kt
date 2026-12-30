@@ -183,6 +183,8 @@ data class UiState(
     /** Logs kept on this phone, to compare others with them. */
     val sets: List<Backup> = emptyList(),
     val test: CardTest? = null,
+    /** A download from GitHub is under way. */
+    val fetching: Fetching? = null,
     val shelf: Shelf? = null,
     /** The film that was just made, by its file. */
     val developed: Fresh? = null,
@@ -194,13 +196,12 @@ data class UiState(
     /** What the list of cameras shows as chosen. */
     val chosen get() = asked ?: if (card != null || practice) named else mine
     /** Modules that could be added to the Magic Lantern on this card. */
-    val optional get() = if ((card?.installed?.modules ?: 0) == 0) emptyList() else packs.orEmpty().firstOrNull { it.builtIn && it.camera == camera?.id && it.extras.isNotEmpty() }?.extras.orEmpty().filter { m -> modules.orEmpty().none { it.name == m } }
-    /** Builds and bundles for [cam], one of each: of the app's own, the one that is on the card already. */
-    fun fits(cam: String?): List<Pack> { val now = setOf(pick, card?.installed?.id)
-        return packs.orEmpty().filter { p -> p.camera == cam && (p.twin == null || if (p.extras.isEmpty()) p.id in now else p.twin !in now) } }
+    val optional get() = if (camera?.id == "R" && (card?.installed?.modules ?: 0) > 0 && modules.orEmpty().none { it.name == "filmback" }) listOf("filmback") else emptyList()
+    /** Builds and bundles for [cam]. */
+    fun fits(cam: String?) = packs.orEmpty().filter { it.camera == cam }
 
-    /** Filmback on this card can be replaced by the one in [p]. */
-    fun updates(p: Pack) = card?.filmback == true && p.filmback && !p.bundle && p.camera == camera?.id
+    /** Filmback on this card can be replaced by the one in [p], or be added to its Magic Lantern. */
+    fun updates(p: Pack) = (card?.filmback == true || p.camera == "R" && (card?.installed?.modules ?: 0) > 0) && p.filmback && !p.bundle && p.camera == camera?.id
     /** A newer Filmback than the card's, in the library. */
     val newer get() = if (card?.filmback != true) null else packs.orEmpty().filter { updates(it) && it.release != null && com.au12.mlm.core.Release.compare(it.release, card.release) > 0 }.maxWithOrNull { a, b -> com.au12.mlm.core.Release.compare(a.release, b.release) }
 
@@ -218,6 +219,9 @@ data class UiState(
 data class Backup(val id: String, val name: String, val camera: String, val time: Long, val files: Int)
 
 val FILMY = setOf("R", "5D")
+
+/** [version]: null as long as GitHub hasn't answered. */
+data class Fetching(val camera: String, val version: String? = null, val got: Long = 0, val size: Long = 0)
 
 /** A test of the card. [cells]: a hundred parts of it, in order. */
 data class CardTest(val full: Boolean, val cells: List<Probe.Cell>, val read: Long, val total: Long, val result: Probe.Result? = null)
@@ -342,8 +346,9 @@ interface Actions {
     fun openModules() {}
     fun switchModule(name: String, on: Boolean) {}
     fun removeModule(name: String) {}
-    /** Puts one of [UiState.optional] on the card. */
-    fun addOptional(name: String) {}
+    /** Gets the newest Filmback for this camera from GitHub into the library. */
+    fun fetch(camera: String) {}
+    fun stopFetch() {}
     /** What the Filmback out of build [id] would change on the card. Null: the films that have just arrived. Only reads. */
     suspend fun changes(id: String?): com.au12.mlm.core.Update.Look? = null
     /** Puts these parts of it on the card. */

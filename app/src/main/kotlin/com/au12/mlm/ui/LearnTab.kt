@@ -122,8 +122,8 @@ private val signs = listOf(Sign.LAMP, Sign.CAMERA, Sign.PHOTOS, Sign.DOCTOR)
     var was by remember { mutableStateOf(here != null) }
     LaunchedEffect(here != null, busy == null) { if (here != null) was = true else if (was && busy == null) way.back() }
     // could be added to the card, or to a build
-    val could = if (place == CARD) here == null && file in s.optional else pack != null && !pack.bundle && file in pack.extras
-    Sub(m?.name ?: file, way::back, foot = if (!could || place != CARD) null else ({ Big(busy?.title ?: "Put it on the card", Modifier.fillMaxWidth(), enabled = busy == null) { a.addOptional(file) } })) {
+    val could = if (place == CARD) here == null && file in s.optional else false
+    Sub(m?.name ?: file, way::back, foot = null) {
         Text(m?.line ?: "The app doesn't know this module", Modifier.padding(bottom = 10.dp), color = amber(), fontWeight = FontWeight.SemiBold)
         Reading(m?.more ?: "It came with the build, or somebody added it. The page you got it from says what it does.")
         if (here != null || pack != null) {
@@ -133,13 +133,18 @@ private val signs = listOf(Sign.LAMP, Sign.CAMERA, Sign.PHOTOS, Sign.DOCTOR)
             Sheet {
                 if (here != null) Option("On this card", if (here.on) "Loads when the camera is switched on" else "Off. It takes none of the camera's memory", here.on, busy == null) { a.switchModule(file, it) }
                 else if (pack != null && pack.bundle) Option("In “${pack.name}”", if (file in pack.on) "Switched on in this bundle" else "In the bundle, but off", file in pack.on, s.shelving == null) { a.moduleIn(pack.id, file, it) }
-                else if (could) Column(Modifier.padding(16.dp)) { Strong("Not part of this build"); Small("Add it to a card under Modules, or to a bundle made from this build.", Modifier.padding(top = 2.dp)) }
                 else if (pack != null) Line("In this build", if (file in pack.on) "On" else "Off")
             }
             if (busy != null) Small(busy.title + if (busy.writing) ". Leave the card in" else "", Modifier.padding(4.dp, 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
         }
         m?.care?.let { Spacer(Modifier.height(16.dp)); Care("Good to know", it) }
         if (file == "filmback" && place == CARD && (here != null || s.card?.report == true)) { Spacer(Modifier.height(16.dp)); Sheet { if (s.card?.filmback == true) { RowItem(Sign.FILM, "Films", "Add, sort, or make your own") { a.openFilms(); way.open(Page.FILMS) }; Divider() }; FilmReport(s, a) } }
+        if (could) {
+            val p = s.packs.orEmpty().filter { !it.bundle && s.updates(it) }.maxWithOrNull { x, y -> com.au12.mlm.core.Release.compare(x.release, y.release) }
+            Spacer(Modifier.height(16.dp))
+            if (p != null) { Sheet { RowItem(Sign.FILM, "Put it on the card", "${p.name} is in the library. You see what changes first") { way.open(Page.BUILD, p.id) } }; Spacer(Modifier.height(16.dp)) }
+            FetchFilmback(s, a, s.camera!!.id, "Not on this card. It can be added to its Magic Lantern")
+        }
         Group("Details")
         Sheet { Line("File", "ML/modules/$file.mo"); here?.let { Line("Size", size(it.size)) }; m?.let { Line("Kind", it.group) } }
         if (here != null) {

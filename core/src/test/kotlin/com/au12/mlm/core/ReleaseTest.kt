@@ -11,7 +11,7 @@ class ReleaseTest {
     private val quiet = Wish(restore = false, phone = false, install = false, flags = false)
     private val shipped by lazy { File(Rig.root, "filmlab/lab/films/shipped.txt").takeIf { it.exists() }?.readText() ?: "" }
     private val dir = Disk.createTempDirectory("release").toFile()
-    private fun lib() = Library(dir, listOf(Library.Built("eosr-ml", "eosr.zip", "Magic Lantern", "R", "5.130", true), Library.Built("eosr", "eosr.zip", "Magic Lantern", "R", "5.130"), Library.Built("5d", "5d.zip", "Filmback", "5D", "0.5.0")), { shipped }) { File(Rig.root, "kits/$it").inputStream() }
+    private fun lib() = Library(dir, listOf(Library.Built("eosr-ml", "kits/eosr.zip", "Magic Lantern", "R", "5.130"), Library.Built("eosr", "core/src/test/kits/eosr.zip", "Magic Lantern", "R", "5.130"), Library.Built("5d", "core/src/test/kits/5d.zip", "Filmback", "5D", "0.6.0")), { shipped }) { File(Rig.root, it).inputStream() }
     private fun vol(c: Blocks) = Opening(Overlay(c)).volume!!
     private fun change(card: MemoryBlocks, what: (Volume) -> Unit) { val up = Checkup(card, null as Kit?, quiet, change = what); assertTrue(up.changed, up.findings.map { it.id }.toString()); Rig.apply(up.overlay, card); assertEquals("", Rig.fsck(card)) }
     private fun raw(card: MemoryBlocks, what: (Volume) -> Unit) { val o = Overlay(card); val v = Opening(o).volume!!; what(v); v.finish(); Rig.apply(o, card) }
@@ -21,7 +21,7 @@ class ReleaseTest {
     /** A newer release made out of the kit in the app: another program, one recipe changed, one film more. */
     private fun next(cam: String, version: String, ml: Boolean = false, change: (LinkedHashMap<String, ByteArray>) -> Unit = {}): File {
         val top = "Filmback-${if (cam == "R") "EOSR" else "5DC"}-$version/"; val all = LinkedHashMap<String, ByteArray>()
-        ZipFile(File(Rig.root, if (cam == "R") "kits/eosr.zip" else "kits/5d.zip")).use { z -> for (e in z.entries()) if (!e.isDirectory) all[top + e.name.substringAfter('/')] = z.getInputStream(e).use { it.readBytes() } }
+        ZipFile(File(Rig.root, "core/src/test/kits/" + if (cam == "R") "eosr.zip" else "5d.zip")).use { z -> for (e in z.entries()) if (!e.isDirectory) all[top + e.name.substringAfter('/')] = z.getInputStream(e).use { it.readBytes() } }
         val m = top + if (cam == "R") "card/ML/modules/filmback.mo" else "card/FILMBACK/FILMBACK.BIN"; all[m] = all.getValue(m) + ByteArray(64) { version.hashCode().toByte() }
         all["${top}card/FILMBACK/FILMS/TRIX400.FLM"]!!; all["${top}card/FILMBACK/FILMS/GOLD200.FLM"] = film("Gold 200", "SAT 111\n"); all["${top}card/FILMBACK/FILMS/NEWFILM.FLM"] = film("New Film")
         val order = "${top}card/FILMBACK/FILMS/ORDER.TXT"; all[order] = "NEWFILM.FLM\n".toByteArray() + all.getValue(order)
@@ -31,6 +31,9 @@ class ReleaseTest {
         all["${top}films-known.txt"] = (shipped + "\n" + all.filterKeys { "/FILMS/" in it }.map { (p, b) -> "${Kit.cksum(b)} ${b.size} ${p.substringAfterLast('/')}" }.joinToString("\n")).toByteArray()
         return File.createTempFile("rel", ".zip").also { f -> ZipOutputStream(f.outputStream()).use { z -> for ((n, b) in all) { z.putNextEntry(ZipEntry(n)); z.write(b); z.closeEntry() } } }
     }
+    /** As the app had it before: it doesn't say what it is, and has fewer films in the 5D. */
+    private fun before(cam: String, id: String = "old"): Kit { val k = if (cam == "R") Rig.eosr else Rig.five; val prog = if (cam == "R") "ML/modules/filmback.mo" else "FILMBACK/FILMBACK.BIN"
+        return Kit(id, "Filmback", cam, k.files.filterKeys { p -> !p.equals(Release.PATH, true) && !(id == "5d" && p.endsWith(".FLM", true) && p.substringAfterLast('/').dropLast(4) !in Update.FIRST.split(' ')) }.mapValues { (p, b) -> if (p.equals(prog, true)) b + ByteArray(32) else b }, k, false) }
     private fun add(l: Library, f: File, n: String) = l.add(f, l.inspect(f, n) as Incoming.Build)
 
     @Test fun versions() {
@@ -43,6 +46,21 @@ class ReleaseTest {
         for ((n, x) in listOf("Filmback-5DC-0.5.0.zip" to "5D 0.5.0", "Filmback-EOSR-0.1.0-test4 (2).zip" to "R 0.1.0-test4", "Filmback-EOSR-test3.zip" to "R test3", "Filmback-5DC-main.zip" to "5D main", "Filmback-5DC-.zip" to null, "Filmback-Films-0.5.0.zip" to null, "holiday.zip" to null)) assertEquals(x, Release.named(n)?.let { "${it.camera} ${it.version}" }, n)
     }
 
+    private fun without(f: File) = File.createTempFile("old", ".zip").also { o -> ZipOutputStream(o.outputStream()).use { z -> ZipFile(f).use { i -> for (e in i.entries()) if (!e.isDirectory && !e.name.endsWith("VERSION.TXT")) { z.putNextEntry(ZipEntry(e.name)); z.write(i.getInputStream(e).use { it.readBytes() }); z.closeEntry() } } } }
+
+    /** A card from an earlier version of the app: its list has the id of the app's own build, and that isn't in the app any more. */
+    @Test fun earlierApp() {
+        val l = lib()
+        for ((cam, id) in listOf("R" to "eosr", "5D" to "5d")) for (blank in listOf("exfat-8", "fat32-32")) {
+            val old = before(cam, id); val c = Practice.blank(blank); Practice.fill(c, 4, 4, 50_000); Rig.apply(Checkup(c, old).overlay, c); val n = Films.list(vol(c)).size
+            change(c) { v -> Films.set(v, Films.list(v).filter { it.file != "PROVIA.FLM" }, old) }
+            val photos = Rig.photos(c); val k = l.kit(add(l, File(Rig.root, "core/src/test/kits/" + if (cam == "R") "eosr.zip" else "5d.zip"), "x.zip").id); assertTrue(Checkup(c, k).issues.isEmpty(), "$cam: a card that works isn't broken")
+            val s = Update.look(vol(c), k, null); assertTrue(s.program && s.early); assertEquals(1, s.off, "$cam ${s.fresh}"); assertEquals(35 - n, s.fresh.size); assertEquals(0, s.lantern)
+            change(c) { Update.apply(it, k, null, s.advice) }; assertEquals(photos, Rig.photos(c)); assertEquals(34, Films.list(vol(c)).size)
+            assertTrue(Checkup(c, k).healthy, Checkup(c, k).findings.map { it.id + it.detail }.toString()); assertTrue(Update.look(vol(c), k, k).let { it.nothing && it.off == 1 })
+        }
+    }
+
     @Test fun recognized() {
         val l = lib()
         for (cam in listOf("R", "5D")) {
@@ -50,8 +68,8 @@ class ReleaseTest {
             assertEquals(listOf("Filmback 0.9.0", cam, "0.9.0", if (cam == "R") "1.8.0" else "1.1.1"), listOf(i.pack!!.name, i.pack!!.camera, i.pack!!.version, i.pack!!.firmware)); assertTrue(i.pack!!.filmback)
         }
         // from before there was a file about it
-        val old = l.inspect(File(Rig.root, "kits/5d.zip"), "Filmback-5DC-0.5.0.zip") as Incoming.Build; assertEquals("Filmback 0.5.0" to "0.5.0", old.pack!!.name to old.pack!!.version)
-        assertEquals("test3", (l.inspect(File(Rig.root, "kits/eosr.zip"), "Filmback-EOSR-test3.zip") as Incoming.Build).pack!!.version)
+        val old = l.inspect(File(Rig.root, "core/src/test/kits/5d.zip").let { without(it) }, "Filmback-5DC-0.5.0.zip") as Incoming.Build; assertEquals("Filmback 0.5.0" to "0.5.0", old.pack!!.name to old.pack!!.version)
+        assertEquals("test3", (l.inspect(without(File(Rig.root, "core/src/test/kits/eosr.zip")), "Filmback-EOSR-test3.zip") as Incoming.Build).pack!!.version)
         // kept, it is still that
         val p = add(l, next("R", "0.9.0"), "x.zip"); val again = Library(dir, emptyList()).find(p.id)!!; assertEquals("Filmback 0.9.0" to "0.9.0", again.name to again.version)
     }
@@ -65,7 +83,7 @@ class ReleaseTest {
     @Test fun updated() {
         val l = lib()
         for ((cam, blank, hand) in listOf(Triple("R", "exfat-128", false), Triple("R", "fat32-32", true), Triple("5D", "fat32-1", false), Triple("5D", "exfat-8", true))) for (pieces in listOf(setOf(Piece.PROGRAM, Piece.FILMS), setOf(Piece.PROGRAM), setOf(Piece.FILMS))) {
-            val what = "$cam $blank $pieces"; val was = l.kit(if (cam == "R") "eosr" else "5d")
+            val what = "$cam $blank $pieces"; val was = before(cam)
             val c = Practice.blank(blank); Practice.fill(c, 4, 4, 50_000)
             if (hand) raw(c) { v -> was.install(v); Flags.write(v, Flags.State.START) } else Rig.apply(Checkup(c, was).overlay, c)
             // a film of one's own, one changed, one taken off, the module off, a setting
@@ -95,14 +113,14 @@ class ReleaseTest {
 
     /** A release with another Magic Lantern: with it or without, and a module of one's own that wouldn't fit. */
     @Test fun lantern() {
-        val l = lib(); val was = l.kit("eosr"); val k = l.kit(add(l, next("R", "0.7.0", ml = true), "x.zip").id)
+        val l = lib(); val was = before("R"); val k = l.kit(add(l, next("R", "0.7.0", ml = true), "x.zip").id)
         for (with in listOf(true, false)) {
             val c = Practice.blank("exfat-8"); Practice.fill(c, 3, 3, 50_000); Rig.apply(Checkup(c, was).overlay, c); raw(c) { v -> v.write("ML/modules/own.mo", LibraryTest.module("printf")); Modules(v).switch("own", true) }
             val s = Update.look(vol(c), k, was); assertEquals(2, s.lantern); assertFalse(s.needs); assertEquals(emptyList(), s.clash); assertTrue(Piece.LANTERN in s.advice)
             change(c) { Update.apply(it, k, was, if (with) s.advice else s.advice - Piece.LANTERN) }
-            val id = OnCard.installed(vol(c))!!.id; assertEquals(if (with) k.id else "eosr", id); assertEquals(with, vol(c).find("ML/fonts/new.rbf") != null); assertTrue(Modules(vol(c)).list().first { it.name == "own" }.on)
-            val up = Checkup(c, l.kit(id)); assertTrue(up.healthy, "$with " + up.findings.map { it.id + it.detail }); assertEquals("0.7.0", Release.of(vol(c))!!.version)
-            assertEquals(!with, Update.look(vol(c), k, l.kit(id)).lantern > 0)
+            val id = OnCard.installed(vol(c))!!.id; assertEquals(if (with) k.id else "old", id); assertEquals(with, vol(c).find("ML/fonts/new.rbf") != null); assertTrue(Modules(vol(c)).list().first { it.name == "own" }.on)
+            val its = if (with) k else was; val up = Checkup(c, its); assertTrue(up.healthy, "$with " + up.findings.map { it.id + it.detail }); assertEquals("0.7.0", Release.of(vol(c))!!.version)
+            assertEquals(!with, Update.look(vol(c), k, its).lantern > 0)
             change(c) { OnCard.uninstall(it, OnCard.installed(it), false) }; assertEquals(emptyList(), listOf("ML/modules/filmback.mo", "ML/modules/R_180.sym", "autoexec.bin").filter { vol(c).find(it) != null })
         }
         // one that the new functions don't cover, and a program that needs them
@@ -114,9 +132,9 @@ class ReleaseTest {
 
     @Test fun filmsAlone() {
         val l = lib(); val i = l.inspect(films(), "Filmback-Films-0.7.0.zip") as Incoming.Films; assertEquals("0.7.0", i.version); assertNull(i.camera); assertEquals(3, i.kit.files.size)
-        val was = l.kit("eosr"); val c = Practice.blank("exfat-8"); Rig.apply(Checkup(c, was).overlay, c); raw(c) { v -> v.write(Release.PATH, "Filmback\nversion 0.6.0\n".toByteArray()) }
+        val was = before("R"); val c = Practice.blank("exfat-8"); Rig.apply(Checkup(c, was).overlay, c); raw(c) { v -> v.write(Release.PATH, "Filmback\nversion 0.6.0\n".toByteArray()) }
         val s = Update.look(vol(c), i.kit, was); assertFalse(s.program); assertEquals(listOf("New Film"), s.fresh); assertEquals(1, s.better.size); assertEquals(setOf(Piece.FILMS), s.advice)
-        change(c) { Update.apply(it, i.kit, was, setOf(Piece.FILMS)) }; assertEquals("NEWFILM.FLM", Films.list(vol(c))[0].file); assertEquals("eosr", OnCard.installed(vol(c))!!.id)
+        change(c) { Update.apply(it, i.kit, was, setOf(Piece.FILMS)) }; assertEquals("NEWFILM.FLM", Films.list(vol(c))[0].file); assertEquals("old", OnCard.installed(vol(c))!!.id)
         val up = Checkup(c, was); assertTrue(up.healthy, up.findings.map { it.id + it.detail }.toString()); assertTrue(Update.look(vol(c), i.kit, was).nothing)
         // the source code of it has no folder that belongs on a card
         val src = File.createTempFile("src", ".zip").also { f -> ZipOutputStream(f.outputStream()).use { z -> z.putNextEntry(ZipEntry("Filmback-0.5.0/films/GOLD200.FLM")); z.write(film("x")); z.closeEntry(); z.putNextEntry(ZipEntry("Filmback-0.5.0/match/a.c")); z.closeEntry() } }
@@ -127,7 +145,7 @@ class ReleaseTest {
     @Test fun real() {
         val d = File(System.getenv("FILMBACK_RELEASES") ?: return); val l = lib()
         for (f in d.listFiles().orEmpty().filter { it.name.endsWith(".zip") }.sorted()) when (val i = l.inspect(f, f.name)) {
-            is Incoming.Build -> { val p = l.add(f, i); val k = l.kit(p.id); val was = l.kit(if (p.camera == "R") "eosr" else "5d"); assertEquals(emptyMap(), p.unfit)
+            is Incoming.Build -> { val p = l.add(f, i); val k = l.kit(p.id); val was = System.getenv("FILMBACK_BEFORE")?.let { File(it, if (p.camera == "R") "eosr.zip" else "5d.zip") }?.let { Kit.read("was", "Filmback", p.camera, it.inputStream()).knowing(shipped.lines().toSet()) } ?: before(p.camera); assertEquals(emptyMap(), p.unfit)
                 for (blank in listOf("exfat-8", "fat32-32")) { val c = Practice.blank(blank); Practice.fill(c, 4, 4, 50_000); Rig.apply(Checkup(c, was).overlay, c); val photos = Rig.photos(c); val s = Update.look(vol(c), k, was)
                     println("    ${f.name}: ${p.name}, ${p.camera}, ${p.firmware}, ${p.version}; program ${s.program}, lantern ${s.lantern}, needs ${s.needs}, new films ${s.fresh.size}, newer ${s.better.size}, own ${s.own}, over ${s.over}")
                     change(c) { Update.apply(it, k, was, s.advice) }; assertEquals(photos, Rig.photos(c)); assertEquals(p.id, OnCard.installed(vol(c))!!.id); val up = Checkup(c, k); assertTrue(up.healthy, up.findings.map { it.id + it.detail }.toString()); assertTrue(Update.look(vol(c), k, k).nothing); assertEquals(35, Films.list(vol(c)).size)
