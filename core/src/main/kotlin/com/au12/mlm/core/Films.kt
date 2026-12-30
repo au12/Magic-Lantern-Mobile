@@ -29,8 +29,10 @@ object Films {
     private const val ORDER = "$FOLDER/ORDER.TXT"
     /** What the camera takes for a film: its name has 24 letters at most. */
     fun isFilm(n: String) = n.length in 5..24 && n[0] != '.' && n[0] != '_' && (n.endsWith(".FLM", true) || n.endsWith(".FS", true))
-    /** How many a camera can read. Filmback 0.5.0 for the 5D stops at 40. */
-    fun most(camera: String?) = if (camera == "5D") 40 else 56
+    /** How many a camera can read. Filmback for the 5D stopped at 40 up to 0.5.0. [version]: of the Filmback, null if it doesn't say. */
+    fun most(camera: String?, version: String?) = if (camera == "5D" && Release.compare(version, "0.6.0-a") < 0) 40 else 56
+
+    fun count(k: Kit) = k.files.keys.count { it.startsWith("$FOLDER/", true) && isFilm(it.substringAfterLast('/')) }
 
     fun list(v: Volume): List<Film> {
         val d = v.find(FOLDER)?.takeIf { it.dir } ?: return emptyList()

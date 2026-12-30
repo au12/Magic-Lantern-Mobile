@@ -48,12 +48,15 @@ object OnCard {
 
     enum class Whose { NOBODY, THIS, OTHER }
 
+    /** Can this be on the card out of another release than the rest? See [Update]. */
+    private fun part(k: Kit, p: String) = if (k.hasMl) Kit.isFilmback(p) else p.startsWith("${Films.FOLDER}/", true)
     /** Is what is on the card this [kit]? Only then may a repair replace what differs. */
     fun whose(v: Volume, kit: Kit, had: Manifest?, s: Kit.State = kit.compare(v)): Whose {
         val start = v.find("autoexec.bin")?.takeIf { !it.dir && it.size > 0 }
         if (had != null) {
             val m = had.files.mapKeys { it.key.uppercase() }
-            val both = Manifest.of(kit).files.filterKeys { it.uppercase() in m }
+            // a newer Filmback may have been put into the same Magic Lantern
+            val both = Manifest.of(kit).files.filterKeys { it.uppercase() in m && !(had.id == kit.id && part(kit, it)) }
             return if (both.keys.any { it.equals("autoexec.bin", true) } && both.all { m[it.key.uppercase()] == it.value }) Whose.THIS else Whose.OTHER
         }
         if (start == null) return Whose.NOBODY
@@ -132,7 +135,8 @@ object OnCard {
     fun theirs(k: Kit, had: Manifest?, other: List<String>): Set<String> {
         if (had == null || had.id != k.id) return emptySet()
         val list = had.files.keys.mapTo(HashSet()) { it.uppercase() }
-        return other.filterTo(HashSet()) { it.uppercase() !in list }
+        val sums = had.files.mapKeys { it.key.uppercase() }; val its = Manifest.of(k).files
+        return other.filterTo(HashSet()) { it.uppercase() !in list || (part(k, it) && sums[it.uppercase()] != its[it]) }
     }
 
     /** Takes a module off, with everything that only it needs, and off the list. What it has made stays. */
@@ -152,11 +156,11 @@ object OnCard {
         part.install(v); Modules(v).switch("filmback", true)
         val had = installed(v) ?: return
         val new = Manifest.of(part).files; val names = new.keys.mapTo(HashSet()) { it.uppercase() }
-        v.write(LIST, Manifest(id ?: had.id, had.name, had.camera, had.files.filterKeys { it.uppercase() !in names } + new).text().toByteArray())
+        v.write(LIST, Manifest(id ?: had.id, if (id != null) k.name else had.name, had.camera, had.files.filterKeys { it.uppercase() !in names } + new).text().toByteArray())
     }
 
     /** Drops those of [files] that are still as they were put there. */
-    private fun take(v: Volume, files: Map<String, Manifest.Sum>) {
+    internal fun take(v: Volume, files: Map<String, Manifest.Sum>) {
         for ((p, s) in files) {
             val n = v.find(p)?.takeIf { !it.dir && it.size == s.size } ?: continue
             if (Manifest.sum(v.bytes(n)) == s) v.drop(n)

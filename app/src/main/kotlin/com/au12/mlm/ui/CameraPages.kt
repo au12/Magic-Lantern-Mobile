@@ -56,7 +56,10 @@ internal fun the(c: CameraModel?) = when (c) { null, Cameras.OTHER -> "your came
         Body("Nothing to download: it comes with this app.", Modifier.padding(bottom = 12.dp))
         Sheet { mine.forEachIndexed { i, p -> if (i > 0) Divider(); RowItem(Sign.LAMP, p.name, about(p)) { way.open(Page.BUILD, p.id) } } }
         Group("Another build")
-        Sheet { RowItem(Sign.ADD, "Add a file", "A zip on this phone") { a.file(null) } }
+        Sheet {
+            RowItem(Sign.OUT, "Newest Filmback", "Its page opens in the browser. Download the zip under Assets, not the source code") { a.link("https://github.com/au12/Filmback-${if (c.id == "5D") "5DC" else "EOSR"}/releases") }; Divider()
+            RowItem(Sign.ADD, "Add a file", "A zip on this phone. Opening or sharing it with this app does the same") { a.file(null) }
+        }
         return@Sub
     }
     val has = s.card?.takeIf { Cameras.byExif(it.model)?.id == c.id }?.firmware?.let { Regex("\\d+\\.\\d+\\.\\d+").find(it)?.value }

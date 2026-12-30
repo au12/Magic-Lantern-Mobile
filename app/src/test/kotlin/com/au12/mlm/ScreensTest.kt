@@ -45,6 +45,7 @@ class ScreensTest(private val look: String) {
     private var pulse: Pulse? = null
     /** What the card is said to have of a module. */
     private var answer: Version? = null
+    private var update: com.au12.mlm.core.Update.Look? = null
     private var sums = emptyList<Long>()
     private var order = emptyList<String>()
     private var two: Result<com.au12.mlm.core.Compare>? = null
@@ -171,7 +172,7 @@ class ScreensTest(private val look: String) {
         rule.setContent {
             val d = androidx.compose.ui.platform.LocalDensity.current
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, scale.value)) {
-                Room(dark, false) { key(start.value) { Everything(fake.value ?: UiState(), object : Actions { override fun pulse() = pulse; override suspend fun version(module: String) = answer; override suspend fun can(file: String) = app.bench.can(file); override suspend fun compare(a: String, b: String, loose: Boolean) = two; override fun arrange(l: List<com.au12.mlm.core.Film>) { order = l.map { it.name }; sums = l.map { it.sum } } }, start.value) } }
+                Room(dark, false) { key(start.value) { Everything(fake.value ?: UiState(), object : Actions { override fun pulse() = pulse; override suspend fun version(module: String) = answer; override suspend fun changes(id: String?) = update; override suspend fun can(file: String) = app.bench.can(file); override suspend fun compare(a: String, b: String, loose: Boolean) = two; override fun arrange(l: List<com.au12.mlm.core.Film>) { order = l.map { it.name }; sums = l.map { it.sum } } }, start.value) } }
             }
         }
         val some = listOf("adv_int", "arkanoid", "bench", "crop_rec", "deflick", "dual_iso", "ettr", "file_man", "lua", "mlv_lite", "mlv_play", "mlv_snd", "mymod", "silent")
@@ -226,6 +227,17 @@ class ScreensTest(private val look: String) {
         look("86-news", "HOME", none.copy(news = true), "New in version 1.2")
         look("82-arrival-unknown", "MORE", none.copy(arrival = Arrival("autobuild-latest", Arrival.Kind.BUILD, null, 14)), "For which camera"); look("83-arrival-bundle", "HOME", none.copy(arrival = Arrival("Night sky", Arrival.Kind.BUNDLE, modules = 14, camera = "6D", build = "2025-06-20")))
         look("84-arrival-module", "HOME", at.copy(arrival = Arrival("dual_iso", Arrival.Kind.MODULE)), "On the card in the reader"); look("85-arrival-no", "HOME", none.copy(arrival = Arrival("holiday.zip", Arrival.Kind.NO, why = "There is no ML folder in that zip, so Magic Lantern couldn't run from it")), "can't be used")
+        // Filmback's releases
+        val f6 = Pack("b6f", "Filmback 0.6.0", false, "5D", "1.1.1", "0.6.0", emptyList(), emptySet(), bytes = 480_000, release = "0.6.0"); val fr = Pack("b1f", "Filmback 0.1.0", false, "R", "1.8.0", "0.1.0", listOf("lua", "filmback"), setOf("filmback"), bytes = 33_400_000, release = "0.1.0")
+        val on5 = at.copy(camera = five, mine = five, packs = listOf(f6, fr) + lib, card = card.copy(model = "Canon EOS 5D", filmback = true, release = "0.5.0", installed = OnIt("5d", "Filmback", 0, 0)))
+        fun change(has: String?, version: String, program: Boolean, lantern: Int, needs: Boolean = false, clash: List<String> = emptyList(), fresh: Int = 0, better: Int = 0, own: Int = 0, off: Int = 0) { update = com.au12.mlm.core.Update.Look(has, version, program, lantern, needs, clash, List(fresh) { "a$it" }, List(better) { "b$it" }, own, off, 0) }
+        look("130-release", "HOME", on5.copy(packs = lib, arrival = Arrival(f6.name, Arrival.Kind.BUILD, f6, 0)), "what it would change")
+        change("0.5.9", "0.6.0", true, 0, fresh = 14, better = 14, own = 2, off = 1); look("131-update", "BUILD:b6f", on5, "Update the card")
+        val onR = on5.copy(camera = Cameras.byId("R"), mine = Cameras.byId("R"), card = card.copy(model = "Canon EOS R", filmback = true, release = null, installed = OnIt("eosr", "Magic Lantern", 9, 1)))
+        change(null, "0.1.0", true, 7, better = 17, clash = listOf("mfnec")); look("132-update-r", "BUILD:b1f", onR, "left as it is"); change("0.1.0", "0.1.0", false, 0, own = 1); look("133-update-none", "BUILD:b1f", onR.copy(card = onR.card!!.copy(release = "0.1.0")), "has all of it already")
+        change("0.7.0", "0.6.0", true, 0, better = 3); look("134-update-back", "BUILD:b6f", on5, "Go back to this one"); look("135-lantern-newer", "LANTERN", on5, "Update Filmback")
+        val arr = Arrival("Filmback's films", Arrival.Kind.FILMS, modules = 35, build = "0.7.0"); change("0.6.0", "0.7.0", false, 0, fresh = 3, better = 5, own = 1); look("136-films-alone", "HOME", on5.copy(arrival = arr), "Put them on the card")
+        change(null, "0.7.0", false, 0, fresh = 3); look("137-films-old", "HOME", on5.copy(arrival = arr), "is older"); look("138-films-no-card", "HOME", on5.copy(card = null, arrival = arr), "Then the films can go onto it"); update = null
         // the tools of 1.2
         val old = Version(14_332, 0x1234abcd, "0.3, built 2026-12-20 18:02", true); fun put(v: Version?) { answer = v }
         put(old); look("110-swap", "HOME", at.copy(arrival = Arrival("mfnec", Arrival.Kind.MODULE, version = Version(14_796, 0x77aa0011, "0.4, built 2026-12-29 21:40"))), "Replace it on the card")

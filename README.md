@@ -25,7 +25,7 @@
 - **Explains it.** *Learn* has what Magic Lantern is, first steps in the camera, what each module does, and what to do when it hangs. It works without a connection.
 - **Repairs cards,** if you ever need it: also what Android does to a camera card. [How it repairs](docs/repair.md)
 - **Copies photos** to the phone, only the new ones if you like. It reads each copy back and compares it. It can search a card for deleted photos, too.
-- **Films, for cameras with Filmback:** sort them, add your own, and [make new ones](docs/using.md#films) with the film creator, in the app and without a connection.
+- **Films, for cameras with Filmback:** put a [newer release](docs/using.md#a-newer-filmback) on the card, whole or in parts, sort the films, add your own, and [make new ones](docs/using.md#films) with the film creator, in the app and without a connection.
 - **Never touches a photo.** It proves that before it writes, shows the plan first, reads back what it wrote, and can undo it. [Safety](docs/safety.md)
 
 ## What you need

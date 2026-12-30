@@ -5,16 +5,20 @@ import java.util.zip.CRC32
 import java.util.zip.ZipInputStream
 
 /** What goes on a card: Magic Lantern, Filmback, or both, as they come in their zip. */
-class Kit(val id: String, val name: String, val camera: String, val files: Map<String, ByteArray>, private val known: Set<String> = emptySet(), /** It says which modules are on, too. */ val choice: Boolean = false) {
+class Kit(val id: String, val name: String, val camera: String, val files: Map<String, ByteArray>, private val known: Set<String> = emptySet(), /** It says which modules are on, too. */ val choice: Boolean = false, private val said: Release? = null) {
     /** The same films are known as in [like]. */
-    constructor(id: String, name: String, camera: String, files: Map<String, ByteArray>, like: Kit?, choice: Boolean) : this(id, name, camera, files, like?.known ?: emptySet(), choice)
+    constructor(id: String, name: String, camera: String, files: Map<String, ByteArray>, like: Kit?, choice: Boolean) : this(id, name, camera, files, like?.known ?: emptySet(), choice, like?.said)
+    /** Which Filmback is in it, if it says so. */
+    val release: Release? by lazy { files.entries.firstOrNull { it.key.equals(Release.PATH, true) }?.let { Release.read(it.value) } ?: said }
+    /** The same, with more films that are known to have come with Filmback: those before 0.6 for the 5D don't say it. */
+    fun knowing(more: Set<String>, r: Release?) = Kit(id, name, camera, files, known + more, choice, said ?: r)
     val modules get() = files.keys.filter { it.startsWith("ML/modules/", true) && it.endsWith(".mo", true) }.map { it.substringAfterLast('/').dropLast(3).lowercase() }
     fun on(module: String) = files.keys.any { it.equals("ML/SETTINGS/$module.en", true) }
     val hasMl get() = files.keys.any { it.startsWith("ML/", true) }
     val hasFilmback get() = files.keys.any { it.startsWith("FILMBACK/", true) || it.equals("ML/modules/filmback.mo", true) }
 
     /** Without Filmback: only the Magic Lantern that it runs on. */
-    fun mlOnly() = Kit(id, name, camera, files.filterKeys { !isFilmback(it) }, known)
+    fun mlOnly() = Kit(id, name, camera, files.filterKeys { !isFilmback(it) }, known, false, said)
 
     class State(val missing: List<String>, val other: List<String>, val stray: List<String>)
 
@@ -36,7 +40,7 @@ class Kit(val id: String, val name: String, val camera: String, val files: Map<S
             if (key in same) continue
             val now = try { v.bytes(n) } catch (e: CardError) { ByteArray(0) }
             if (now.contentEquals(data)) { same += key; continue }
-            if (path.startsWith("FILMBACK/FILMS/", true) && now.isNotEmpty() && known.isNotEmpty() && !isKnown(n.name, now)) continue // changed by hand: theirs
+            if (theirs(path, now)) continue
             other += path
         }
         val stray = STRAY.filter { at(it) != null }
@@ -62,6 +66,9 @@ class Kit(val id: String, val name: String, val camera: String, val files: Map<S
         }
     }
 
+    /** Has somebody changed this film, or the order of the films? One that no camera could read is only damaged. */
+    fun theirs(path: String, now: ByteArray) = path.startsWith("FILMBACK/FILMS/", true) && known.isNotEmpty() && now.isNotEmpty() && path.substringAfterLast('/').let { n ->
+        !isKnown(n, now) && if (Films.isFilm(n)) Film.read(n, now) != null else Files.isText(now) }
     private fun isKnown(name: String, b: ByteArray) = "${cksum(b)} ${b.size} $name" in known
 
     companion object {
@@ -93,10 +100,12 @@ class Kit(val id: String, val name: String, val camera: String, val files: Map<S
                 }
             }
             val starts = all.keys.filter { it.substringAfterLast('/').equals("autoexec.bin", true) }.map { it.dropLast("autoexec.bin".length) }.sortedBy { it.length }
-            if (starts.isEmpty()) throw IllegalArgumentException(if (all.keys.any { it.endsWith(".zip", true) }) "There is another zip inside of that zip. Unpack it, and add the one inside" else "There is no autoexec.bin in that zip, so it isn't Magic Lantern")
+            // the films alone, as au12/Filmback releases them
+            val shelf = if (starts.isEmpty()) all.keys.filter { Regex("(^|.*/)FILMBACK/FILMS/[^/]+\\.FLM$", RegexOption.IGNORE_CASE).matches(it) }.map { it.dropLast(it.length - it.uppercase().lastIndexOf("FILMBACK/FILMS/")) }.distinct() else emptyList()
+            if (starts.isEmpty() && shelf.size != 1) throw IllegalArgumentException(if (all.keys.any { it.endsWith(".zip", true) }) "There is another zip inside of that zip. Unpack it, and add the one inside" else "There is no autoexec.bin in that zip, so it isn't Magic Lantern")
             val whole = starts.filter { b -> all.keys.any { it.startsWith(b + "ML/", true) || it.startsWith(b + "FILMBACK/", true) } }
             if (whole.size > 1) throw IllegalArgumentException("There are ${whole.size} builds in that zip. Unpack it, and zip only the folder for your camera")
-            val base = whole.firstOrNull() ?: starts[0]
+            val base = shelf.firstOrNull() ?: whole.firstOrNull() ?: starts[0]
             // a card doesn't tell large letters from small ones: of two with one name, the last one counts
             val named = LinkedHashMap<String, String>(); val files = LinkedHashMap<String, ByteArray>()
             for ((p, b) in all) if (p.startsWith(base)) {
@@ -106,7 +115,8 @@ class Kit(val id: String, val name: String, val camera: String, val files: Map<S
                 named.put(q.uppercase(), q)?.let { files.remove(it) }; files[q] = b
             }
             val known = all.entries.firstOrNull { it.key.endsWith("films-known.txt") }?.let { String(it.value, Charsets.ISO_8859_1).lines().toSet() } ?: emptySet()
-            return Kit(id, name, camera, files, known)
+            val said = all.entries.filter { it.key.substringAfterLast('/').equals("VERSION.TXT", true) }.minByOrNull { it.key.length }?.let { Release.read(it.value) }
+            return Kit(id, name, camera, if (shelf.isEmpty()) files else files.filterKeys { it.startsWith("FILMBACK/FILMS/", true) || it.equals("FILMBACK/FILMS.PAK", true) }, known, false, said ?: Release.named(name))
         }
 
         /** No photos, nothing for the camera's photo folders, no papers, and never a firmware of Canon's: Magic Lantern's installer is much smaller. */

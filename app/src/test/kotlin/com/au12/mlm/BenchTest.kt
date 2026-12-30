@@ -148,6 +148,32 @@ class BenchTest {
         assertNull(Opening(Overlay(card)).volume!!.find("ML")); assertFalse(b.ui.value.card!!.starts); assertTrue(b.ui.value.card!!.good)
     }
 
+    /** Filmback's release from GitHub, for a card that has an older one: named, kept, its parts seen, and put on. Then the films alone. */
+    @Test fun release() {
+        val s = Socket(); val b = Bench(app, app.record, s); val card = Practice.blank("exfat-8"); com.au12.mlm.core.Practice.fill(card, 3, 3, 50_000)
+        s.ok = true; s.plug(FakeReader(card)); wait(b, "the card") { it.disk != null && it.packs != null }; b.check(); wait(b, "the check") { it.card != null && it.busy == null }
+        b.camera(Cameras.byId("5D")); wait(b, "the choice") { it.busy == null && it.camera?.id == "5D" && it.pack?.id == "5d" }; b.fix(); wait(b, "the set-up") { it.done != null && it.busy == null }
+        assertEquals("0.5.0", b.ui.value.card!!.release); assertNull(b.ui.value.newer)
+        fun zip(vararg more: Pair<String, ByteArray>, kit: Boolean = true) = java.io.File.createTempFile("rel", ".zip").also { f -> java.util.zip.ZipOutputStream(f.outputStream()).use { z ->
+            val all = LinkedHashMap<String, ByteArray>(); if (kit) java.util.zip.ZipInputStream(app.assets.open("5d.zip")).use { i -> while (true) { val e = i.nextEntry ?: break; if (!e.isDirectory) all["x/" + e.name.substringAfter('/')] = i.readBytes() } }
+            for ((n, d) in more) all["x/$n"] = d; for ((n, d) in all) { z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(d); z.closeEntry() } } }
+        val prog = ByteArray(200_000) { (it * 3).toByte() }; val film = "NAME New One\nCONTRAST 110\n".toByteArray()
+        val f = zip("card/FILMBACK/FILMBACK.BIN" to prog, "card/FILMBACK/FILMS/NEWONE.FLM" to film, "card/FILMBACK/VERSION.TXT" to "Filmback\nversion 0.6.0\ncamera 5D\nfirmware 1.1.1\nfilms 0.5.0\n".toByteArray())
+        b.arrived(listOf(android.net.Uri.fromFile(f) to "Filmback-5DC-0.6.0 (1).zip"), true); wait(b, "the look at it") { it.arrival != null && it.shelving == null }
+        assertEquals(listOf("Filmback 0.6.0", "0.6.0", "5D"), b.ui.value.arrival!!.let { listOf(it.name, it.pack!!.version, it.pack!!.camera) })
+        b.keep(); wait(b, "the shelf") { it.made != null && it.shelving == null }; val id = b.ui.value.made!!; b.opened(); assertEquals(id, b.ui.value.newer?.id)
+        fun changes(id: String?): com.au12.mlm.core.Update.Look { var l: com.au12.mlm.core.Update.Look? = null; kotlinx.coroutines.runBlocking { l = b.changes(id) }; return l!! }
+        val l = changes(id); assertEquals(setOf(com.au12.mlm.core.Piece.PROGRAM, com.au12.mlm.core.Piece.FILMS), l.advice); assertEquals(listOf("New One"), l.fresh)
+        b.update(id, l.advice); wait(b, "the update") { it.busy == null && it.card?.release == "0.6.0" }; assertNull(b.ui.value.trouble)
+        fun now(p: String) = Opening(Overlay(card)).volume!!.let { v -> v.bytes(v.find(p)!!) }
+        assertArrayEquals(prog, now("FILMBACK/FILMBACK.BIN")); assertEquals(id, b.ui.value.card!!.installed!!.id); assertTrue(b.ui.value.card!!.good); assertNull(b.ui.value.newer); assertTrue(changes(id).nothing)
+        // the films alone, straight onto the card
+        b.arrived(listOf(android.net.Uri.fromFile(zip("card/FILMBACK/FILMS/OTHER.FLM" to "NAME Other\n".toByteArray(), "VERSION.TXT" to "Filmback\nversion 0.7.0\ncamera any\n".toByteArray(), kit = false)) to "Filmback-Films-0.7.0.zip"), true)
+        wait(b, "the films") { it.arrival?.kind == Arrival.Kind.FILMS && it.shelving == null }; assertEquals(listOf("Other"), changes(null).fresh)
+        b.update(null, setOf(com.au12.mlm.core.Piece.FILMS)); wait(b, "them on the card") { it.busy == null && it.arrival == null && it.message?.startsWith("Films 0.7.0") == true }; assertEquals("NAME Other\n", String(now("FILMBACK/FILMS/OTHER.FLM"))); assertTrue(b.ui.value.card!!.good)
+        b.undo(); wait(b, "the undo") { it.busy == null && Opening(Overlay(card)).volume!!.find("FILMBACK/FILMS/OTHER.FLM") == null }
+    }
+
     /** A download from the browser, a bundle made of it, on a card for the 6D, and saved from there. */
     @Test fun fromTheBrowserToTheCard() {
         val s = Socket(); val b = Bench(app, app.record, s); val card = Practice.blank("fat32-1"); wait(b, "the library") { it.packs?.size == 4 }

@@ -18,6 +18,9 @@ import androidx.compose.foundation.horizontalScroll
 import com.au12.mlm.core.CameraModel
 import com.au12.mlm.core.Cameras
 import com.au12.mlm.core.Pack
+import com.au12.mlm.core.Piece
+import com.au12.mlm.core.Release
+import com.au12.mlm.core.Update
 
 /** In one line, what a build or a bundle is. */
 internal fun about(p: Pack) = listOf(if (p.version != null && !p.name.contains(p.version!!)) p.version!! else "", modules(p), if (p.bundle && p.own.isNotEmpty()) count(p.own.size, "file") + " of your own" else "").filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { "Firmware ${p.firmware ?: "not known"}" }
@@ -74,15 +77,26 @@ private enum class Ask { NAME, COPY, SHARE, DELETE }
     val c = s.card
     val ready = c?.readable == true && !c.incomplete && !c.needsSearch && s.busy == null && c.findings.none { it.id == "other" }
     val build = s.packs.firstOrNull { it.id == p.base }
+    // the card has a Filmback already, and this is another one: only that is exchanged
+    val over = ready && c!!.sound && c.installed?.id != p.id && s.updates(p)
+    val look = if (over) asked(s, id) { a.changes(id) } else null
+    var parts by remember(id, look?.advice) { mutableStateOf(look?.advice.orEmpty()) }
+    val some = over && look?.nothing == false
     Sub(p.name, way::back, foot = {
         if (!ready) Small(if (c == null) "To put it on a card, connect one and check it first." else "This card has to be repaired first.", Modifier.padding(bottom = 10.dp))
-        Big(if (c?.installed?.id == p.id) "Compare with the card" else "Put it on the card", Modifier.fillMaxWidth(), enabled = ready && idle) { a.pick(p.id); way.tab(Tab.CARD, Page.FIX) }
+        if (over && look == null) Big("Comparing with the card", Modifier.fillMaxWidth(), enabled = false) {}
+        else if (some) {
+            Big(if (Release.compare(p.release, look!!.has) < 0) "Go back to this one" else "Update the card", Modifier.fillMaxWidth(), enabled = idle && allowed(look, parts)) { a.update(p.id, parts) }
+            Quiet("Set the card up anew with it instead", Modifier.fillMaxWidth()) { if (idle) { a.pick(p.id); way.tab(Tab.CARD, Page.FIX) } }
+        }
+        else Big(if (c?.installed?.id == p.id || over) "Compare with the card" else "Put it on the card", Modifier.fillMaxWidth(), enabled = ready && idle) { a.pick(p.id); way.tab(Tab.CARD, Page.FIX) }
     }) {
         Sheet {
             Line("Camera", name(p.camera)); Line("Firmware", p.firmware ?: "Not known")
             if (p.bundle) Line("Build", build?.name ?: "Its own") else p.version?.let { Line("Version", it) }
             Line("Size", size(p.bytes)); if (p.builtIn) Line("Comes from", "This app")
         }
+        if (over && look != null) Changes(look, p.release, parts, idle) { parts = it }
         Spacer(Modifier.height(16.dp))
         Sheet {
             if (ask == Ask.COPY) Naming(if (p.bundle) "${p.name} 2" else "My ${p.name}".take(60), "Make it", { ask = null; a.bundle(p.id, it) }) { ask = null }
@@ -133,6 +147,39 @@ private enum class Ask { NAME, COPY, SHARE, DELETE }
     }
 }
 
+/** Nothing that the camera couldn't start with. */
+private fun allowed(l: Update.Look, on: Set<Piece>) = on.isNotEmpty() && !(l.needs && Piece.PROGRAM in on && Piece.LANTERN !in on) && !(l.early && on == setOf(Piece.FILMS))
+
+/** What a release of Filmback would change on the card, part by part. */
+@Composable internal fun Changes(l: Update.Look, version: String?, on: Set<Piece>, idle: Boolean, choose: (Set<Piece>) -> Unit) {
+    fun flip(p: Piece): (Boolean) -> Unit = { choose(if (it) on + p else on - p) }
+    Group("On this card")
+    val newer = Release.compare(version, l.has)
+    if (l.nothing) Sheet { Line("Filmback", l.has ?: "The same", true); Small("The card has all of it already." + if (l.own > 0) " ${if (l.own == 1) "One film is" else "${l.own} films are"} your own version." else "", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) }
+    else {
+        Sheet {
+            Line("Filmback now", l.has ?: "An earlier one"); Line("In this file", listOfNotNull(version, if (newer > 0) "newer" else if (newer < 0) "older" else null).joinToString(", ").ifEmpty { "Not known" }, if (newer > 0) true else if (newer < 0) false else null)
+        }
+        Spacer(Modifier.height(16.dp))
+        Sheet {
+            val rows = buildList<@Composable () -> Unit> {
+                if (l.program) add { Option("Program", if (newer < 0) "The older one takes the place of the newer" else "The camera's pages, and how it develops", Piece.PROGRAM in on, idle, flip(Piece.PROGRAM)) }
+                if (l.films) add { Option("Films", listOf(if (l.fresh.isEmpty()) "" else "${l.fresh.size} new", if (l.better.isEmpty()) "" else "${l.better.size} with ${if (newer < 0) "another recipe" else "a newer recipe"}").filter { it.isNotEmpty() }.joinToString(", "), Piece.FILMS in on, idle, flip(Piece.FILMS)) }
+                if (l.lantern > 0) add { Option("Magic Lantern", "${count(l.lantern, "file")} differ${if (l.lantern == 1) "s" else ""}. Your settings and modules stay", Piece.LANTERN in on, idle, flip(Piece.LANTERN)) }
+            }
+            rows.forEachIndexed { i, r -> if (i > 0) Divider(16); r() }
+        }
+        if (l.needs && Piece.PROGRAM in on && Piece.LANTERN !in on) Care("They belong together", "This Filmback asks for things that the Magic Lantern on the card doesn't have. Switch Magic Lantern on, too.")
+        else if (l.early && on == setOf(Piece.FILMS)) Care("The program has to come along", "The Filmback on the card is from before these films, and may not know all that they ask for.")
+        else if (l.clash.isNotEmpty() && Piece.LANTERN in on) Care(if (l.clash.size == 1) "One module would be switched off" else "${l.clash.size} modules would be switched off", l.clash.joinToString { plain(it) } + " won't load with the new Magic Lantern, and would keep the others from loading.")
+        else if (l.clash.isNotEmpty()) Small("Magic Lantern is left as it is, because ${l.clash.joinToString { plain(it) }} on this card wouldn't load with the new one. This Filmback runs with both.", Modifier.padding(4.dp, 10.dp))
+        Small(listOfNotNull("Your photos, your settings, your own films and their order stay.",
+            if (l.own == 0) null else "${count(l.own, "film")} that you have changed stay${if (l.own == 1) "s" else ""} as ${if (l.own == 1) "it is" else "they are"}.",
+            if (l.off == 0) null else "${count(l.off, "film")} that you took off stay${if (l.off == 1) "s" else ""} off.",
+            if (l.over == 0) null else "The camera has no room for ${count(l.over, "more film", "more films")}.", "You can undo it.").joinToString(" "), Modifier.padding(4.dp, 10.dp))
+    }
+}
+
 /** A file came from outside. It was looked at, and nothing is kept before somebody says so. */
 @Composable internal fun ArrivalPage(s: UiState, a: Actions, way: Way) {
     val x = s.arrival ?: return
@@ -142,25 +189,29 @@ private enum class Ask { NAME, COPY, SHARE, DELETE }
     // what is on the card now, if it is a module that is there already
     val there = if (x.kind == Arrival.Kind.MODULE && s.disk != null) asked(s, x) { a.version(x.name) } else null
     val has = there != null && there.size > 0; val same = has && there!!.sum == x.version?.sum && there.size == x.version.size
-    val title = when (x.kind) { Arrival.Kind.BUILD -> if (x.have) "Already in the library" else "A build"; Arrival.Kind.BUNDLE -> if (x.have) "Already in the library" else "A bundle"; Arrival.Kind.MODULE -> "A module"; Arrival.Kind.NO -> "This can't be used" }
+    val title = when (x.kind) { Arrival.Kind.BUILD -> if (x.have) "Already in the library" else "A build"; Arrival.Kind.BUNDLE -> if (x.have) "Already in the library" else "A bundle"; Arrival.Kind.MODULE -> "A module"; Arrival.Kind.FILMS -> "Films"; Arrival.Kind.NO -> "This can't be used" }
     val swaps = has && pick == CARD
+    val fits = x.kind == Arrival.Kind.FILMS && s.card?.filmback == true && s.card.sound && (x.camera == null || x.camera == s.camera?.id)
+    val look = if (fits) asked(s, x) { a.changes(null) } else null
     val onCard = s.card?.lantern == true && s.card.sound && s.card.installed?.modules != 0
     Sub(title, a::discard, foot = {
         when (x.kind) {
             Arrival.Kind.BUILD -> if (x.have) Big("OK", Modifier.fillMaxWidth()) { a.discard() } else Big(s.shelving ?: "Keep it in the library", Modifier.fillMaxWidth(), enabled = idle && (x.pack != null || cam != null)) { a.keep(cam) }
             Arrival.Kind.BUNDLE -> if (x.have) Big("OK", Modifier.fillMaxWidth()) { a.discard() } else Big(s.shelving ?: "Keep it in the library", Modifier.fillMaxWidth(), enabled = idle) { a.keep() }
             Arrival.Kind.MODULE -> Big(s.shelving ?: if (swaps) "Replace it on the card" else "Add it", Modifier.fillMaxWidth(), enabled = idle && pick != null && !(swaps && same)) { a.keep(null, pick) }
+            Arrival.Kind.FILMS -> Big(if (fits && look == null) "Comparing with the card" else if (look?.films == false) "OK" else "Put them on the card", Modifier.fillMaxWidth(), enabled = look != null && (!look.films || !look.early) && s.busy == null) { if (look?.films == true) a.update(null, setOf(Piece.FILMS)) else a.discard() }
             Arrival.Kind.NO -> Big("Choose another file", Modifier.fillMaxWidth()) { a.discard(); a.file(null) }
         }
-        if (!x.have) Quiet(if (x.kind == Arrival.Kind.NO) "Close" else "Don't keep it", Modifier.fillMaxWidth()) { a.discard() }
+        if (!x.have) if (look?.films != false) Quiet(if (x.kind == Arrival.Kind.NO || x.kind == Arrival.Kind.FILMS) "Close" else "Don't keep it", Modifier.fillMaxWidth()) { a.discard() }
     }) {
         Text(if (x.kind == Arrival.Kind.MODULE) plain(x.name) else x.name, Modifier.padding(bottom = 14.dp).semantics { heading() }, color = paint.ink, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, lineHeight = 25.sp)
         when (x.kind) {
             Arrival.Kind.BUILD -> {
                 val p = x.pack
                 if (p != null) {
-                    Sheet { Line("Camera", name(p.camera), true); Line("Firmware", p.firmware ?: "Not known", if (p.firmware == null) false else null); p.version?.let { Line("Version", it) }; Line("Modules", "${x.modules}"); Line("Size", size(p.bytes)) }
-                    Body("The zip is whole. Magic Lantern starts only if the camera has this firmware, so check it in the camera's MENU.", Modifier.padding(4.dp, 14.dp))
+                    Sheet { Line("Camera", name(p.camera), true); Line("Firmware", p.firmware ?: "Not known", if (p.firmware == null) false else null); p.version?.let { Line("Version", it) }; if (x.modules > 0) Line("Modules", "${x.modules}"); Line("Size", size(p.bytes)) }
+                    Body("The zip is whole. ${if (p.modules.isEmpty() && p.filmback) "Filmback" else "Magic Lantern"} starts only if the camera has this firmware, so check it in the camera's MENU.", Modifier.padding(4.dp, 14.dp))
+                    if (!x.have && s.updates(p)) Body("Keep it, and you see what it would change on the card in the reader.", Modifier.padding(horizontal = 4.dp))
                     if (s.named != null && s.card != null && s.camera?.id != p.camera) Care("Not for this card's camera", "The card in the reader is for ${the(s.camera)}.")
                 } else {
                     Care("For which camera?", "Neither the zip nor its name says it. If yours isn't on the list, take Other camera. The wrong build doesn't start and can freeze a camera, so look it up where you got it.")
@@ -188,6 +239,16 @@ private enum class Ask { NAME, COPY, SHARE, DELETE }
                 else Sheet {
                     if (onCard) Choice("On the card in the reader", s.card?.installed?.name ?: "", pick == CARD) { pick = CARD }
                     into.forEachIndexed { i, b -> if (i > 0 || onCard) Divider(56); Choice(b.name, "Bundle for ${the(Cameras.byId(b.camera))}", pick == b.id) { pick = b.id } }
+                }
+            }
+            Arrival.Kind.FILMS -> {
+                Sheet { x.build?.let { Line("Version", it) }; Line("Films", "${x.modules}"); if (look != null) { Line("New for this card", "${look.fresh.size}"); Line("Newer recipes", "${look.better.size}"); if (look.own > 0) Line("Changed by you, stay", "${look.own}") } }
+                Spacer(Modifier.height(14.dp))
+                if (look != null && look.films && look.early) Care("The Filmback on this card is older", "It is from before these films, and may not know all that they ask for. Add the camera's own release instead: it brings the program and the films.")
+                else if (look != null) Body(if (look.films) "Films that you have made or changed stay, and so does their order. You can undo it." else "The card has all of them already.")
+                else if (!fits) {
+                    Body(if (s.card == null) "Films go straight onto a card that has Filmback." else if (s.card.filmback) "These don't go on this card." else "Filmback isn't on the card in the reader, so there is nothing that could use them.")
+                    if (s.disk != null && s.card == null) { Spacer(Modifier.height(12.dp)); Sheet { RowItem(Sign.CARD, "Check the card", "Then the films can go onto it") { a.check() } } }
                 }
             }
             Arrival.Kind.NO -> Body(x.why.orEmpty().trimEnd('.') + ".")

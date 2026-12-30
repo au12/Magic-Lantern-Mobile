@@ -66,7 +66,7 @@ private fun kind(f: Film) = KINDS[f.kind] ?: f.kind.lowercase().replaceFirstChar
             } else {
                 Body("On the card, in the camera's order. Drag to sort.")
                 Small("${x.draft.size} of ${x.most} films", Modifier.padding(top = 4.dp, bottom = 10.dp), if (x.draft.size > x.most) paint.stop else paint.quiet)
-                if (s.camera?.id == "5D") Care("Newer than the camera's Filmback", "Filmback 0.5.0 for the EOS 5D doesn't know all that these films ask for. Newer ones look a little different there than in the film creator, until the next Filmback.")
+                if (s.camera?.id == "5D" && x.most < 56) Care("Newer than the camera's Filmback", "Filmback 0.5.0 and older for the EOS 5D doesn't know all that these films ask for. Newer ones look a little different there than in the film creator, until Filmback 0.6.0 is on the card.")
                 if (x.newer.isNotEmpty()) {
                     val n = x.newer.size
                     Sheet { RowItem(Sign.FILM, if (n == 1) "One film has a newer recipe" else "$n films have newer recipes", "Tap to use ${if (n == 1) "it" else "them"}. Films that you have changed or made stay as they are") { if (idle) a.arrange(x.draft.map { f -> x.newer.firstOrNull { it.file.equals(f.file, true) } ?: f }) } }

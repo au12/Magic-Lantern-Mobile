@@ -251,6 +251,7 @@ private fun photos(s: UiState, c: CardInfo): String {
     else Sheet {
         Line("Installed", on?.name ?: "Not whole", on != null && c.issues.none { Part.of(it) == Part.INSTALL })
         s.named?.let { Line("Camera", it.name) }
+        if (c.filmback) c.release?.let { Line("Filmback", it) }
         s.packs?.firstOrNull { it.id == on?.id }?.firmware?.let { Line("Made for firmware", it) }
         if (on != null && on.id == null) Small("It wasn't installed by this app, so the app leaves it as it is.", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
     }
@@ -266,7 +267,10 @@ private fun photos(s: UiState, c: CardInfo): String {
             Divider(); RowItem(Sign.CAMERA, "In the camera", if (s.camera?.id in s.ran) "It has started from a card before" else "What to do there, once") { way.open(Page.FINISH) }
             Divider(); RowItem(Sign.DOCTOR, "It doesn't start", "The app looks for the reason") { way.open(Page.START) }
             Divider(); LogsRow(s, way)
-            if (c.filmback && c.sound) { Divider(); RowItem(Sign.FILM, "Films", "Add, sort, or make your own") { a.openFilms(); way.open(Page.FILMS) } }
+            if (c.filmback && c.sound) {
+                s.newer?.let { p -> Divider(); RowItem(Sign.FILM, "Update Filmback", "${p.release} is in the library. The card has ${c.release ?: "an earlier one"}", paint.care) { way.open(Page.BUILD, p.id) } }
+                Divider(); RowItem(Sign.FILM, "Films", "Add, sort, or make your own") { a.openFilms(); way.open(Page.FILMS) }
+            }
             Divider(); if (naming) SaveCard(s, a) { naming = false } else RowItem(Sign.BUNDLE, "Save it in the library", "As a bundle, for this or another card", end = Sign.DOWN) { naming = true }
             if (program(c) == "Filmback") { Divider(); FilmReport(s, a) }
         }

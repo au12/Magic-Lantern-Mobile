@@ -38,7 +38,7 @@ class Bench(private val context: Context, private val record: Record, private va
     private val prefs = context.getSharedPreferences("app", Context.MODE_PRIVATE)
     private val journals = File(context.filesDir, "journals").apply { mkdirs() }
     private val parcel = File(context.cacheDir, "arrived.bin")
-    private val library = Library(File(context.filesDir, "library"), BUILT_IN) { context.assets.open(it) }
+    private val library = Library(File(context.filesDir, "library"), BUILT_IN, { context.assets.open("lab/films/shipped.txt").use { it.readBytes() }.decodeToString() }) { context.assets.open(it) }
     private val sets = File(context.filesDir, "settings").apply { mkdirs() }
     private val old = Kept(File(context.filesDir, "modules"))
     private val logsets = File(context.filesDir, "logsets").apply { mkdirs() }
@@ -354,7 +354,7 @@ class Bench(private val context: Context, private val record: Record, private va
             starts = was != null && Flags.read(was) == Flags.State.START,
             lantern = was?.let(Start::present) ?: false,
             // its folder stays when Filmback goes, for the prints in it
-            filmback = was?.find("FILMBACK") != null && (was.find("ML/modules") == null || was.find("ML/modules/filmback.mo") != null), report = v.find("FILMBACK/REPORT.TXT") != null, firmware = firmware ?: up.firmware, installed = was?.let { on(it) }, otherCamera = whose, refused = refused,
+            filmback = was?.find("FILMBACK") != null && (was.find("ML/modules") == null || was.find("ML/modules/filmback.mo") != null), report = v.find("FILMBACK/REPORT.TXT") != null, release = was?.let { release(it) }, firmware = firmware ?: up.firmware, installed = was?.let { on(it) }, otherCamera = whose, refused = refused,
             incomplete = up.incomplete, strange = up.strange, needsSearch = up.needsSearch, unseen = up.unseen, spare = up.spare, leftovers = up.leftovers,
             // what an earlier job has put back isn't lost any more
             lost = hits.size + folders.size, older = up.older, lostBytes = hits.sumOf { it.size }, lostFolders = folders.size,
@@ -683,8 +683,28 @@ class Bench(private val context: Context, private val record: Record, private va
     override fun switchModule(name: String, on: Boolean) = change(if (on) "Switching $name on" else "Switching $name off", "switching $name ${if (on) "on" else "off"}", { state.update { it.copy(card = it.card?.copy(installed = now?.let { v -> on(v) })) }; readModules() }) { Modules(it).switch(name, on) }
     override fun removeModule(name: String) = change("Removing $name", "removing $name", { examine(); readModules() }) { OnCard.remove(it, name) }
     override fun addOptional(name: String) {
-        val p = state.value.packs?.firstOrNull { it.builtIn && it.camera == state.value.camera?.id && name in it.extras } ?: return
-        change("Adding $name", "adding $name", { examine(); readModules() }) { v -> OnCard.addFilmback(v, library.kit(p.twin!!), p.twin.takeIf { OnCard.installed(v)?.id == p.id }) }
+        val s = state.value; val p = s.packs?.firstOrNull { it.builtIn && it.camera == s.camera?.id && name in it.extras } ?: return
+        change("Adding $name", "adding $name", { examine(); readModules() }) { v ->
+            // the newest one that runs with the Magic Lantern on the card
+            val k = s.packs.filter { !it.bundle && it.filmback && it.camera == p.camera }.sortedWith { a, b -> Release.compare(library.kit(b.id).release?.version, library.kit(a.id).release?.version) }.map { library.kit(it.id) }.firstOrNull { Update.runs(v, it) } ?: library.kit(p.twin!!)
+            OnCard.addFilmback(v, k, if (k.id == p.twin) p.twin.takeIf { OnCard.installed(v)?.id == p.id } else k.id.takeIf { Update.whole(v, k) })
+        }
+    }
+
+    // ---- a newer Filmback
+
+    /** Which Filmback is on a card. Those before 0.6 don't say it, but the app knows the ones that it has put there itself. */
+    private fun release(v: Volume) = Release.of(v)?.version ?: if (v.find("ML/modules") == null && v.find("FILMBACK/FILMBACK.BIN") != null) OnCard.installed(v)?.let { library.find(it.id) }?.takeIf { it.filmback && !it.bundle }?.version else null
+    private fun source(id: String?) = if (id == null) (came as? Incoming.Films)?.kit else library.find(id)?.let { library.kit(it.id) }
+    override suspend fun changes(id: String?) = look { source(id)?.let { k -> looked().let { v -> Update.look(v, k, kitOf(v)) } } }?.getOrNull()
+    override fun update(id: String?, pieces: Set<Piece>) {
+        val k = source(id) ?: return; if (pieces.isEmpty()) return
+        val name = k.release?.version?.let { if (id == null) "films $it" else "Filmback $it" } ?: "Filmback"
+        if (id == null) discard()
+        change("Putting $name on the card", "putting $name on the card", {
+            state.update { it.copy(pick = null) }; examine()
+            state.update { it.copy(message = "$name is on the card, read back and compared. Settings, photos and your own films are as they were".replaceFirstChar { c -> c.uppercase() }) }
+        }) { v -> Update.apply(v, k, kitOf(v), pieces) }
     }
     private fun addModule(name: String, data: ByteArray) {
         var missing: List<String>? = emptyList(); var swapped = false; val there = state.value.modules?.any { it.name == name } == true
@@ -859,7 +879,7 @@ class Bench(private val context: Context, private val record: Record, private va
         val on = v?.takeIf { state.value.card?.filmback == true }?.let(Films::list); val own = films.list(); val all = shipped; val once = known
         val new = state.value.developed?.let { d -> own.firstOrNull { it.file == d.file } }
         val first = draft ?: on.orEmpty().let { l -> if (on == null || new == null) l else if (l.any { it.file.equals(new.file, true) }) l.map { if (it.file.equals(new.file, true)) new else it } else listOf(new) + l }
-        state.update { it.copy(shelf = Shelf(on, first, own, all, Films.most(if (on == null) null else it.camera?.id), once)) }
+        state.update { it.copy(shelf = Shelf(on, first, own, all, Films.most(if (on == null) null else it.camera?.id, it.card?.release), once)) }
     }
     override fun openFilms() {
         if (state.value.shelf != null && (state.value.shelf!!.card != null || state.value.card?.filmback != true)) return
@@ -996,6 +1016,7 @@ class Bench(private val context: Context, private val record: Record, private va
                 is Incoming.Build -> Arrival(x.name, Arrival.Kind.BUILD, x.pack, x.kit.modules.size, have = x.pack != null && library.find(x.pack!!.id) != null)
                 is Incoming.Bundle -> Arrival(x.name, Arrival.Kind.BUNDLE, camera = x.camera, build = x.build)
                 is Incoming.Module -> Arrival(x.name, Arrival.Kind.MODULE, version = Version(x.data.size.toLong(), Manifest.sum(x.data).crc, Notes.of(x.data).line))
+                is Incoming.Films -> Arrival("Filmback's films", Arrival.Kind.FILMS, camera = x.camera, build = x.version, modules = Films.count(x.kit))
                 is Incoming.No -> Arrival(name, Arrival.Kind.NO, why = x.why)
             }) }
             // what is there already is only replaced after both were shown
@@ -1017,7 +1038,7 @@ class Bench(private val context: Context, private val record: Record, private va
                 is Incoming.Build -> made(library.add(parcel, x, c))
                 is Incoming.Bundle -> made(library.take(parcel, File(context.cacheDir, "build.bin")))
                 is Incoming.Module -> library.addFile(into ?: throw IllegalArgumentException("Choose a bundle first"), x.name + ".mo", x.data)
-                is Incoming.No -> {}
+                is Incoming.No, is Incoming.Films -> {}
             }
             discard()
         }

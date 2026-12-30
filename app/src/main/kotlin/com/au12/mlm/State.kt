@@ -38,6 +38,8 @@ data class CardInfo(
     val adopted: Boolean = false,
     val empty: Boolean = false,
     val report: Boolean = false,
+    /** The version of its Filmback, if it says so. */
+    val release: String? = null,
     /** From CAM_INFO.XML, which a camera writes when it is asked to. */
     val firmware: String? = null,
     /** A part of the card's lists can't be read: nothing may be written to it. */
@@ -197,6 +199,11 @@ data class UiState(
     fun fits(cam: String?): List<Pack> { val now = setOf(pick, card?.installed?.id)
         return packs.orEmpty().filter { p -> p.camera == cam && (p.twin == null || if (p.extras.isEmpty()) p.id in now else p.twin !in now) } }
 
+    /** Filmback on this card can be replaced by the one in [p]. */
+    fun updates(p: Pack) = card?.filmback == true && p.filmback && !p.bundle && p.camera == camera?.id
+    /** A newer Filmback than the card's, in the library. */
+    val newer get() = if (card?.filmback != true) null else packs.orEmpty().filter { updates(it) && it.release != null && com.au12.mlm.core.Release.compare(it.release, card.release) > 0 }.maxWithOrNull { a, b -> com.au12.mlm.core.Release.compare(a.release, b.release) }
+
     val mood get() = when {
         busy?.writing == true -> Mood.WRITING
         busy != null && !busy.quiet -> Mood.CHECKING
@@ -233,7 +240,7 @@ data class Version(val size: Long, val sum: Long, val line: String, val on: Bool
 
 /** Somebody chose this file, or another app sent it. [why]: it can't be used. [pack]: a build, and for which camera, if that could be found out. */
 data class Arrival(val name: String, val kind: Kind, val pack: Pack? = null, val modules: Int = 0, val why: String? = null, val have: Boolean = false, /** Of a bundle: for which camera, and of which build. */ val camera: String? = null, val build: String? = null, /** Of a module. */ val version: Version? = null) {
-    enum class Kind { BUILD, BUNDLE, MODULE, NO }
+    enum class Kind { BUILD, BUNDLE, MODULE, FILMS, NO }
 }
 
 /** [UiState.pick]: only the file system is looked after. */
@@ -337,6 +344,10 @@ interface Actions {
     fun removeModule(name: String) {}
     /** Puts one of [UiState.optional] on the card. */
     fun addOptional(name: String) {}
+    /** What the Filmback out of build [id] would change on the card. Null: the films that have just arrived. Only reads. */
+    suspend fun changes(id: String?): com.au12.mlm.core.Update.Look? = null
+    /** Puts these parts of it on the card. */
+    fun update(id: String?, pieces: Set<com.au12.mlm.core.Piece>) {}
     fun newCamera(what: String) {}
     fun rescue() {}
     fun stop() {}

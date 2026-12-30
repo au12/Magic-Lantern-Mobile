@@ -118,11 +118,22 @@ Under *Card health*. It only reads.
 
 Only for cameras with Filmback: on the first page if the card has it, and in the library if your camera can have it.
 
-- **The list** is the camera's, in its order. Drag the handle, or use the arrow keys on it. *Put this on the card* writes all changes at once. The EOS R reads up to 56 films, the EOS 5D 40.
+- **The list** is the camera's, in its order. Drag the handle, or use the arrow keys on it. *Put this on the card* writes all changes at once. The camera reads up to 56 films, the EOS 5D with Filmback 0.5.0 or older 40.
 - **Newer recipes.** If the app has a newer version of films on the card, one tap at the top takes them over. A film that you have changed stays as it is.
 - **Your own films** stay on the phone when they go off a card. A `.flm` file that you open with *Add a file* is kept there, too.
 - **The film creator** is [Filmback's Film Lab](https://au12.github.io/Filmback/), out of the app and without a network. *Develop* puts photos of the phone on a film, into the gallery album *Film prints*. *Make* has all the knobs, and *Save film* keeps the film and offers to put it on the card. *Camera* is the camera's own program with four photos to try it on. It needs Android System WebView 92 or later.
-- Filmback 0.5.0 for the EOS 5D doesn't know every word of the newer films yet. They look a little different there.
+- Filmback 0.5.0 for the EOS 5D doesn't know every word of the newer films yet. They look a little different there, until 0.6.0 is on the card.
+
+### A newer Filmback
+
+1. Download the zip for your camera from its page: [EOS R](https://github.com/au12/Filmback-EOSR/releases), [EOS 5D](https://github.com/au12/Filmback-5DC/releases). Take the one called `Filmback-…`, not *Source code*, and leave it zipped.
+2. Open or share it with this app, or use *Add a file* in the library. The app reads the version, the camera and the firmware from the zip.
+3. Keep it. If the card in the reader has Filmback, the page shows what is on the card, what is in the file, and what would change: the **program**, the **films** (how many are new, how many have a newer recipe), and on the EOS R **Magic Lantern**, if it differs.
+4. Switch off what you don't want, and tap *Update the card*.
+
+Photos, settings, your own films, films that you have changed or taken off, and the order you gave them stay. One tap undoes the update. The program and Magic Lantern go together if they need each other; the page says so. An older version can be put back the same way.
+
+`Filmback-Films-….zip` from [au12/Filmback](https://github.com/au12/Filmback/releases) has the films alone. It goes straight onto a card whose Filmback says its version (0.6.0 on the EOS 5D, 0.1.0 on the EOS R, and later).
 
 ## Settings
 
