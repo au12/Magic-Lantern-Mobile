@@ -63,7 +63,7 @@ def main(repo):
            ('fields(); pages(); newLabel(true); mode(location.hash === "#camera" && TRY ? "try" : "develop");', 'fields(); pages(); newLabel(true); mode(location.hash === "#camera" && TRY ? "try" : location.hash.startsWith("#make") || given ? "make" : "develop");'),
            ('try { if (m) film = fromLink(m[1]);', 'const given = phone.first(); try { if (given) film = read(given); else if (m) film = fromLink(m[1]);'))
     with open(os.path.join(OUT, "style.css"), "a") as f:
-        f.write("\n/* in the app: a phone's page can't be given a folder */\n#folder { display: none !important; }\nbody { overflow-x: hidden; }\n")
+        f.write("\n/* in the app: a phone's page can't be given a folder */\n#folder { display: none !important; }\nbody { overflow-x: hidden; }\n@media (max-width: 400px) { .tools { gap: 4px; } .tools button { padding: 6px 7px; font-size: 14px; } .tools .icon { width: 32px; min-width: 32px; padding: 6px 4px; } }\n@media (max-width: 345px) { .tools .icon { display: none; } }\n")
     r = glob.glob(os.path.join(OUT, "cameras", "eosr-*"))[0]
     with open(os.path.join(r, "screen.js")) as f:
         was = re.search(r"const SCENES = \[[^\]]*\];", f.read()).group(0)

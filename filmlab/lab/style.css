@@ -115,3 +115,5 @@ footer { color: var(--dim); font-size: 14px; padding: 0 24px 36px; max-width: 17
 /* in the app: a phone's page can't be given a folder */
 #folder { display: none !important; }
 body { overflow-x: hidden; }
+@media (max-width: 400px) { .tools { gap: 4px; } .tools button { padding: 6px 7px; font-size: 14px; } .tools .icon { width: 32px; min-width: 32px; padding: 6px 4px; } }
+@media (max-width: 345px) { .tools .icon { display: none; } }

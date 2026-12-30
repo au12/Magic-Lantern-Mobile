@@ -56,6 +56,12 @@ No card at hand? **Try it with a practice card** on the first page has one that 
 <img src="docs/screenshots/mobile-dark-32-topic-first.png" width="24%" alt="Your first five minutes">
 <img src="docs/screenshots/mobile-dark-01-camera.png" width="24%" alt="The list of cameras, with one line for a camera that isn't on it">
 </p>
+<p align="center">
+<img src="docs/screenshots/mobile-light-116-hunt-2.png" width="24%" alt="Find the bad module: take the card out, try the camera, answer">
+<img src="docs/screenshots/mobile-light-122-test-bad.png" width="24%" alt="The card test on a card that is failing, with the photo in the bad place">
+<img src="docs/screenshots/mobile-light-126-compare.png" width="24%" alt="Two sets of logs, with what differs">
+<img src="docs/screenshots/mobile-light-130-films.png" width="24%" alt="Filmback's films, sorted by dragging">
+</p>
 <p align="center"><img src="docs/screenshots/tablet-15-fine.png" width="70%" alt="On a tablet"></p>
 
 ## What it can't do

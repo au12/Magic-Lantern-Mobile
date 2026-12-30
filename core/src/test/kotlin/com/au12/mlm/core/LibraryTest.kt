@@ -25,7 +25,7 @@ class LibraryTest {
         assertEquals("EOSM", Cameras.byName("mfilm-eosm-202-0.2.zip")!!.first.id); assertEquals("R", Cameras.byName("R_180.sym")!!.first.id)
         assertNull(Cameras.byName("holiday 2023.zip"))
         assertEquals("5D", Cameras.byExif("Canon EOS 5D")!!.id); assertEquals("5D2", Cameras.byExif("Canon EOS 5D Mark II")!!.id); assertEquals("200D", Cameras.byExif("Canon EOS Rebel SL2")!!.id)
-        assertEquals(listOf("600D"), Cameras.search("t3i").map { it.id }); assertTrue(Cameras.search("5d").size >= 4)
+        assertEquals(listOf("600D"), Cameras.search("t3i").map { it.id }); assertTrue(Cameras.search("5d").size >= 4); assertEquals("EOS R", Cameras.search("eos r")[0].name); assertEquals("5D", Cameras.search("5d")[0].id)
         assertEquals(Cameras.all.size, Cameras.all.map { it.id }.toSet().size); assertEquals(Cameras.all.size, Cameras.all.flatMap { it.exif }.toSet().size - Cameras.all.sumOf { it.exif.size - 1 })
     }
 

@@ -55,7 +55,9 @@ try:
     for _ in range(60): # its launcher is slow to come
         if "isn't responding" not in screen(): break
         adb("shell", "input", "keyevent", "4"); time.sleep(2)
-    print(adb("shell", "am", "start", "-W", "-n", f"{APP}/com.au12.mlm.MainActivity"))
+    for _ in range(6): # and may come in front of the app when it does
+        print(adb("shell", "am", "start", "-W", "-n", f"{APP}/com.au12.mlm.MainActivity")); time.sleep(4)
+        if find("Magic Lantern for your camera", screen()): break
     see("Magic Lantern for your camera"); time.sleep(2); shot("00-first"); 
     if part == "card":
         tap("Choose your camera"); see("Other camera"); time.sleep(1); shot("00-camera"); tap("EOS 6D"); see("Get a build for it"); time.sleep(1); shot("00-chosen")

@@ -82,6 +82,10 @@ object Cameras {
 
     fun search(text: String): List<CameraModel> {
         val t = text.filter { it.isLetterOrDigit() }
-        return if (t.isEmpty()) sorted else sorted.filter { c -> (listOf(c.name, c.id) + c.also.split(',') + c.exif).any { x -> x.filter { it.isLetterOrDigit() }.contains(t, true) } }
+        fun String.bare() = filter { it.isLetterOrDigit() }
+        if (t.isEmpty()) return sorted
+        // "eos r" is in every "EOS Rebel", too: the camera of just that name comes first
+        return sorted.filter { c -> (listOf(c.name, c.id) + c.also.split(',') + c.exif).any { it.bare().contains(t, true) } }
+            .sortedBy { c -> val n = c.name.bare(); if (n.equals(t, true) || c.id.equals(t, true)) 0 else if (n.startsWith(t, true)) 1 else 2 }
     }
 }
