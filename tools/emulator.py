@@ -126,7 +126,7 @@ try:
         tap("Choose your camera"); tap("Search"); [(adb("shell", "input", "text", c), time.sleep(0.5)) for c in ("e", "o", "s", "r")]; time.sleep(2); shot("22-search"); tap("EOS R"); tap("Library"); time.sleep(1)
         # the real newest Filmback, from the real GitHub
         reach("Get a build"); see("Download the newest"); shot("22-get"); tap("Download the newest"); see("Make a bundle from it", 180); time.sleep(1); shot("22-fetched")
-        assert re.search(r'text="Filmback \d+\.\d+\.\d+"', screen()); tap("Back"); see("Look for a newer one"); shot("22-again"); tap("Look for a newer one"); see("Make a bundle from it", 180); shot("22-same"); tap("Back"); tap("Back")
+        assert re.search(r'text="Filmback \d+\.\d+\.\d+"', screen()); tap("Back"); reach("Get a build"); see("Look for a newer one"); shot("22-again"); tap("Look for a newer one"); see("Make a bundle from it", 180); shot("22-same"); tap("Back")
         time.sleep(1); shot("23-library"); reach("Film creator")
         for n in range(3):
             end = time.time() + 90

@@ -692,27 +692,27 @@ class Bench(private val context: Context, private val record: Record, private va
     override fun fetch(camera: String) {
         if (state.value.fetching != null) return
         if (state.value.shelving != null) { state.update { it.copy(message = "Still busy with the last file. Try again in a moment") }; return }
-        enough = false; state.update { it.copy(fetching = Fetching(camera), message = null) }
+        enough = false; state.update { it.copy(fetching = Fetching(camera), unfetched = null, message = null) }
         scope.launch {
-            val f = File(context.cacheDir, "fetched")
+            val f = File(context.cacheDir, "fetched"); var failed = true
             val said = withContext(Dispatchers.IO) {
                 try {
                     val n = github.newest(camera); log("github", "${n.name}, ${n.size} bytes")
                     val have = library.all().filter { !it.bundle && it.filmback && it.camera == camera }.maxWithOrNull { a, b -> Release.compare(a.release, b.release) }
                     if (enough) null
-                    else if (have != null && Release.compare(have.release, n.version) >= 0) { made(have); "The newest one, ${n.version}, is in the library already" }
+                    else if (have != null && Release.compare(have.release, n.version) >= 0) { made(have); failed = false; "The newest one, ${n.version}, is in the library already" }
                     else {
                         state.update { it.copy(fetching = Fetching(camera, n.version, 0, n.size)) }; var shown = 0L
                         github.get(n, f, { got -> if (got - shown > n.size / 100 || got == n.size) { shown = got; state.update { it.copy(fetching = Fetching(camera, n.version, got, n.size)) } } }) { enough }
                         val x = library.inspect(f, n.name)
                         if (x !is Incoming.Build || x.pack?.camera != camera || !x.pack!!.filmback) throw Fetch.Trouble("That file isn't a Filmback for this camera. Nothing was kept")
-                        made(library.add(f, x)); shelf(); null
+                        made(library.add(f, x)); shelf(); failed = false; null
                     }
-                } catch (e: IOException) { log("github", "$e"); if (enough) null else if (e is Fetch.Trouble) e.message else "The phone can't keep the download: ${e.message}" }
+                } catch (e: IOException) { log("github", "$e ${e.cause ?: ""}"); if (enough) null else if (e is Fetch.Trouble) e.message else "The phone can't keep the download: ${e.message}" }
                 catch (e: IllegalArgumentException) { e.message } catch (_: OutOfMemoryError) { "The phone has too little free memory for that file" }
                 finally { f.delete() }
             }
-            state.update { it.copy(fetching = null, message = said ?: it.message) }
+            state.update { if (failed) it.copy(fetching = null, unfetched = said) else it.copy(fetching = null, message = said ?: it.message) }
         }
     }
     override fun update(id: String?, pieces: Set<Piece>) {

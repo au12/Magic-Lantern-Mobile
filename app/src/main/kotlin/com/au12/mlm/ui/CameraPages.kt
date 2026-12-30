@@ -92,6 +92,7 @@ internal fun the(c: CameraModel?) = when (c) { null, Cameras.OTHER -> "your came
     Column(Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
         Strong(if (f?.version != null) "Filmback ${f.version}" else "Filmback"); Small(about, Modifier.padding(top = 2.dp, bottom = 12.dp))
         if (f == null) {
+            if (s.fetching == null) s.unfetched?.let { Care("Nothing was downloaded", it); Spacer(Modifier.height(12.dp)) }
             Big(if (have == null) "Download the newest" else "Look for a newer one", Modifier.fillMaxWidth(), enabled = s.fetching == null && s.shelving == null) { a.fetch(camera) }
             Small(if (have?.release == null) "From github.com/au12, over the internet." else "${have.release} is in the library. Asks github.com/au12, over the internet.", Modifier.padding(top = 10.dp))
         } else {

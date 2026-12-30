@@ -185,6 +185,8 @@ data class UiState(
     val test: CardTest? = null,
     /** A download from GitHub is under way. */
     val fetching: Fetching? = null,
+    /** Why the last download came to nothing. It stays on the page until the next one. */
+    val unfetched: String? = null,
     val shelf: Shelf? = null,
     /** The film that was just made, by its file. */
     val developed: Fresh? = null,

@@ -18,7 +18,7 @@ class Fetch(private val open: (String) -> Answer = ::web) {
     class Answer(val code: Int, val size: Long, val stream: InputStream)
     class Newest(val version: String, val name: String, val size: Long, val link: String, val sum: String?)
     /** [message] is a whole sentence for the person. */
-    class Trouble(message: String) : IOException(message)
+    class Trouble(message: String, cause: Throwable? = null) : IOException(message, cause)
 
     fun newest(camera: String): Newest {
         val repo = "au12/Filmback-${if (camera == "5D") "5DC" else "EOSR"}"
@@ -44,6 +44,7 @@ class Fetch(private val open: (String) -> Answer = ::web) {
         val a = open(link)
         when (a.code) { 200 -> what(a); 403, 429 -> throw Trouble("GitHub has had too many questions from this network. Try again in an hour, or use the browser"); 404 -> throw Trouble("There is no release on GitHub yet"); else -> throw Trouble("GitHub doesn't answer as it should (${a.code}). Try again later") }
     } catch (e: Trouble) { throw e } catch (e: java.net.UnknownHostException) { throw Trouble("GitHub can't be reached. Is the phone on the internet?") }
+    catch (e: javax.net.ssl.SSLException) { throw Trouble("This phone can't make a safe connection to GitHub. Is its date right? If it is, use the browser", e) }
     catch (e: java.net.SocketTimeoutException) { throw Trouble("GitHub takes too long to answer. Try again") } catch (e: IOException) { throw Trouble("The connection was lost. Try again") }
 
     companion object {
