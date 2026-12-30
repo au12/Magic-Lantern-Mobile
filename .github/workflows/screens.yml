@@ -21,10 +21,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 34, 35]
+        api: [29, 34, 35, 36]
         part: ${{ fromJSON(inputs.part == 'all' && '["card", "film"]' || format('["{0}"]', inputs.part)) }}
         exclude:
           - {api: 34, part: card}
+          - {api: 36, part: card}
           - {api: 29, part: "${{ inputs.part == 'film' && 'film' || '-' }}"}
     steps:
       - uses: actions/checkout@v5
