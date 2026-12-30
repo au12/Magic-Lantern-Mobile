@@ -42,8 +42,8 @@ android {
         }
     }
 
-    // What the app puts on cards, and the texts that go with it
-    sourceSets["main"].assets.srcDirs(rootProject.file("kits"), rootProject.file("filmlab"))
+    // The film creator. No Magic Lantern and no Filmback is in the app
+    sourceSets["main"].assets.srcDirs(rootProject.file("filmlab"))
 
     sourceSets["test"].kotlin.srcDir(rootProject.file("core/src/fake/kotlin"))
 

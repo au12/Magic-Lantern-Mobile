@@ -7,9 +7,15 @@ enum class Medium { SD, CF, BOTH }
  * any other it doesn't start. [tag]: what Magic Lantern calls it. [exif]: what it writes into its photos, by region.
  */
 class CameraModel(val id: String, val name: String, val firmware: List<String>, val medium: Medium, val exif: List<String>, val stage: Stage = Stage.WORKS, val also: String = "") {
-    /** [WORKS]: Magic Lantern's team has builds for it. [EARLY]: somebody is working on it, bring your own zip. */
-    enum class Stage { BUILT_IN, WORKS, EARLY }
-    /** The team's own page for it, for the browser. */
+    /** [GITHUB]: its build is a release on GitHub. [WORKS]: Magic Lantern's team has builds for it. [EARLY]: somebody is working on it, bring your own zip. */
+    enum class Stage { GITHUB, WORKS, EARLY }
+    /** It reads FAT32 only, whatever the size of the card. */
+    val small get() = id in setOf("5D", "5D2", "50D", "500D")
+    /** Not every one of them reads exFAT, as far as the app knows. */
+    val unsure get() = id == "7D"
+    /** Its boot flag is turned on by Magic Lantern's installer, which the firmware menu runs. Newer ones have no such menu entry for it, or nobody has said how. */
+    val installs get() = id !in setOf("R", "RP", "M50", "850D", "other")
+    /** The team's own page for it. */
     val page get() = if (stage == Stage.WORKS) "https://builds.magiclantern.fm/$id.html" else null
 }
 
@@ -20,7 +26,7 @@ class CameraModel(val id: String, val name: String, val firmware: List<String>, 
 object Cameras {
     private fun c(id: String, name: String, fw: String, m: Medium, vararg exif: String, stage: CameraModel.Stage = CameraModel.Stage.WORKS, also: String = "") =
         CameraModel(id, name, fw.split(' ').filter { it.isNotEmpty() }, m, exif.map { "Canon EOS $it" }, stage, also)
-    private val EARLY = CameraModel.Stage.EARLY; private val IN = CameraModel.Stage.BUILT_IN
+    private val EARLY = CameraModel.Stage.EARLY; private val IN = CameraModel.Stage.GITHUB
 
     val all = listOf(
         c("R", "EOS R", "1.8.0", Medium.SD, "R", "Ra", stage = IN),

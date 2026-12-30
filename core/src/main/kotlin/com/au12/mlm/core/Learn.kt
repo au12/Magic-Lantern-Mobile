@@ -10,7 +10,7 @@ object Learn {
     fun topic(id: String) = topics.firstOrNull { it.id == id }
     fun module(file: String) = modules.firstOrNull { it.file.equals(file, true) }
     /** Found by a search and from the module's page, but not up front: only some cameras have it. */
-    val aside = setOf("film", "films")
+    val aside = setOf("film", "films", "risk")
     val shelves get() = topics.map { it.shelf }.distinct()
     fun search(text: String): Pair<List<Topic>, List<ModuleInfo>> {
         val w = text.lowercase().split(' ').filter { it.isNotEmpty() }
@@ -40,25 +40,25 @@ object Learn {
             "- Try it at home first, not on the day of a wedding.",
             "If the camera freezes, take the battery out for a few seconds. That ends almost every freeze.",
             "! Canon doesn't support it. If you send the camera in for repair, send it without this card."), listOf("start", "freeze")),
-        Topic("start", BASIC, "How it starts", "The card, the boot flag and the switch in the camera", listOf(
+        Topic("start", BASIC, "How it starts", "A bootable card, and the camera's boot flag", listOf(
             "Three things have to come together before a camera starts Magic Lantern:",
-            "1. A switch inside the camera. It tells the camera to look at the card when it is switched on. It is set once for each camera, by Magic Lantern's installer or by a small script, and stays on.",
-            "2. The card's boot flag: a few letters at the beginning of the card that say “start from me”. This app writes them.",
+            "1. The camera's boot flag, a small setting inside it. It tells the camera to look at the card when it is switched on. It is turned on once for each camera, by Magic Lantern's installer or by a small script, and stays on.",
+            "2. A bootable card: a few letters at its beginning say “start from me”. This app writes them.",
             "3. The file autoexec.bin in the card's main folder. That is Magic Lantern itself. Its fonts, modules and settings are in the folder ML beside it.",
-            "If the switch is off or the flag is missing, the camera simply starts as always.",
-            "! The other way round it can hang: if the switch is on, a card with the boot flag, but without autoexec.bin, stops the camera at its start. Take the card out then, and the battery for a moment. This app removes both together."), listOf("nostart", "firmware")),
+            "If one of the first two is missing, the camera simply starts as always.",
+            "! The other way round it can hang: if the boot flag is on, a bootable card without autoexec.bin stops the camera at its start. Take the card out then, and the battery for a moment. This app removes both together."), listOf("nostart", "firmware")),
         Topic("firmware", BASIC, "Why the firmware has to match", "Each build fits one version of Canon's software", listOf(
             "Magic Lantern works hand in hand with Canon's software in the camera. It has to know exactly where each part of that software is, and with every version Canon moves things around.",
             "So a build is made for one camera and one firmware version, and says both in its name. A name that ends in .116 means firmware 1.1.6. With another version it doesn't start.",
             "# Where to see yours",
             "Open the camera's MENU and look for Firmware ver. in the yellow tabs. On most cameras it only shows with the mode dial on P, Tv, Av or M.",
             "If yours is older, update it with Canon's own file for that version. If yours is newer, some cameras can go back and some can't. Look for your camera on Magic Lantern's forum before you try."), listOf("builds", "start")),
-        Topic("builds", BASIC, "Builds, nightlies and bundles", "What the words in the Library mean", listOf(
+        Topic("builds", BASIC, "Builds, nightlies and setups", "What the words on the Builds page mean", listOf(
             "- A build is Magic Lantern, ready for one camera, in a zip.",
             "- A nightly is a build that a computer makes from the newest source code. Despite the name, for most cameras it is the one to take.",
             "- An experimental build tries something new, often for raw video. It may be less stable.",
-            "- A bundle is this app's own word: a build with your choice of modules and your own files. You can keep several, put the right one on a card, and share them.",
-            "The app keeps every build you add. If a new one gives trouble, put the old one back on the card."), listOf("firmware", "modules")),
+            "- A setup is this app's own word: a build with your choice of modules, settings and files. The app saves one by itself before it changes a card, and you can keep as many as you like and share them.",
+            "The app has no build inside. It keeps every one that you get. If a new one gives trouble, go back to the one from before."), listOf("firmware", "modules")),
 
         Topic("first", USE, "Your first five minutes", "Open the menu and try something harmless", listOf(
             "1. Put the card in and switch the camera on. The start may take a second longer than before.",
@@ -86,7 +86,7 @@ object Learn {
             "- After a crash, switch off the one you switched on last."), listOf("nostart", "builds")),
         Topic("settings", USE, "Settings and presets", "Where they are kept, and how to start fresh", listOf(
             "Magic Lantern keeps its settings on the card, in ML/SETTINGS. A new card starts with the defaults.",
-            "This app can save them on the phone and put them on another card of the same camera. A bundle can carry them, too.",
+            "This app can save them on the phone and put them on another card of the same camera. A setup can carry them, too.",
             "To start fresh, go to the Prefs tab in the camera and look for the entry that restores the defaults, or take Magic Lantern off the card here, settings included, and put it back."), listOf("menu")),
         Topic("format", USE, "Formatting the card", "Magic Lantern can survive it", listOf(
             "When you format a card in the camera while Magic Lantern runs, most builds offer to keep it: the camera formats, and Magic Lantern writes itself back.",
@@ -95,7 +95,7 @@ object Learn {
         Topic("without", USE, "Starting without it once", "For when you want just the Canon", listOf(
             "- The surest way: use a card without Magic Lantern.",
             "- On many cameras you can hold SET while you switch the camera on, and Magic Lantern isn't loaded that time.",
-            "- To leave it for good, take it off the card in this app. The switch inside the camera may stay on. It does no harm: without the boot flag on a card, the camera starts as always."), listOf("start")),
+            "- To leave it for good, remove it from the card in this app. The camera's boot flag may stay on. It does no harm: from a card that isn't bootable, the camera starts as always."), listOf("start")),
 
         Topic("peaking", MAKE, "Sharp by hand: focus peaking", "Colored dots on what is in focus", listOf(
             "Autofocus doesn't work with every old or adapted lens. Focus Peak marks the sharpest edges in Live View, so you see where the focus is while you turn the ring.",
@@ -146,11 +146,11 @@ object Learn {
             "It is the same page as the Film Lab on the web, out of this app. Nothing is sent anywhere. A link that you share has the whole film in it."), listOf("film")),
 
         Topic("nostart", HELP, "It doesn't start", "The usual reasons, in the order to check them", listOf(
-            "Let the app look first: open Settings, then “It doesn't start”. It checks everything that a card can say.",
+            "Let the app look first: “It doesn't start” at the top of Help. It checks everything that a card can say.",
             "1. Is it the right card? With two slots, it has to be in the one that the camera starts from. Try the other one, with only this card in the camera.",
             "2. Does the camera have the firmware that the build is made for?",
-            "3. Has the first installation been done in this camera? Without its switch, no card starts.",
-            "4. Is the boot flag set? Formatting removes it, unless Magic Lantern was kept.",
+            "3. Has the first installation been done in this camera? Without its boot flag, no card starts.",
+            "4. Is the card bootable? Formatting ends that, unless Magic Lantern was kept.",
             "5. Does it start with all modules off? Then one of them is the reason. Under Modules, the app finds out which in a few starts."), listOf("start", "firmware", "freeze")),
         Topic("freeze", HELP, "The camera hangs or shows an error", "What to do first", listOf(
             "1. Wait ten seconds, for the card light to go out. If the camera gets hot, take the battery out at once.",
@@ -158,14 +158,14 @@ object Learn {
             "3. If it hangs again at once, take the card out. Without the card, the camera is as Canon made it.",
             "4. In this app, switch all modules off, and try the card again.",
             "After a crash, Magic Lantern often leaves a file such as CRASH00.LOG on the card. The app shows it, and people on Magic Lantern's forum can read much from it.",
-            "If it only goes wrong with modules on, let the app find out which one: Modules, Find the module that makes trouble. It halves them with each start, so 16 modules take about six starts.",
+            "If it only goes wrong with modules on, let the app find out which one: Modules, Find the bad module. It halves them with each start, so 16 modules take about six starts.",
             "! A camera that hangs even without a card and with a full battery has another problem."), listOf("nostart", "logs", "modules")),
         Topic("logs", HELP, "Logs, and what they are for", "What Magic Lantern and its modules write down", listOf(
             "A log is a text file in which a program notes what it did, and when. Whoever looks for a mistake wants to see it.",
             "Most are in the folder ML/LOGS. A module can write one anywhere on the card, and the app finds it by what is in it, not only by its name.",
             "# Finding a mistake in a module",
             "1. Do in the camera what goes wrong, then switch it off and wait for the card light to go out.",
-            "2. Put the card in the reader and tap Logs and files. The card needn't be checked first.",
+            "2. Put the card in the reader and tap Logs and files. On the card's page, it is under More.",
             "3. Tap Save all logs. The zip has every log, the settings, and a list of the modules with their check numbers, so that nobody has to ask which version it was.",
             "4. Next time, what has come since then is marked as new.",
             "# A good start beside a bad one",
@@ -209,7 +209,7 @@ object Learn {
         ModuleInfo("file_man", "File manager", "Looks through the card in the camera", "Shows, copies and deletes files on the card.", TOOL, "What it deletes is gone."),
         ModuleInfo("pic_view", "Picture viewer", "Shows pictures from the file manager", "Other modules use it to show a picture.", TOOL),
         ModuleInfo("img_name", "File names", "Changes the letters in IMG_1234", "Gives photos a beginning of your own, for example to tell two cameras apart.", TOOL),
-        ModuleInfo("lua", "Lua scripts", "Runs small programs from the card", "The scripts are in ML/scripts. A bundle can carry your own.", TOOL),
+        ModuleInfo("lua", "Lua scripts", "Runs small programs from the card", "The scripts are in ML/scripts. A setup can carry your own.", TOOL),
         ModuleInfo("bench", "Benchmarks", "Measures the card and the memory", "Shows if a card is fast enough for raw video.", TOOL),
         ModuleInfo("edmac", "EDMAC tools", "For developers", "Shows how the camera moves data around. Nobody else needs it.", FUN),
         ModuleInfo("selftest", "Self tests", "For developers", "Tries many functions of the camera, one after the other.", FUN, "Some tests take shutter releases or can freeze the camera."),

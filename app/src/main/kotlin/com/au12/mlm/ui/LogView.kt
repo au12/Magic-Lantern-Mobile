@@ -46,14 +46,17 @@ private fun plainly(busy: Busy, step: String) = when {
     val now = if (motion) pulse else remember(s.logged, busy) { a.pulse() }
     val step = busy.step.ifEmpty { now?.step.orEmpty() }.ifEmpty { "Starting" }
     val p = busy.progress ?: now?.progress
+    // whoever wants to see the log wants to see it every time
+    val prefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("page", 0)
+    var more by remember { mutableStateOf(prefs.getBoolean("log", false)) }; val flip = { more = !more; prefs.edit().putBoolean("log", more).apply() }
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         val beside = maxWidth > 700.dp && maxWidth > maxHeight
-        val above = !beside && maxHeight > 700.dp * LocalDensity.current.fontScale
+        val above = !beside && maxHeight > (if (more) 700.dp else 520.dp) * LocalDensity.current.fontScale
         val stage: @Composable (Modifier) -> Unit = { m -> Stage(Show.CARD, if (busy.writing) Act.WRITE else Act.LOOK, label(s), m, progress = if (beside || above) p else null) }
         Row(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterVertically) {
         if (beside) stage(Modifier.weight(0.8f).fillMaxHeight().padding(24.dp))
         Column(Modifier.weight(1f, false).widthIn(max = 760.dp).fillMaxSize()) {
-            if (above) stage(Modifier.fillMaxWidth().padding(top = 8.dp).height(210.dp))
+            if (above) stage(if (more) Modifier.fillMaxWidth().padding(top = 8.dp).height(210.dp) else Modifier.fillMaxWidth().weight(1f).padding(vertical = 20.dp).heightIn(max = 380.dp))
             Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!beside && !above) stage(Modifier.size(96.dp, 78.dp))
                 Column(Modifier.weight(1f).padding(start = if (beside || above) 0.dp else 12.dp)) {
@@ -68,7 +71,7 @@ private fun plainly(busy: Busy, step: String) = when {
                 Small(now?.left?.let { "about ${com.au12.mlm.core.Trace.time(it)} left" } ?: "")
             }
             val slow = (now?.since ?: 0) > 3000
-            Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (more || slow || (now?.thinking ?: 0) > 1500) Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.padding(end = 7.dp).size(8.dp).background(if (slow) paint.care else paint.good, CircleShape))
                 Small(when {
                     now == null -> ""
@@ -77,10 +80,11 @@ private fun plainly(busy: Busy, step: String) = when {
                     else -> "The reader answers. ${"%,d".format(now.commands)} commands"
                 }, color = if (slow) paint.care else paint.quiet)
             }
-            LogView(s, a, Modifier.weight(1f))
+            if (more) LogView(s, a, Modifier.weight(1f)) else if (!above) Spacer(Modifier.weight(1f))
+            Quiet(if (more) "Hide details" else "Details", Modifier.fillMaxWidth(), amber()) { flip() }
             Box(Modifier.fillMaxWidth().padding(vertical = 14.dp).heightIn(min = 54.dp), Alignment.Center) {
                 when {
-                    busy.writing -> Text("Writing. Leave the card and the reader connected. If it is interrupted, the app can finish it or take it back.", color = paint.care, textAlign = TextAlign.Center, fontSize = 15.sp)
+                    busy.writing -> Text("Writing. Leave the card and the reader connected. If the phone goes off, open the app again with this card in: it finishes the write or takes it back.", color = paint.care, textAlign = TextAlign.Center, fontSize = 15.sp)
                     busy.stopping -> Body("Stopping. This can take up to 12 seconds")
                     else -> Outline("Stop", Modifier.fillMaxWidth()) { a.stop() }
                 }

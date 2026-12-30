@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity(), Bench.Screen {
     }
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); came(i) }
+    override fun onResume() { super.onResume(); bench.recount() }
     override fun onDestroy() { if (bench.screen === this) bench.screen = null; super.onDestroy() }
 
     /** A build or a module, opened or shared from a browser or a file manager. */

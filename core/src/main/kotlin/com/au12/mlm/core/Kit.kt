@@ -69,6 +69,8 @@ class Kit(val id: String, val name: String, val camera: String, val files: Map<S
     /** Has somebody changed this film, or the order of the films? One that no camera could read is only damaged. */
     fun theirs(path: String, now: ByteArray) = path.startsWith("FILMBACK/FILMS/", true) && known.isNotEmpty() && now.isNotEmpty() && path.substringAfterLast('/').let { n ->
         !isKnown(n, now) && if (Films.isFilm(n)) Film.read(n, now) != null else Files.isText(now) }
+    /** A film that has never come with Filmback. */
+    fun own(path: String, b: ByteArray) = known.isNotEmpty() && Films.isFilm(path.substringAfterLast('/')) && !isKnown(path.substringAfterLast('/'), b)
     private fun isKnown(name: String, b: ByteArray) = "${cksum(b)} ${b.size} $name" in known
 
     companion object {
@@ -162,6 +164,12 @@ class Modules(private val v: Volume) {
         val files = data(all)
         val out = unfit(files, symbols(all))
         return files.map { (n, b) -> Module(n, n in on, b.size.toLong(), out[n].orEmpty()) }.sortedBy { it.name }
+    }
+
+    /** All of them, and which are on, without reading them. */
+    fun names(): Map<String, Boolean> {
+        val on = v.find(settings())?.let { d -> v.list(d).nodes.filter { it.name.endsWith(".en", true) }.map { it.name.dropLast(3).lowercase() } }.orEmpty().toSet()
+        return folder?.takeIf { it.dir }?.let { v.list(it).nodes }.orEmpty().filter { !it.dir && it.name.endsWith(".mo", true) && !it.name.startsWith("._") }.map { it.name.dropLast(3).lowercase() }.sorted().associateWith { it in on }
     }
 
     /** Switched on, but not on the card. */

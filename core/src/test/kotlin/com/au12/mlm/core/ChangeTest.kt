@@ -138,6 +138,30 @@ class ChangeTest {
         }
     }
 
+    /** Another build takes the place of this one. Pulled out at any moment, the camera finds all of the old one, all of the new one, or nothing to start. */
+    @Test fun changedBuildCutOff() {
+        for (blank in listOf("exfat-8", "fat32-1")) {
+            val card = Practice.blank(blank); Practice.fill(card, 4, 4, 50_000); val photos = Rig.photos(card)
+            run { val o = Overlay(card); val v = Opening(o).volume!!; OnCard.install(v, one, null); Flags.write(v, Flags.State.START); v.finish(); Rig.apply(o, card) }
+            val up = Checkup(card, two, Wish(replace = true, restore = false, phone = false)); val f = File.createTempFile("journal", ""); up.plan(f, "x", files = true)
+            // as the app finds it the next time
+            val j = Journal.read(f)!!; val old = card.copy(); val new = card.copy().also { Rig.apply(up.overlay, it) }
+            assertEquals(Journal.Match.ALL_OLD, j.match(old)); assertEquals(Journal.Match.ALL_NEW, j.match(new)); var off = 0; var steps = 0; val start = Opening(Overlay(card)).volume!!.start
+            for (undo in listOf(false, true)) for (cut in 0L..4000L) {
+                val c = (if (undo) new else old).copy(); c.pullAfter = cut
+                try { if (undo) j.undo(c) else j.write(c); c.pullAfter = -1; assertEquals(if (undo) Journal.Match.ALL_OLD else Journal.Match.ALL_NEW, j.match(c)); break } catch (e: java.io.IOException) { c.pullAfter = -1 }
+                steps++; val m = j.match(c)
+                // what a camera sees: it doesn't look at the second copy of the first sectors
+                if (c.read(start).let { b -> b.text(92, 8) == "BOOTDISK" || b.text(122, 8) == "BOOTDISK" }) assertTrue(m == Journal.Match.ALL_OLD || m == Journal.Match.ALL_NEW, "$blank, undo $undo, cut $cut: $m") else { off++; assertEquals(Journal.Match.BETWEEN, m, "$blank, undo $undo, cut $cut") }
+                // and from there it can go both ways
+                if (cut % 5 == 0L) { val a = c.copy(); j.write(a); assertEquals(Journal.Match.ALL_NEW, j.match(a)); assertEquals("", Rig.fsck(a)); j.undo(c); assertEquals(Journal.Match.ALL_OLD, j.match(c)); assertEquals(photos, Rig.photos(c)) }
+            }
+            assertTrue(off > steps / 2, "$off of $steps")
+            // a small change leaves the mark alone, and a journal of 1.3 can still be read
+            assertEquals(up.changes.size, Journal.plan(card, up.changes, 0, "a|b", f).let { x -> val w = card.copy(); val n = w.writes; x.write(w); (w.writes - n).toInt() }); f.delete()
+        }
+    }
+
     @Test fun readBackAndSettings() {
         val card = card(one)
         change(card) { v -> v.write("ML/modules/mine.mo", ByteArray(9)); v.write("ML/SETTINGS/magic.cfg", ByteArray(5) { 65 }); v.write("ML/LOGS/a.log", ByteArray(5)); v.write("ML/LOGS/VID.MLV", ByteArray(5)) }

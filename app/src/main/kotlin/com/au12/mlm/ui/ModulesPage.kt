@@ -29,7 +29,7 @@ import com.au12.mlm.*
     }
     if (list.any { it.on } || s.hunt != null) {
         Group("When something goes wrong")
-        Sheet { RowItem(Sign.SEARCH, if (s.hunt == null) "Find the module that makes trouble" else "Finding the bad module", if (s.hunt == null) "The app switches, you try it in the camera" else huntLine(s.hunt), if (s.hunt == null) null else paint.care) { way.open(Page.HUNT) } }
+        Sheet { RowItem(Sign.SEARCH, "Find the bad module", if (s.hunt == null) "The app switches, you try it in the camera" else huntLine(s.hunt), if (s.hunt == null) null else paint.care) { way.open(Page.HUNT) } }
     }
 }
 

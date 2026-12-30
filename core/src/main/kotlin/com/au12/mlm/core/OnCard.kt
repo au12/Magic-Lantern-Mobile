@@ -38,8 +38,9 @@ class Manifest(val id: String, val name: String, val camera: String, val files: 
 object OnCard {
     const val LIST = "ML/MLM.TXT"
     /** What a camera or the app puts beside the folders. */
-    val STARTERS = listOf("autoexec.bin", "script.req", "extend.m", "CAM_INFO.XML", "ML-SETUP.FIR")
+    val STARTERS = listOf("autoexec.bin", "script.req", "extend.m", "CAM_INFO.XML", "ML-SETUP.FIR", "5dc.111.ML_INSTALL.fir")
     private const val SETTINGS = "ML/SETTINGS"
+    private const val SMALL = 300_000
 
     fun inside(p: String) = p.startsWith("ML/", true) || p.startsWith("FILMBACK/", true)
     fun own(p: String) = p.split('/').let { l -> (l.size == 1 || l[0].uppercase() in setOf("ML", "FILMBACK")) && l.none { it.isEmpty() || it == ".." } } && !Kit.personal(p) && !Photos.isPhoto(p)
@@ -82,15 +83,19 @@ object OnCard {
      * asked for just this one, so the card has nothing of the old one afterwards, and the modules are on that [k] says.
      */
     fun install(v: Volume, k: Kit, old: Manifest?, state: Kit.State = k.compare(v), chosen: Boolean = false) {
+        Scripts.clear(v)
         val now = Manifest.of(k)
         val have = now.files.keys.mapTo(HashSet()) { it.uppercase() }
         // a part of the same one, as Magic Lantern without Filmback: the rest stays, and stays on the list
         val same = old != null && !chosen && whose(v, k, old, state) == Whose.THIS
         val rest = old?.files.orEmpty().filterKeys { it.uppercase() !in have }
-        if (!same) take(v, rest)
+        // a film that never came with Filmback is somebody's own, also if it came along in a setup
+        if (!same) take(v, rest.filter { (p, x) -> !(p.startsWith("${Films.FOLDER}/", true) && v.find(p)?.takeIf { it.size == x.size }?.let { k.own(p, v.bytes(it)) } == true) })
         // an older version's list of functions says nothing about this one
         if (chosen) for (n in v.find("ML/modules")?.takeIf { it.dir }?.let { v.list(it).nodes }.orEmpty()) if (!n.dir && n.name.endsWith(".sym", true) && "ML/MODULES/${n.name.uppercase()}" !in have) v.drop(n)
         k.install(v, state)
+        // settings that came along go where there are none. Those on the card count more
+        if (chosen) for ((p, b) in k.files) if (Kit.personal(p) && !p.endsWith(".en", true) && v.find(p) == null) v.write(p, b)
         // one module that asks for something which isn't there keeps all of them from loading
         if (chosen) for (m in Modules(v).list()) if (m.on && !m.fits && m.name !in k.modules) Modules(v).switch(m.name, false)
         if (chosen) for ((m, on) in flips(v, k)) Modules(v).switch(m, on)
@@ -166,10 +171,10 @@ object OnCard {
      * What it gives back is what stays, because the app doesn't know it.
      */
     fun uninstall(v: Volume, m: Manifest?, keepSettings: Boolean): List<String> {
-        Flags.write(v, Flags.State.NONE)
+        Scripts.clear(v); Flags.write(v, Flags.State.NONE)
         take(v, m?.files.orEmpty())
         for (p in Kit.STRAY + "autoexec.bin" + "ML-SETUP.FIR" + LIST) v.find(p)?.takeIf { !it.dir }?.let { v.drop(it) }
-        if (!keepSettings) for (p in walk(v, SETTINGS)) if (!Photos.isPhoto(p)) v.drop(v.find(p) ?: continue)
+        if (!keepSettings) fresh(v)
         val left = ArrayList<String>()
         for (d in listOf("ML", "FILMBACK")) { left += walk(v, d); clear(v, d) }
         return left.filter { !keepSettings || !Kit.personal(it) }
@@ -188,6 +193,17 @@ object OnCard {
         return v.list(d).nodes.flatMap { if (!it.dir) listOf("$path/${it.name}") else if (deep < 16) walk(v, "$path/${it.name}", deep + 1) else emptyList() }
     }
 
+    /** Magic Lantern's settings go, all of them. */
+    fun fresh(v: Volume) { for (p in walk(v, SETTINGS)) if (!Photos.isPhoto(p)) v.drop(v.find(p) ?: continue) }
+
+    /** Files that the camera's firmware menu offers to run, but that aren't Magic Lantern's as far as [m] and [kit] know. Canon's own would change the camera. */
+    fun strangers(v: Volume, m: Manifest?, kit: Kit?): List<String> = v.list(v.root).nodes.filter { n -> !n.dir && n.name.endsWith(".fir", true) && !n.name.startsWith("._") && !(Kit.installer(n.name, n.size) &&
+        (m?.files.orEmpty().keys + kit?.files.orEmpty().keys + "ML-SETUP.FIR" + INSTALLER).any { it.equals(n.name, true) }) }.map { it.name }
+    /** Magic Lantern's installer for the first 5D. */
+    const val INSTALLER = "5dc.111.ML_INSTALL.fir"
+    /** Its installer has done its work, and would turn the camera's boot flag off if it ran again. */
+    fun done(v: Volume) { v.find(INSTALLER)?.takeIf { !it.dir && Kit.installer(it.name, it.size) }?.let { v.drop(it) } }
+
     fun settings(v: Volume): Map<String, ByteArray> = walk(v, SETTINGS).mapNotNull { p -> v.find(p)?.takeIf { it.size < 4_000_000 }?.let { p to v.bytes(it) } }.toMap()
 
     /** Puts settings back, exactly those: a module that was off then is off again. */
@@ -199,10 +215,10 @@ object OnCard {
     }
 
     /** [files]: all that makes this Magic Lantern. [own]: those that no list knows, or that somebody has changed. */
-    class Raw(val files: Map<String, ByteArray>, val own: Set<String>, val modules: Map<String, Boolean>)
+    class Raw(val files: Map<String, ByteArray>, val own: Set<String>, val modules: Map<String, Boolean>, /** What is as [Manifest] says wasn't read. */ val part: Boolean = false)
 
-    /** Reads it off the card, without settings, logs, photos and what Filmback has made. */
-    fun read(v: Volume, m: Manifest? = installed(v)): Raw {
+    /** Reads it off the card, without settings, logs, photos and what Filmback has made. [quick]: a large file that is on the list with its length is taken for unchanged. A small one can be a script or a cropmark that somebody has edited. */
+    fun read(v: Volume, m: Manifest? = installed(v), quick: Boolean = false): Raw {
         val known = m?.files.orEmpty().mapKeys { it.key.uppercase() }
         val files = LinkedHashMap<String, ByteArray>(); val own = LinkedHashSet<String>(); var sum = 0L
         // another .fir could be Canon's own firmware
@@ -212,10 +228,11 @@ object OnCard {
         for (p in all) {
             if (p.equals(LIST, true) || Kit.STRAY.any { it.equals(p, true) } || Photos.isPhoto(p) || p.substringAfterLast('/').startsWith("._")) continue
             val n = v.find(p)?.takeIf { !it.dir } ?: continue
+            if (quick && known[p.uppercase()]?.size == n.size && n.size > SMALL) continue
             sum += n.size; if (sum > 200_000_000) throw CardError("There is too much in Magic Lantern's folder to copy it")
             val b = v.bytes(n); files[p] = b
             if (known[p.uppercase()] != Manifest.sum(b)) own += p
         }
-        return Raw(files, own, Modules(v).list().associate { it.name to it.on })
+        return Raw(files, own, Modules(v).names(), quick)
     }
 }

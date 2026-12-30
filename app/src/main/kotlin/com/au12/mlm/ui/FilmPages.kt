@@ -60,9 +60,9 @@ private fun kind(f: Film) = KINDS[f.kind] ?: f.kind.lowercase().replaceFirstChar
         Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             if (x == null) { Body(s.busy?.title ?: "Looking at the films"); return@Column }
             if (!on) {
-                Body(if (s.card != null) "Filmback isn't on this card. Add it to Magic Lantern under Modules first." else "Put a card with Filmback in the reader and check it. Then add, remove and sort its films here.")
+                Body(if (s.card != null) "Filmback isn't on this card. Add it to Magic Lantern under Modules first." else "Put a card with Filmback in the reader. Then add, remove and sort its films here.")
                 Spacer(Modifier.height(12.dp))
-                Sheet { if (s.card != null) RowItem(Sign.MODULES, "Modules", "Filmback is at the end") { a.openModules(); way.open(Page.MODULES) } else if (s.disk != null) RowItem(Sign.CARD, "Check the card", "Then its films show here") { way.tab(Tab.CARD); a.check() } else RowItem(Sign.PLUG, "Connect a card reader", "To see the films on a card") { way.open(Page.CONNECT) } }
+                Sheet { if (s.card != null) RowItem(Sign.MODULES, "Modules", "Filmback is at the end") { a.openModules(); way.open(Page.MODULES) } else if (s.disk != null) RowItem(Sign.CARD, "Look at the card", "Then its films show here") { way.tab(Tab.CARD); a.look() } else RowItem(Sign.PLUG, "Connect a card reader", "To see the films on a card") { way.open(Page.CONNECT) } }
             } else {
                 Body("On the card, in the camera's order. Drag to sort.")
                 Small("${x.draft.size} of ${x.most} films", Modifier.padding(top = 4.dp, bottom = 10.dp), if (x.draft.size > x.most) paint.stop else paint.quiet)

@@ -19,7 +19,6 @@ tasks.test {
     systemProperty("junit.jupiter.execution.parallel.mode.default", "concurrent")
     maxHeapSize = "6g" // several 128 GB cards at once
     inputs.dir("src/test/kits").withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("testKits")
-    inputs.dir(rootProject.file("kits")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("kits")
     systemProperty("mlm.root", rootProject.projectDir.absolutePath)
     systemProperty("mlm.seed", System.getProperty("mlm.seed") ?: "0")
     systemProperty("mlm.rounds", System.getProperty("mlm.rounds") ?: "60")

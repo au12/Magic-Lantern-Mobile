@@ -61,7 +61,7 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
                     if (besides != 0L && opening.volume.let { it is ExFat && !anyPhoto(it) } || besides == 0L) { besides = 0; overlay.forget(); opening = Opening(overlay, trace) }
                 }
                 // new photos have been taken since: then both can't be right, and neither is given up
-                else if (d != 0L) findings += Finding("two", Weight.HARMS, "Folders from before lie $d sectors beside this file system. The camera doesn't see the photos in them", "Copy them with \"Search for deleted photos\", then format the card in the camera", false)
+                else if (d != 0L) findings += Finding("two", Weight.HARMS, "Folders from before lie $d sectors beside this file system. The camera doesn't see the photos in them", "Copy them with \"Recover deleted photos\", then format the card in the camera", false)
             } catch (e: BadPlace) {}
         }
         findings += opening.findings
@@ -147,12 +147,7 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
         if (!overlay.isClean) { trace.step("Proving that no photo is touched"); prove(v); trace.say("OK", "None of the ${overlay.dirtySectors.size} sectors to write belongs to a photo") }
     }
 
-    private fun newestCamera(v: Volume): String? {
-        val dcim = v.find("DCIM") ?: return null
-        val all = v.list(dcim).nodes.filter { it.dir }.flatMap { v.list(it).nodes }.filter { !it.dir && Photos.isPhoto(it.name) }.sortedByDescending { it.time }
-        for (n in all.take(5)) try { Photos.about(v.source(n), n.size)?.let { a -> a.model?.let { m -> firmware = a.firmware; return m } } } catch (e: CardError) {}
-        return null
-    }
+    private fun newestCamera(v: Volume): String? = Glance.newest(v)?.let { firmware = it.firmware; it.model }
 
     /** What the app has put on this card before. */
     var had: Manifest? = null; private set
@@ -164,7 +159,7 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
         // a camera that is told to start from the card, and finds nothing to start, only hangs
         val starter = v.find("autoexec.bin").let { it != null && !it.dir && it.size > 0 }
         if (flags != Flags.State.START && wish.flags && starter) {
-            findings += Finding("flags", Weight.STOPS, "The card isn't marked as one that a camera may start from", "Mark it")
+            findings += Finding("flags", Weight.STOPS, "The card isn't bootable: the camera won't start Magic Lantern from it", "Mark it as bootable")
             Flags.write(v, Flags.State.START)
         }
         if (!overlay.isClean) v.finish()
@@ -178,13 +173,13 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
         val s = Kit.State(all.missing.filter { it !in out }, all.other.filter { it !in theirs }, all.stray)
         val whose = OnCard.whose(v, kit, had, s)
         if (whose == OnCard.Whose.OTHER && !wish.replace) {
-            findings += if (had != null && had!!.id == kit.id) Finding("ml-own", Weight.SMALL, "${kit.name} on this card isn't as it is in the library now. It stays as it is", "Choose it again to bring it up to date", false)
+            findings += if (had != null && had!!.id == kit.id) Finding("ml-own", Weight.SMALL, "${kit.name} on this card isn't the same as the one on this phone. It stays as it is", "Choose it again to bring it up to date", false)
                 else Finding("ml-own", Weight.SMALL, "${had?.name ?: "A Magic Lantern that the app doesn't know"} is on this card. It stays as it is", "Choose to replace it, if you want ${kit.name} instead", false)
             return
         }
         state = s
         val need = s.missing + s.other
-        val swap = wish.replace && (had == null || had!!.id != kit.id || OnCard.flips(v, kit).isNotEmpty())
+        val swap = wish.replace && (had == null || had!!.id != kit.id || !wish.settings || wish.films.isNotEmpty() || OnCard.flips(v, kit).isNotEmpty())
         fun some(l: List<String>) = l.take(6).joinToString() + if (l.size > 6) ", and ${l.size - 6} more" else ""
         if (need.isNotEmpty() || s.stray.isNotEmpty() || swap) {
             val room = (2..v.last).count { !v.used(it) && !v.doubt.get(it) }.toLong() * v.clusterBytes
@@ -193,16 +188,18 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
             else {
                 val start = need.filter { it.equals("autoexec.bin", true) }
                 if (start.isNotEmpty()) findings += if (start[0] in s.missing) Finding("autoexec", Weight.STOPS, "The file that starts Magic Lantern isn't on the card", "Put it there")
-                    else Finding("autoexec", Weight.STOPS, "The file that starts Magic Lantern is damaged or from another version", "Replace it with the right one")
+                    else Finding("autoexec", Weight.STOPS, "The file that starts Magic Lantern isn't the one from ${kit.name}", "Replace it with the right one")
                 val rest = { l: List<String> -> l.filter { !it.equals("autoexec.bin", true) } }
                 val ml = { l: List<String> -> rest(l).filter { !Kit.isFilmback(it) } }; val fb = { l: List<String> -> rest(l).filter { Kit.isFilmback(it) } }
                 for ((what, id, pick) in listOf(Triple("Magic Lantern", "ml", ml), Triple("Filmback", "fb", fb))) {
                     if (pick(s.missing).isNotEmpty()) findings += Finding("$id-missing", Weight.STOPS, if (pick(s.missing).size == pick(kit.files.keys.toList()).size) "$what isn't on the card" else "Files of $what are missing", "Put them on the card", detail = some(pick(s.missing)))
-                    if (pick(s.other).isNotEmpty()) findings += Finding("$id-other", Weight.HARMS, "Files of $what are damaged or from another version", "Replace them. Your settings and films stay", detail = some(pick(s.other)))
+                    if (pick(s.other).isNotEmpty()) findings += Finding("$id-other", Weight.HARMS, "Files of $what aren't those from ${kit.name}", "Replace them. Your settings and films stay", detail = some(pick(s.other)))
                 }
                 if (s.stray.isNotEmpty()) findings += Finding("stray", Weight.HARMS, "Something from an earlier start keeps Magic Lantern from loading", "Take it away", detail = some(s.stray))
-                if (swap && (whose == OnCard.Whose.OTHER || had != null)) findings += Finding("swap", Weight.SMALL, "${had?.name ?: "The Magic Lantern on this card"} makes room for ${kit.name}", "Put ${kit.name} on the card. Settings and photos stay", true)
-                OnCard.install(v, kit, had, s, wish.replace)
+                if (swap && (whose == OnCard.Whose.OTHER || had != null)) findings += Finding("swap", Weight.SMALL, "${had?.name ?: "The Magic Lantern on this card"} makes room for ${kit.name}", "Put ${kit.name} on the card. Photos stay", true)
+                if (wish.replace && !wish.settings) OnCard.fresh(v)
+                for (f in wish.films) if (wish.replace) v.find("${Films.FOLDER}/$f")?.takeIf { !it.dir && Films.isFilm(it.name) }?.let { v.drop(it) }
+                OnCard.install(v, kit, had, if (wish.replace && !wish.settings) kit.compare(v, seen.same).let { Kit.State(it.missing, it.other, it.stray) } else s, wish.replace)
             }
         }
     }
@@ -214,7 +211,7 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
     private fun prove(v: Volume) {
         // a repair may only replace what the app itself puts there. A change of modules or settings was asked for
         val mine = (kit?.files?.keys.orEmpty() + had?.files?.keys.orEmpty() + Kit.STRAY + OnCard.LIST + OnCard.STARTERS).mapTo(HashSet()) { it.uppercase() }
-        val ours = { p: String -> p.uppercase() in mine || (wish.replace && p.startsWith("ML/", true) && (p.endsWith(".sym", true) || p.endsWith(".en", true))) || (change != null && (p.startsWith("ML/", true) || p.startsWith("FILMBACK/", true))) || p.startsWith("Android/", true) || p.startsWith("LOST.DIR/", true) || p.startsWith("LOST+FOUND/", true) || p.substringAfterLast('/').lowercase() in Doctor.MARKS }
+        val ours = { p: String -> p.uppercase() in mine || (wish.replace && p.startsWith("ML/", true) && (p.endsWith(".sym", true) || p.endsWith(".en", true) || (!wish.settings && Kit.personal(p)))) || (wish.replace && wish.films.any { p.equals("${Films.FOLDER}/$it", true) }) || (change != null && (p.startsWith("ML/", true) || p.startsWith("FILMBACK/", true))) || p.startsWith("Android/", true) || p.startsWith("LOST.DIR/", true) || p.startsWith("LOST+FOUND/", true) || p.substringAfterLast('/').lowercase() in Doctor.MARKS }
         val holds = { n: Node -> !ours(n.path) || (Photos.isPhoto(n.name) && !(n.path.uppercase() in mine && OnCard.inside(n.path))) }
         val keep = BitSet()
         for ((n, c) in before) if (holds(n)) for (x in c) keep.set(x)
@@ -235,7 +232,7 @@ class Checkup(private val card: Blocks, private val choose: (model: String?, v: 
     val changes get() = overlay.changes()
     val healthy get() = !incomplete && !needsSearch && overlay.isClean && findings.none { it.weight != Weight.SMALL }
 
-    fun plan(file: File, label: String): Journal = Journal.plan(card, changes, volume?.heap ?: 0, label, file)
+    fun plan(file: File, label: String, files: Boolean = false): Journal = Journal.plan(card, changes, volume?.heap ?: 0, label, file, files = files)
 }
 
 /** Searches the whole card for photos, when no folder leads to them any more. Only reads. */

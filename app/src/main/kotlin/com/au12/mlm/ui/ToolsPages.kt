@@ -67,14 +67,14 @@ internal fun huntLine(h: Hunt) = when (h.phase) {
             Sheet {
                 Step(1, "The app switches modules", "First all of them off, then half of them on, and so on."); Divider(60)
                 Step(2, "You try the camera", "Put the card in, switch it on, and do what went wrong before."); Divider(60)
-                Step(3, "You say how it went", "Put the card back in the reader and check it. The app asks on the first page.")
+                Step(3, "You say how it went", "Put the card back in the reader. The app asks on the card's page.")
             }
             Small(if (on == 0) "No module is switched on, so none of them can be the reason." else "${count(on, "module")} on. That takes ${Hunt.begin((1..on).map { "$it" }, emptyMap()).left} starts at most. In the end the others are on again, and nothing else is changed.", Modifier.padding(4.dp, 12.dp))
         } else if (!h.over) {
             Title(if (h.phase == Hunt.Phase.NONE) "All modules are off" else if (h.phase == Hunt.Phase.REST) "Only ${plain(h.suspects[0])} is off" else "${count(h.on.size, "module")} on", size = 26)
             Body("Start ${h.round}, and ${if (h.left <= 1) "the last one" else "at most ${h.left - 1} more after it"}.", Modifier.padding(top = 2.dp, bottom = 14.dp))
             Sheet {
-                Step(1, "Take the card out", "And put it in the camera.") { Outline("Take the card out", Modifier.padding(top = 10.dp)) { way.tab(Tab.CARD); a.eject() } }; Divider(60)
+                Step(1, "Take the card out", "And put it in the camera.") ; Divider(60)
                 Step(2, "Do what went wrong", if (h.phase == Hunt.Phase.NONE) "Does the camera start, and does Magic Lantern open? Then use it for a while, as when it went wrong." else "The same as before, for as long as it took then."); Divider(60)
                 Step(3, "Answer below", "The app then switches the next ones.")
             }
@@ -251,10 +251,10 @@ private fun speed(b: Long) = "%.1f MB/s".format(b / 1e6)
                     else if (r.stopped) "This is what it had found until then." else if (r.full) "Every place on it was read." else "Samples from all of its parts were read. Only the long test sees every place.", Modifier.padding(top = 2.dp, bottom = 14.dp))
             } else Spacer(Modifier.height(4.dp))
             Cells(t.cells, if (busy != null) t.cells.indexOfLast { it.speed > 0 || it.bad > 0 } else -1, !s.practice)
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), Arrangement.spacedBy(16.dp)) { Mark(paint.good, "Good"); if (!s.practice) Mark(paint.lamp, "Slow"); Mark(paint.stop, "Can't be read"); if (busy != null) Mark(paint.line, "To come") }
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), Arrangement.spacedBy(16.dp)) { Mark(paint.good, "Good"); if (!s.practice) Mark(paint.lamp, "Slow"); Mark(paint.stop, "Can't be read"); if (r != null && t.cells.any { !it.done }) Mark(paint.quiet, "Not read"); if (busy != null) Mark(paint.line, "To come") }
             if (r != null) {
                 Spacer(Modifier.height(10.dp))
-                if (bad(r)) Sheet { RowItem(Sign.PHOTOS, "Copy the photos to the phone", "Before anything else") { a.openPhotos(); way.open(Page.PHOTOS) } }
+                if (bad(r)) Sheet { RowItem(Sign.PHOTOS, "Copy the photos to the phone", "Before anything else") { way.open(Page.PHOTOS) } }
                 if (r.hurt.isNotEmpty()) { Group("${count(r.hurt.size, "file")} in these places"); Sheet { r.hurt.take(20).forEachIndexed { i, f -> if (i > 0) Divider(16); Line(f.substringAfterLast('/'), f.substringBeforeLast('/', "")) }; if (r.hurt.size > 20) Small("and ${r.hurt.size - 20} more", Modifier.padding(16.dp, 10.dp)) } }
                 Group("Reading speed")
                 if (s.practice) Sheet { Small("A practice card is only in the phone's memory, so it has no speed.", Modifier.padding(16.dp)) }

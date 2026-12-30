@@ -25,8 +25,8 @@ import androidx.compose.ui.unit.sp
 import com.au12.mlm.*
 import kotlinx.coroutines.delay
 
-enum class Page { HOME, OPTIONS, LOG, FIX, PHOTOS, MODULES, LANTERN, PICK, CARD, FINISH, LIBRARY, GET, BUILD, BUNDLE, MORE, SWITCH, HELP, REPORT, ABOUT, LEARN, TOPIC, MODULE, ALL, START, CONNECT, LOGS, FILES, FILE, HUNT, COMPARE, DIFF, TEST, FILMS, FILM, LAB }
-enum class Tab(val title: String, val sign: Sign, val page: Page) { CARD("Card", Sign.CARD, Page.HOME), LIBRARY("Library", Sign.LIBRARY, Page.LIBRARY), LEARN("Learn", Sign.BOOK, Page.LEARN), MORE("Settings", Sign.GEAR, Page.MORE) }
+enum class Page { HOME, LOG, FIX, PHOTOS, COPY, RECOVER, PLAN, FRESH, GUIDE, WEB, COMPANION, SAFE, MODULES, LANTERN, CARD, LIBRARY, GET, BUILD, BUNDLE, MORE, SWITCH, HELP, REPORT, ABOUT, LEARN, TOPIC, MODULE, ALL, START, CONNECT, LOGS, FILES, FILE, HUNT, COMPARE, DIFF, TEST, FILMS, FILM, LAB }
+enum class Tab(val title: String, val sign: Sign, val page: Page) { CARD("Card", Sign.CARD, Page.HOME), LIBRARY("Builds", Sign.LIBRARY, Page.LIBRARY), LEARN("Help", Sign.BOOK, Page.LEARN) }
 
 /** Where somebody is, and how to go on. A place is a page, and what it is about. */
 class Way(private val trail: List<String>, private val set: (List<String>) -> Unit) {
@@ -41,10 +41,10 @@ class Way(private val trail: List<String>, private val set: (List<String>) -> Un
     fun tab(t: Tab, p: Page? = null, about: String = "") = set(listOfNotNull(t.page.name, p?.let { name(it, about) }))
 }
 
-private val NEEDS_CARD = setOf(Page.FIX, Page.MODULES, Page.CARD, Page.LANTERN, Page.PICK, Page.FINISH, Page.HUNT)
-private val NEEDS_DISK = setOf(Page.OPTIONS, Page.PHOTOS, Page.LOGS, Page.FILES, Page.FILE, Page.TEST)
+private val NEEDS_CARD = setOf(Page.MODULES, Page.CARD, Page.LANTERN, Page.HUNT, Page.PLAN)
+private val NEEDS_DISK = setOf(Page.FIX, Page.PHOTOS, Page.RECOVER, Page.LOGS, Page.FILES, Page.FILE, Page.TEST)
 /** These show by themselves what is going on. */
-private val SHOWS = setOf(Page.PHOTOS, Page.MODULES, Page.MODULE, Page.LOG, Page.HUNT, Page.TEST)
+private val SHOWS = setOf(Page.PHOTOS, Page.COPY, Page.RECOVER, Page.MODULES, Page.MODULE, Page.LOG, Page.HUNT, Page.TEST)
 
 @Composable fun Everything(s: UiState, a: Actions, start: String = Page.HOME.name) {
     var trail by rememberSaveable { mutableStateOf(if (Tab.entries.any { it.page.name == start }) listOf(start) else listOf(Page.HOME.name, start)) }
@@ -54,7 +54,9 @@ private val SHOWS = setOf(Page.PHOTOS, Page.MODULES, Page.MODULE, Page.LOG, Page
     }
     // what was just made or kept is shown in the library
     val made = s.packs?.firstOrNull { it.id == s.made }
-    LaunchedEffect(made?.id, s.arrival == null) { if (made != null && s.arrival == null) { way.tab(Tab.LIBRARY, if (made.bundle) Page.BUNDLE else Page.BUILD, made.id); a.opened() } }
+    LaunchedEffect(made?.id, s.arrival == null) { if (made != null && s.arrival == null) { val g = s.guide; if (g?.at == Guide.Stop.BUILD && (way.page == Page.GUIDE || way.page == Page.WEB) && made.camera == g.camera) { a.guide(g.copy(pack = made.id)); way.tab(Tab.CARD, Page.GUIDE) } else way.tab(Tab.LIBRARY, if (made.bundle) Page.BUNDLE else Page.BUILD, made.id); a.opened() } }
+    // the way to the first start goes on by itself where the app can see that a step is done
+    LaunchedEffect(s.justSet) { val g = s.guide; if (s.justSet && g?.at == Guide.Stop.PLAN) a.guide(g.copy(at = Guide.Stop.START)) }
     val once = remember { Once() }
     val working = s.busy != null && !s.busy.quiet && way.page !in SHOWS
     val arrived = s.arrival != null && !working
@@ -94,11 +96,11 @@ private val SHOWS = setOf(Page.PHOTOS, Page.MODULES, Page.MODULE, Page.LOG, Page
 @Composable private fun NewsPage(a: Actions, way: Way) = Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = 520.dp).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Stage(Show.ALONE, Act.LOOK, "", Modifier.fillMaxWidth().height(210.dp).padding(top = 12.dp), "A lantern shines through an aperture")
-        Title("New in version 1.3", Modifier.padding(top = 8.dp, bottom = 12.dp).semantics { heading() }, 30, true)
+        Title("New in version 2.0", Modifier.padding(top = 8.dp, bottom = 12.dp).semantics { heading() }, 30, true)
         Sheet {
-            for ((i, x) in listOf(Triple(Sign.KEEP, "Downloads in the app", "For some cameras, the newest version of an optional module comes with one tap. It is only looked for when you ask"),
-                Triple(Sign.LAMP, "Updates in parts", "See what a newer version would change on the card, and take all of it or a part. Your settings and your own files stay"),
-                Triple(Sign.UNDO, "One tap back", "An update can be undone, and an older version put back the same way")).withIndex()) { if (i > 0) Divider(56); Now(x.first, x.second, x.third) }
+            for ((i, x) in listOf(Triple(Sign.CARD, "A card is only looked at", "Put it in, see what is on it, take it out. Repairs are under More, for when you want one"),
+                Triple(Sign.PHOTOS, "Copies you can trust", "Each photo is read, written, read back and compared. What isn't whole is named, and never counted"),
+                Triple(Sign.LAMP, "Magic Lantern, step by step", "From your camera's name to its menu on the screen. Builds come straight from their makers")).withIndex()) { if (i > 0) Divider(56); Now(x.first, x.second, x.third) }
         }
     }
     Column(Modifier.widthIn(max = 520.dp).padding(horizontal = 20.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -109,15 +111,20 @@ private val SHOWS = setOf(Page.PHOTOS, Page.MODULES, Page.MODULE, Page.LOG, Page
 
 @Composable private fun Shown(p: Page, about: String, s: UiState, a: Actions, way: Way) = when (p) {
     Page.HOME -> Home(s, a, way)
-    Page.OPTIONS -> OptionsPage(s, a, way)
     Page.LOG -> LogPage(s, a, way::back)
-    Page.FIX -> ReviewPage(s, a, way)
-    Page.PHOTOS -> PhotosPage(s, a, way::back)
+    Page.FIX -> RepairPage(s, a, way)
+    Page.PHOTOS -> PhotosPage(s, a, way)
     Page.MODULES -> ModulesPage(s, a, way)
     Page.LANTERN -> LanternPage(s, a, way)
-    Page.PICK -> PickPage(s, a, way)
-    Page.CARD -> CardPage(s, a, way)
-    Page.FINISH -> FinishPage(s, a, way)
+    Page.CARD -> OthersPage(s, a, way)
+    Page.COPY -> CopyPage(s, a, way)
+    Page.RECOVER -> RecoverPage(s, a, way)
+    Page.PLAN -> PlanPage(s, a, way, { a.unplan(); way.back() })
+    Page.FRESH -> FreshPage(s, a, way)
+    Page.GUIDE -> GuidePage(s, a, way)
+    Page.WEB -> WebPage(s, a, way, about)
+    Page.COMPANION -> CompanionPage(s, a, way, about)
+    Page.SAFE -> SafePage(s, a, way)
     Page.LIBRARY -> LibraryPage(s, a, way)
     Page.GET -> GetPage(s, a, way)
     Page.BUILD, Page.BUNDLE -> PackPage(s, a, way, about)

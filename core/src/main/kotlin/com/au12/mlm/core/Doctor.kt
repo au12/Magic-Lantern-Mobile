@@ -16,6 +16,10 @@ data class Wish(
     val flags: Boolean = true,
     /** Put the chosen Magic Lantern on the card even if another one is there. Never done by a repair. */
     val replace: Boolean = false,
+    /** Together with [replace]: Magic Lantern's settings on the card stay as they are. If not, the new one brings its own, or starts fresh. */
+    val settings: Boolean = true,
+    /** Together with [replace]: films that go off the card, by their file names. */
+    val films: Set<String> = emptySet(),
 ) { companion object { const val ALL = Long.MAX_VALUE } }
 
 /** What was seen in space that belongs to no file. Kept from one plan to the next, so that nothing is read twice. */

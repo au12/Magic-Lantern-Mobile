@@ -49,6 +49,32 @@ object Practice {
         return head + box("mdat", ByteArray((size - head.size - 8).coerceAtLeast(16)).also { r.nextBytes(it) })
     }
 
+    /** A module that asks for [wants] and has [has], as a compiler makes it, but without any program in it. */
+    fun module(vararg wants: String, has: String? = null): ByteArray {
+        val names = StringBuilder("\u0000"); val at = (wants.toList() + listOfNotNull(has)).map { n -> names.length.also { names.append(n).append('\u0000') } }
+        val b = ByteArray(52 + 3 * 40 + (at.size + 1) * 16 + names.length)
+        b.p8(0, 0x7F); b.putText(1, "ELF"); b.p8(4, 1); b.p8(5, 1); b.p16(16, 1); b.p16(18, 40); b.p32(32, 52); b.p16(46, 40); b.p16(48, 3)
+        val syms = 52 + 120; val text = syms + (at.size + 1) * 16
+        b.p32(92 + 4, 2); b.p32(92 + 16, syms.toLong()); b.p32(92 + 20, (at.size + 1) * 16L); b.p32(92 + 24, 2)
+        b.p32(132 + 4, 3); b.p32(132 + 16, text.toLong()); b.p32(132 + 20, names.length.toLong())
+        at.forEachIndexed { i, n -> val o = syms + (i + 1) * 16; b.p32(o, n.toLong()); b.p8(o + 12, 0x10); b.p16(o + 14, if (i < wants.size) 0 else 1) }
+        b.putText(text, names.toString()); return b
+    }
+
+    /** What the practice card has in place of Magic Lantern: files of the same names, with nothing in them that a camera could run. */
+    fun build(): ByteArray {
+        val o = java.io.ByteArrayOutputStream(); val r = Random(7)
+        java.util.zip.ZipOutputStream(o).use { z ->
+            fun put(p: String, b: ByteArray) { z.putNextEntry(java.util.zip.ZipEntry(p)); z.write(b); z.closeEntry() }
+            put("autoexec.bin", "This is for the practice card of Magic Lantern Mobile. It isn't Magic Lantern, and no camera can run it.\n".toByteArray() + ByteArray(180_000).also { r.nextBytes(it) })
+            put("ML/README", "The files on the practice card are only there to try the app with.\n".toByteArray())
+            put("ML/modules/practice.sym", "00001000 printf\n00001010 msleep\n".toByteArray())
+            for (m in listOf("adv_int", "arkanoid", "bench", "deflick", "doom", "dual_iso", "ettr", "file_man", "lua", "mlv_lite", "mlv_play", "mlv_snd", "silent")) put("ML/modules/$m.mo", module("printf", has = if (m == "mlv_lite") "mlv_start" else null) + ByteArray(20_000 + r.nextInt(60_000)))
+            for (i in 1..40) put("ML/data/PART%02d.BIN".format(i), ByteArray(4000 + r.nextInt(9000)).also { r.nextBytes(it) })
+        }
+        return o.toByteArray()
+    }
+
     /** The photos of [card], in folders like a camera's. */
     fun fill(card: Blocks, count: Int, seed: Long = 1, size: Int = 400_000, model: String = "Canon EOS R") {
         val r = Random(seed)

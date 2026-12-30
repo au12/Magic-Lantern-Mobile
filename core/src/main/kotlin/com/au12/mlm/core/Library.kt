@@ -44,7 +44,7 @@ sealed class Incoming {
     class No(val why: String) : Incoming()
 }
 
-/** The builds and bundles that the app keeps. [builtIn] come with it, and [asset] opens them. */
+/** The builds and bundles that the app keeps. [builtIn]: only for practice, and [asset] opens them. */
 class Library(private val dir: File, private val builtIn: List<Built> = emptyList(), /** SHIPPED.TXT of au12/Filmback. */ private val shipped: () -> String = { "" }, private val asset: (String) -> InputStream = { throw IOException("Not there") }) {
     private val came by lazy { shipped().lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toSet() }
     class Built(val id: String, val file: String, val name: String, val camera: String, val version: String)
@@ -109,7 +109,7 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
         if (head.be32(0) != 0x504B0304L) return Incoming.No("“$name” is neither a zip nor a module, so the app can't use it")
         try { // the table at a zip's end is missing if a download was cut short
             zip(f).use { z -> if (z.getEntry(LIST) != null) return list(z).let { b -> Incoming.Bundle(b.name, b.camera, find(b.base)?.name) } }
-        } catch (e: IllegalArgumentException) { return Incoming.No(e.message ?: "The bundle is damaged") } catch (e: IOException) { return Incoming.No("The zip isn't whole. Download it again") }
+        } catch (e: IllegalArgumentException) { return Incoming.No(e.message ?: "The setup is damaged") } catch (e: IOException) { return Incoming.No("The zip isn't whole. Download it again") }
         val k = try { f.inputStream().use { Kit.read("new", name, "", it) } } catch (e: IllegalArgumentException) {
             return Incoming.No((e.message ?: "The zip can't be used") + if (zipHas(f, ".c", ".h")) ". It may be the source code instead of a build" else "") } catch (e: IOException) { return Incoming.No("The zip isn't whole. Download it again") }
         if (k.files.keys.none { it.equals("autoexec.bin", true) }) return Incoming.Films("Filmback's films", k.release?.version, k.release?.camera?.takeIf { it != "any" }, k.knowing(came))
@@ -170,9 +170,9 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
 
     private fun parse(b: ByteArray): Inside {
         val l = String(b, Charsets.UTF_8).lines()
-        if (l.firstOrNull() != HEAD) throw IllegalArgumentException("That bundle is from another version of the app")
+        if (l.firstOrNull() != HEAD) throw IllegalArgumentException("That setup is from another version of the app")
         val m = lines(l.drop(1).joinToString("\n"))
-        return Inside(m["name"] ?: "Bundle", m["camera"] ?: "", m["build"] ?: "", LinkedHashSet(m["on"].orEmpty().split(' ').filter { x -> x.isNotEmpty() && x.length < 40 && x.all { it.isLetterOrDigit() || it in "_-~" } }), LinkedHashMap())
+        return Inside(m["name"] ?: "Setup", m["camera"] ?: "", m["build"] ?: "", LinkedHashSet(m["on"].orEmpty().split(' ').filter { x -> x.isNotEmpty() && x.length < 40 && x.all { it.isLetterOrDigit() || it in "_-~" } }), LinkedHashMap())
     }
     private fun bundle(id: String): Whole {
         val f = file(id)
@@ -181,9 +181,12 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
         val mods = (b?.modules.orEmpty() + i.own.keys.filter { isModule(it) }.map { short(it) }).distinct().sorted()
         return Whole(i, Pack(id, i.name, true, i.camera, b?.firmware ?: Cameras.byId(i.camera)?.firmware?.firstOrNull(), b?.version, mods, i.on.filter { it in mods }.toSet(), i.own.mapValues { it.value.size.toLong() }, i.base, (b?.bytes ?: 0) + i.own.values.sumOf { it.size.toLong() }, fir = b?.fir == true || i.own.keys.any { it.endsWith(".fir", true) }, unfit = unfit(b?.let { base(it.id).files.filterKeys { p -> p.startsWith("ML/modules/", true) && i.own.keys.none { it.equals(p, true) } } }.orEmpty() + i.own)))
     }
-    /** Up to 1.2.1 the app had Filmback in it, and bundles may be made of that. The newest one in the library takes its place. */
-    private fun stand(id: String): String = if (file(id).exists() || builtIn.any { it.id == id }) id else when (id) { "eosr" -> newest("R") ?: "eosr-ml"; "5d" -> newest("5D") ?: id; else -> id }
-    private fun newest(camera: String) = dir.listFiles().orEmpty().filter { it.name.startsWith("b") && it.name.endsWith(".zip") }.map { it.name.dropLast(4) }.mapNotNull { try { known.getOrPut(it) { look(it) } } catch (e: IOException) { null } catch (e: IllegalArgumentException) { null } }.filter { it.camera == camera && it.filmback }.maxWithOrNull { a, b -> Release.compare(a.release, b.release) }?.id
+    /** Up to 1.3 the app had a build in it, and bundles may be made of that. The newest one in the library takes its place. */
+    private fun stand(id: String): String = if (file(id).exists() || builtIn.any { it.id == id }) id else when (id) { "eosr", "eosr-ml" -> newest("R") ?: id; "5d" -> newest("5D") ?: id; else -> id }
+    /** Bundles that can't be used because their build isn't there: up to 1.3 the app brought the one for the EOS R along. Name and camera. */
+    @Synchronized fun waiting(): List<Pair<String, String>> = dir.listFiles().orEmpty().filter { it.name.startsWith("s") && it.name.endsWith(".zip") }.mapNotNull { f -> try { zip(f).use { list(it) } } catch (e: IOException) { null } catch (e: IllegalArgumentException) { null } }
+        .filter { it.base != NONE && !file(stand(it.base)).exists() && builtIn.none { b -> b.id == it.base } }.map { it.name to it.camera }
+    private fun newest(camera: String) = dir.listFiles().orEmpty().filter { it.name.startsWith("b") && it.name.endsWith(".zip") }.map { it.name.dropLast(4) }.mapNotNull { try { known.getOrPut(it) { look(it) } } catch (e: IOException) { null } catch (e: IllegalArgumentException) { null } }.filter { it.camera == camera }.maxWithOrNull { a, b -> Release.compare(a.release, b.release) }?.id
     /** All that is in [z] under [OWN], and nothing that doesn't belong on a card. */
     private fun own(z: ZipFile, i: Inside) {
         var sum = 0L
@@ -194,7 +197,7 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
             i.own.keys.firstOrNull { it.equals(p, true) }?.let { i.own.remove(it) }; i.own[p] = b
         }
     }
-    private fun list(z: ZipFile) = parse(z.getInputStream(z.getEntry(LIST) ?: throw IOException("The bundle is damaged")).use { limited(it, 1_000_000) })
+    private fun list(z: ZipFile) = parse(z.getInputStream(z.getEntry(LIST) ?: throw IOException("The setup is damaged")).use { limited(it, 1_000_000) })
     private fun store(id: String, i: Inside) = put(id) { o -> pack(o, i, true, null) }
     private fun pack(o: OutputStream, i: Inside, settings: Boolean, build: (() -> InputStream)?) {
         ZipOutputStream(o).also { z ->
@@ -206,7 +209,7 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
     }
     @Synchronized private fun edit(id: String, what: (Inside) -> Unit): Pack {
         val i = bundle(id).inside; what(i)
-        if (i.own.values.sumOf { it.size.toLong() } > LARGEST) throw IllegalArgumentException("The bundle would be too large")
+        if (i.own.values.sumOf { it.size.toLong() } > LARGEST) throw IllegalArgumentException("The setup would be too large")
         store(id, i); return find(id)!!
     }
     private fun fresh() = generateSequence { "s%08x".format((Math.random() * Int.MAX_VALUE).toInt()) }.first { !file(it).exists() }
@@ -236,9 +239,10 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
 
     /** What is on a card, as a bundle. A build that the app has is not kept twice. */
     @Synchronized fun save(raw: OnCard.Raw, name: String, camera: String, had: Manifest?, settings: Map<String, ByteArray> = emptyMap()): Pack {
-        if (raw.files.keys.none { it.equals("autoexec.bin", true) }) throw IllegalArgumentException("There is no Magic Lantern on this card")
+        if (!raw.part && raw.files.keys.none { it.equals("autoexec.bin", true) }) throw IllegalArgumentException("There is no Magic Lantern on this card")
         val from = find(had?.id)?.let { if (it.bundle) find(it.base) else it }
         val same = from != null && had != null && base(from.id).files.filterKeys { !Kit.personal(it) }.all { (p, b) -> had.files.entries.firstOrNull { it.key.equals(p, true) }?.value == Manifest.sum(b) }
+        if (raw.part && !same) throw IllegalArgumentException("All of it has to be read")
         val own = LinkedHashMap<String, ByteArray>()
         if (same) { val b = base(from!!.id).files.mapKeys { it.key.uppercase() }; for ((p, d) in raw.files) if (b[p.uppercase()]?.contentEquals(d) != true) place(p)?.let { own[it] = d } }
         else for ((p, d) in raw.files) place(p)?.let { own[it] = d }
@@ -264,16 +268,16 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
         val i: Inside
         zip(f).use { z ->
             i = list(z)
-            if (Cameras.byId(i.camera) == null) throw IllegalArgumentException("The app doesn't know the camera that this bundle is for")
+            if (Cameras.byId(i.camera) == null) throw IllegalArgumentException("The app doesn't know the camera that this setup is for")
             own(z, i)
-            if (i.base == NONE && i.own.keys.none { it.equals("autoexec.bin", true) }) throw IllegalArgumentException("There is no Magic Lantern in that bundle")
+            if (i.base == NONE && i.own.keys.none { it.equals("autoexec.bin", true) }) throw IllegalArgumentException("There is no Magic Lantern in that setup")
             if (i.base != NONE && find(i.base)?.takeIf { !it.bundle && it.camera == i.camera } == null) {
-                val e = z.getEntry(BUILD) ?: throw IllegalArgumentException("The build isn't in that bundle")
+                val e = z.getEntry(BUILD) ?: throw IllegalArgumentException("The build isn't in that setup")
                 try {
-                    scratch.outputStream().use { o -> z.getInputStream(e).use { s -> val b = ByteArray(1 shl 16); var n = 0L; while (true) { val k = s.read(b); if (k < 0) break; n += k; if (n > LARGEST) throw IllegalArgumentException("That bundle is too large"); o.write(b, 0, k) } } }
+                    scratch.outputStream().use { o -> z.getInputStream(e).use { s -> val b = ByteArray(1 shl 16); var n = 0L; while (true) { val k = s.read(b); if (k < 0) break; n += k; if (n > LARGEST) throw IllegalArgumentException("That setup is too large"); o.write(b, 0, k) } } }
                     when (val x = inspect(scratch, "${i.name} build.zip")) {
-                        is Incoming.Build -> { if (x.pack != null && x.pack.camera != i.camera) throw IllegalArgumentException("The build in that bundle is for another camera"); i.base = add(scratch, x, Cameras.byId(i.camera)).id }
-                        else -> throw IllegalArgumentException("The build in that bundle is damaged")
+                        is Incoming.Build -> { if (x.pack != null && x.pack.camera != i.camera) throw IllegalArgumentException("The build in that setup is for another camera"); i.base = add(scratch, x, Cameras.byId(i.camera)).id }
+                        else -> throw IllegalArgumentException("The build in that setup is damaged")
                     }
                 } finally { scratch.delete() }
             }
@@ -298,6 +302,13 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
     }
 
     companion object {
+        /** A build says about itself “2025-06-20.6D.116”, and its zip is called “magiclantern.2025-06-20.6D.116”. */
+        private val SAID = setOf("magiclantern", "magic", "lantern", "nightly")
+        /** What stays of a build's name if its date and version go: two with the same line are the same Magic Lantern, older and newer. Null: that can't be said. */
+        fun line(name: String): String? = name.lowercase().removeSuffix(".zip").replace(Regex("\\(\\d+\\)"), " ").replace(Regex("20\\d\\d[-.]?(\\d\\d|[a-z]{3})[-.]?\\d\\d([-.t]?\\d{4,6})?"), " ").replace(Regex("(?<![a-z0-9])v?\\d+(\\.\\d+)+(-?(test|beta|rc|alpha)\\d*)?"), " ")
+            .split(Regex("[^a-z0-9]+")).filter { it.length > 1 && !it.all(Char::isDigit) && it !in SAID }.joinToString(" ").ifEmpty { null }
+        /** [b] is a newer or older version of [a], so that its settings are worth keeping. */
+        fun sameLine(a: String?, b: String?) = a != null && b != null && line(a).let { it != null && it == line(b) }
         private const val HEAD = "Magic Lantern Mobile bundle 1"
         const val LIST = "bundle.txt"
         private const val BUILD = "build.zip"; private const val OWN = "own/"; private const val NONE = "none"
@@ -310,7 +321,7 @@ class Library(private val dir: File, private val builtIn: List<Built> = emptyLis
         private fun lines(t: String) = t.lines().filter { ' ' in it }.associate { it.substringBefore(' ') to it.substringAfter(' ').trim() }
         /** Only into its own folders, whatever a bundle says. */
         private fun place(p: String): String? = p.replace('\\', '/').takeIf { x -> Kit.nameable(x) && (OnCard.own(x) || (Kit.personal(x) && x.split('/').none { it.isEmpty() || it == ".." })) && (x.contains('/') || x.equals("autoexec.bin", true) || x.endsWith(".fir", true)) && !x.equals(OnCard.LIST, true) }
-        private fun limited(s: InputStream, most: Long): ByteArray { val o = ByteArrayOutputStream(); val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) return o.toByteArray(); o.write(b, 0, n); if (o.size() > most) throw IllegalArgumentException("That bundle is too large") } }
+        private fun limited(s: InputStream, most: Long): ByteArray { val o = ByteArrayOutputStream(); val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) return o.toByteArray(); o.write(b, 0, n); if (o.size() > most) throw IllegalArgumentException("That setup is too large") } }
         private fun sum(f: File): String { val d = MessageDigest.getInstance("SHA-256"); f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; d.update(b, 0, n) } }; return d.digest().joinToString("") { "%02x".format(it) }.take(16) }
         private fun date(n: String): String? = Regex("(20\\d\\d)-?(\\d\\d)-?(\\d\\d)").find(n)?.let { "${it.groupValues[1]}-${it.groupValues[2]}-${it.groupValues[3]}" }
             ?: Regex("(20\\d\\d)([A-Z][a-z]{2})(\\d\\d)").find(n)?.let { m -> val k = "JanFebMarAprMayJunJulAugSepOctNovDec".indexOf(m.groupValues[2]); if (k < 0 || k % 3 != 0) null else "%s-%02d-%s".format(m.groupValues[1], k / 3 + 1, m.groupValues[3]) }

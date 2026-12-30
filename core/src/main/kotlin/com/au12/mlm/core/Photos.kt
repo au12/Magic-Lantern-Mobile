@@ -18,6 +18,10 @@ object Photos {
             .sortedBy { it.substringAfterLast('.').lowercase().let { e -> if (e == first) "" else e } }.ifEmpty { listOf(path) }
     }
 
+    /** Files that somebody counts as one: a raw and its JPG, or all parts of a clip. In each, the one to show comes first. */
+    fun shots(all: Collection<String>): List<List<String>> = all.groupBy { it.substringBeforeLast('.').lowercase() }.values.map { l -> l.sortedBy { p ->
+        when (val e = p.substringAfterLast('.', "").lowercase()) { "jpg", "jpeg" -> "0"; "mlv", "raw", "mov", "mp4", "crm" -> "1"; "cr3", "cr2", "crw", "hif", "heif", "dng" -> "2"; else -> "3$e" } } }
+
     /** May be gigabytes long. */
     fun isClip(name: String) = name.substringAfterLast('.', "").lowercase().let { it in setOf("mp4", "mov", "mlv", "raw", "crm", "lrv") || SPAN.matches(it) }
     private fun isTiff(h: ByteArray) = h.text(0, 4) == "II*\u0000" || h.text(0, 4) == "MM\u0000*"

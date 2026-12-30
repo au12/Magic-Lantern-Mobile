@@ -11,6 +11,7 @@ import com.au12.mlm.core.Inside
 import com.au12.mlm.core.StartStep
 import com.au12.mlm.core.Finding
 import com.au12.mlm.core.Pack
+import com.au12.mlm.core.Photos
 import com.au12.mlm.core.Trace
 import com.au12.mlm.core.Weight
 import com.au12.mlm.core.Wish
@@ -20,6 +21,7 @@ enum class ReaderState { NONE, ASKING, REFUSED, STUCK, EMPTY, CARD }
 /** What is on the card, as far as Magic Lantern goes. [id]: the pack in the library that it came from, if the app put it there. */
 data class OnIt(val id: String?, val name: String, val modules: Int, val on: Int)
 
+/** What is known about a card. [checked]: its lists were gone through, not only read. */
 data class CardInfo(
     val sectors: Long,
     val kind: String,
@@ -66,6 +68,21 @@ data class CardInfo(
     val otherCamera: String? = null,
     /** Why what was picked can't run in this camera. Then it isn't installed. */
     val refused: String? = null,
+    val checked: Boolean = false,
+    /** Files for the camera's firmware menu that aren't Magic Lantern's. With one of them, that menu may change the camera's firmware. */
+    val strangers: List<String> = emptyList(),
+    /** What a build that the app doesn't know says about itself. */
+    val says: String? = null,
+    /** Files that nobody copies by himself: no photos, and not a camera's or Magic Lantern's. */
+    val loose: List<String> = emptyList(),
+    /** Magic Lantern's installer for the first 5D is on it. */
+    val installer: Boolean = false,
+    /** A script for the EOS R that the app has put there. */
+    val script: com.au12.mlm.core.Scripts.Job? = null,
+    /** A part of its folders can't be read: there may be more photos than those that are shown. */
+    val hidden: Boolean = false,
+    /** Modules of somebody's own that are on, and that wouldn't load with what is planned: they stay, but are switched off. */
+    val clash: List<String> = emptyList(),
 ) {
     val bytes get() = sectors * 512
     val readable get() = kind.isNotEmpty()
@@ -74,7 +91,7 @@ data class CardInfo(
     /** Everything is in order, only the boot flag is missing: somebody turned it off, or a phone or a computer did. */
     /** No photo in a folder, but photos in the free space. */
     val formatted get() = readable && !incomplete && !needsSearch && photos == 0 && older > 0
-    val off get() = readable && lantern && issues.isNotEmpty() && issues.all { it.id == "flags" }
+    val off get() = readable && lantern && !starts
     /** Nothing is wrong with the card itself. */
     val sound get() = readable && !incomplete && !needsSearch && issues.all { it.id in SETUP }
     val issues get() = findings.filter { it.weight != Weight.SMALL }
@@ -99,16 +116,57 @@ enum class Part { FILES, RESTORE, RELEASE, PHONE, INSTALL, FLAG;
 /** What the reader says before anything on the card was looked at. */
 data class Disk(val sectors: Long, val locked: Boolean) { val bytes get() = sectors * 512 }
 
-/** How thorough the next check is. */
-enum class Depth { QUICK, FULL }
-
 /** [quiet]: something short that the page itself shows. */
 data class Busy(val title: String, val progress: Float? = null, val writing: Boolean = false, val step: String = "", val quiet: Boolean = false, val stopping: Boolean = false)
 
 /** What a job is at, right now. Asked for ten times a second while one is shown. */
 data class Pulse(val step: String, val elapsed: Long, val left: Long?, val progress: Float?, val commands: Long, /** The command without an answer, and for how long. */ val waiting: String?, val since: Long, /** How long the phone has been working by itself. */ val thinking: Long)
 
-data class PhotoItem(val path: String, val size: Long, val time: Long, val copied: Boolean = false) { val name get() = path.substringAfterLast('/') }
+/** [copied]: a copy that was compared is on the phone, now. [sure]: the card was read a second time for it. [hurt]: why no whole copy was possible, just now. */
+data class PhotoItem(val path: String, val size: Long, val time: Long, val copied: Boolean = false, val sure: Boolean = false, val hurt: String? = null) { val name get() = path.substringAfterLast('/'); val key get() = "$name:$size:$time" }
+
+/** What somebody counts as one: a photo, a raw with its JPG, or a clip with all its parts. */
+class Shot(val files: List<PhotoItem>) {
+    val path get() = files[0].path; val name get() = files[0].name; val time get() = files[0].time
+    val size = files.sumOf { it.size }; val copied = files.all { it.copied }; val sure = files.all { it.sure }; val hurt = files.firstNotNullOfOrNull { it.hurt }
+    val clip = files.any { Photos.isClip(it.name) && !it.name.endsWith(".lrv", true) }
+    /** Reading it twice takes minutes. */
+    val large get() = clip && size >= LARGE
+    val kinds get() = files.map { it.name.substringAfterLast('.').uppercase() }.let { k -> if (clip) k.first() + if (k.size > 1) ", ${k.size} parts" else "" else k.sortedBy { it != "CR3" && it != "CR2" }.joinToString(" + ") }
+    companion object { const val LARGE = 1_000_000_000L }
+}
+/** All photos and clips of a card, the newest first. */
+class Roll private constructor(files: List<PhotoItem>) {
+    val shots: List<Shot> = files.associateBy { it.path }.let { by -> Photos.shots(by.keys).map { l -> Shot(l.map(by::getValue)) } }.sortedByDescending { it.time }
+    val new = shots.filter { !it.copied }
+    /** Copied, compared, and read twice from the card. Only then may the card be formatted. */
+    val safe = shots.all { it.sure }
+    val hurt = shots.filter { it.hurt != null && !it.copied }
+    companion object {
+        private var last: Pair<List<PhotoItem>, Roll>? = null
+        fun of(l: List<PhotoItem>): Roll = last?.takeIf { it.first === l }?.second ?: Roll(l).also { last = l to it }
+        fun count(l: List<Shot>): String { val c = l.count { it.clip }; val p = l.size - c; return listOfNotNull(if (p > 0 || c == 0) "%,d photo%s".format(p, if (p == 1) "" else "s") else null, if (c > 0) "%,d clip%s".format(c, if (c == 1) "" else "s") else null).joinToString(" and ") }
+    }
+}
+/** A photo that isn't whole on the phone, and why. [kept]: what could be read of it is there, apart from the others. */
+data class Hurt(val name: String, val why: String, val kept: Boolean, /** Of the shot, to try it again. */ val path: String = "")
+/** A copy to the phone, while it runs and as it ended. Counted in shots. */
+data class Haul(val total: Int, val bytes: Long, val done: Int = 0, val safe: Int = 0, /** They were there already, and are the same. */ val had: Int = 0, val hurt: List<Hurt> = emptyList(), val now: String = "",
+    val over: Boolean = false, val stopped: Boolean = false, /** The reader or the card went away. */ val lost: Boolean = false, /** Why the phone takes no more. */ val halt: String? = null,
+    /** Not in the gallery, but in the downloads. */ val aside: Int = 0, /** Large clips that were read only once. */ val once: Int = 0, /** Files that are still to be copied, as [PhotoItem.key]. */ val rest: Set<String> = emptySet(), /** The last one that was kept, to show it. */ val last: String? = null, /** A search has found them, and the card's folders may not know them. */ val found: Boolean = false) {
+    val whole get() = over && !stopped && !lost && halt == null && hurt.isEmpty()
+}
+
+/** The way from a camera to Magic Lantern's menu on its screen. [ran]: it has run in this camera before. Null: nobody has said. */
+data class Guide(val camera: String? = null, val ran: Ran? = null, val at: Stop = Stop.CAMERA, val pack: String? = null, /** EOS R: how far the scripts are. */ val script: Int = 0, /** What somebody has read in the camera. */ val firmware: String? = null) {
+    enum class Ran { YES, NO, UNSURE }
+    enum class Stop(val title: String) { CAMERA("Your camera"), FIRMWARE("Its firmware"), BUILD("The build"), CARD("The card"), SCRIPT("The camera's boot flag"), PLAN("Look, then install"), START("In the camera") }
+    /** The stops on this way, in order. */
+    val stops get() = Stop.entries.filter { it != Stop.SCRIPT || camera == "R" && ran != Ran.YES }
+    val number get() = stops.indexOf(at) + 1
+    fun text() = listOf(camera.orEmpty(), ran?.name.orEmpty(), at.name, pack.orEmpty(), "$script", firmware.orEmpty()).joinToString(";")
+    companion object { fun read(t: String?): Guide? = try { t?.split(';')?.let { Guide(it[0].ifEmpty { null }, it[1].ifEmpty { null }?.let(Ran::valueOf), Stop.valueOf(it[2]), it[3].ifEmpty { null }, it[4].toInt(), it.getOrNull(5)?.ifEmpty { null }) } } catch (_: RuntimeException) { null } }
+}
 
 data class ModuleItem(val name: String, val on: Boolean, val size: Long, val fits: Boolean, val missing: List<String>)
 
@@ -122,7 +180,12 @@ data class UiState(
     val practice: Boolean = false,
     /** The card in the reader. It is there before anything on it was read. */
     val disk: Disk? = null,
+    /** What was seen on it at first sight. Null: it is still being looked at. */
     val card: CardInfo? = null,
+    /** What a thorough look has found, for a plan or a repair. Only when somebody has asked for one. */
+    val check: CardInfo? = null,
+    /** Something was written to this card since it went in. */
+    val written: Boolean = false,
     val busy: Busy? = null,
     /** The camera that the card is for: found out, or said. */
     val camera: CameraModel? = null,
@@ -152,11 +215,24 @@ data class UiState(
     val news: Boolean = false,
     /** The library works on something. */
     val shelving: String? = null,
-    val depth: Depth = Depth.QUICK,
-    /** The camera that somebody has picked. Null: it is found out. */
-    val asked: CameraModel? = null,
     /** What is to be done about the card, as far as it can be chosen. */
     val wish: Wish = Wish(phone = false),
+    /** Films on this card that are neither in what is planned nor in the app, by their file names. */
+    val ownFilms: Map<String, String> = emptyMap(),
+    /** For a card without Magic Lantern: what was on this camera's card the last time. */
+    val again: Pack? = null,
+    /** What was on this card before the last change of the build. */
+    val before: Pack? = null,
+    val guide: Guide? = null,
+    val haul: Haul? = null,
+    /** Large clips are read from the card a second time as well. */
+    val twice: Boolean = true,
+    /** Bytes that the phone has room for. */
+    val room: Long = Long.MAX_VALUE,
+    /** Magic Lantern's installer for the first 5D is on this phone. */
+    val installer: Boolean = false,
+    /** Bytes that the last copy has read in a second. */
+    val speed: Long = 30_000_000,
     /** Lines in the log of the last job. */
     val logged: Int = 0,
     val battery: Int = 100,
@@ -164,18 +240,28 @@ data class UiState(
     val mounted: Boolean = false,
     /** What was just finished. */
     val done: String? = null,
+    /** After an install, in a few lines: what is new, what went, what stayed. */
+    val changed: List<String> = emptyList(),
     val fixedNow: List<Finding> = emptyList(),
     val trouble: String? = null,
     /** A job that was cut off on this card. */
     val unfinished: Boolean = false,
     val undo: String? = null,
+    /** When that was. */
+    val undone: Long = 0,
+    /** Setups of other cards of this camera that wait to go back on, after [again]. */
+    val others: List<Pack> = emptyList(),
     val photos: List<PhotoItem>? = null,
     val modules: List<ModuleItem>? = null,
     val rescued: List<PhotoItem>? = null,
+    /** What a search has found, but the card's folders have as well. */
+    val known: Int = 0,
+    /** Why what is on the card now can't be kept on the phone. It is only replaced if somebody says so. */
+    val unkept: String? = null,
+    /** The card went away while the app was writing to it. */
+    val torn: Boolean = false,
     val message: String? = null,
     val detailed: Boolean = false,
-    /** The card can be taken out. */
-    val released: Boolean = false,
     /** A search for the module that makes trouble, begun on this card. */
     val hunt: Hunt? = null,
     /** Modules that made room for another version. */
@@ -191,14 +277,18 @@ data class UiState(
     /** The film that was just made, by its file. */
     val developed: Fresh? = null,
 ) {
+    /** Null: not known yet. */
+    val roll get() = photos?.let(Roll::of)
+    /** The plan is for what goes on the card, and not a repair. */
+    val planning get() = pick != null && pick != NONE
     /** Films are only spoken of if they can be of use: this card has Filmback, or it is there for the camera that was chosen. */
     val filmy get() = card?.filmback == true || (mine?.id in FILMY && (card == null || card.lantern.not() || camera?.id == mine?.id))
     /** The card's camera, if it may be called by its name: no camera is spoken of before somebody has chosen one. */
-    val named get() = camera?.takeIf { mine != null || asked != null || practice }
+    val named get() = camera?.takeIf { mine != null || practice }
     /** What the list of cameras shows as chosen. */
-    val chosen get() = asked ?: if (card != null || practice) named else mine
+    val chosen get() = named ?: mine
     /** Modules that could be added to the Magic Lantern on this card. */
-    val optional get() = if (camera?.id == "R" && (card?.installed?.modules ?: 0) > 0 && modules.orEmpty().none { it.name == "filmback" }) listOf("filmback") else emptyList()
+    val optional get() = if (camera?.id == "R" && (card?.installed?.modules ?: 0) > 0 && modules?.none { it.name == "filmback" } == true) listOf("filmback") else emptyList()
     /** Builds and bundles for [cam]. */
     fun fits(cam: String?) = packs.orEmpty().filter { it.camera == cam }
 
@@ -209,11 +299,12 @@ data class UiState(
 
     val mood get() = when {
         busy?.writing == true -> Mood.WRITING
+        disk == null -> Mood.UNKNOWN
+        card == null -> if (trouble != null) Mood.UNREADABLE else if (unfinished) Mood.PROBLEMS else Mood.CHECKING
         busy != null && !busy.quiet -> Mood.CHECKING
-        card == null -> Mood.UNKNOWN
+        !card.readable -> Mood.UNREADABLE
+        unfinished -> Mood.PROBLEMS
         done != null -> Mood.VERIFIED
-        !card.readable || trouble != null || card.incomplete -> Mood.UNREADABLE
-        unfinished || card.needsSearch || (card.formatted && !wish.deleted) || (card.issues.isNotEmpty() && !card.fresh && !card.off) -> Mood.PROBLEMS
         else -> Mood.READY
     }
 }
@@ -295,21 +386,37 @@ interface Actions {
     /** The recipe that the film creator opens with, once. */
     fun develop(file: String?) {}
     fun allowReader() {}
-    /** Checks the card. It is only read. */
+    /** Looks at the card once more, as when it went in. Only reads. */
+    fun look() {}
+    /** Goes through all of the card's lists, for a repair. Only reads. */
     fun check() {}
-    fun depth(d: Depth) {}
+    /** Forgets what was planned. Nothing of it was written. */
+    fun unplan() {}
     /** Searches the space that belongs to no file: until so many bytes of it are free, or all of it. */
     fun search(bytes: Long) {}
     /** Searches the free space, and plans to put back what is there. */
     fun bringBack() {}
     fun wish(w: Wish) {}
-    fun fix() {}
+    /** [anyway]: also if what is on the card now can't be kept on the phone. */
+    fun fix(anyway: Boolean = false) {}
     fun finish(rest: Boolean) {}
     fun undo() {}
+    /** Are the copies still on the phone? Somebody may have been in the gallery. */
+    fun recount() {}
     /** This is the camera: from now on, and for the card that is looked at. */
     fun camera(c: CameraModel?) {}
     /** Plans to put just this on the card, in place of what is there. Null: back to what the app finds out. Nothing is written yet. */
     fun pick(id: String?) {}
+    /** Plans to put back what was on this card before the last change. */
+    fun goBack() {}
+    /** Keeps what is on the card on this phone, with its settings, to put it back after it was formatted. */
+    fun remember() {}
+    /** Where somebody is on the way to the first start. Null: done with it. */
+    fun guide(g: Guide?) {}
+    /** Puts Magic Lantern's installer for the first 5D beside it, from this phone. */
+    fun addInstaller() {}
+    /** Magic Lantern's installer for the first 5D has done its work. */
+    fun installerDone() {}
     /** Takes Magic Lantern off the card. */
     fun uninstall(keepSettings: Boolean) {}
     /** Keeps what is on the card as a bundle. */
@@ -341,10 +448,21 @@ interface Actions {
     /** [toFile]: into a file on the phone, and not to another app. */
     fun share(id: String, settings: Boolean, toFile: Boolean) {}
     fun starts(on: Boolean) {}
-    fun eject() {}
     fun practice(on: Boolean) {}
     fun openPhotos() {}
+    /** Copies them to the phone, each with all that belongs to it, and compares. */
     fun copy(paths: Collection<String>) {}
+    /** Reads what was read only once from the card a second time, and compares it with the phone. */
+    fun sure() {}
+    /** Tries those once more that weren't whole. */
+    fun again() {}
+    /** Shows where the copies are, in the phone's gallery or in its downloads. */
+    fun showCopies() {}
+    /** Goes on where a copy was cut off. */
+    fun copyRest() {}
+    fun twice(on: Boolean) {}
+    /** The receipt was read. */
+    fun copied() {}
     fun openModules() {}
     fun switchModule(name: String, on: Boolean) {}
     fun removeModule(name: String) {}
@@ -355,7 +473,10 @@ interface Actions {
     suspend fun changes(id: String?): com.au12.mlm.core.Update.Look? = null
     /** Puts these parts of it on the card. */
     fun update(id: String?, pieces: Set<com.au12.mlm.core.Piece>) {}
-    fun newCamera(what: String) {}
+    /** Writes one of the scripts for an EOS R on the card. Null: takes them off. */
+    fun script(j: com.au12.mlm.core.Scripts.Job?) {}
+    /** A file from the Magic Lantern team's page, which is open in the app. */
+    fun download(link: String, name: String, agent: String, cookies: String?) {}
     fun rescue() {}
     fun stop() {}
     fun shareReport() {}

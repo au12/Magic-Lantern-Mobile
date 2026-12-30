@@ -11,10 +11,10 @@ import java.net.URL
 import java.security.MessageDigest
 
 /**
- * The newest Filmback from its page on GitHub, and the only thing in this app that uses the internet. It asks when somebody
- * taps, and says nothing about the phone, the card or the person.
+ * Gets files from the internet: the newest Filmback from its page on GitHub, and a build from Magic Lantern's own page, which
+ * is open in the app then. Only when somebody taps, and it says nothing about the phone, the card or the person.
  */
-class Fetch(private val pause: Long = 1500, private val open: (String) -> Answer = ::web) {
+class Fetch(private val pause: Long = 1500, private val open: (String) -> Answer = { web(it) }) {
     /** [at]: where it came from in the end, after GitHub has sent us on. */
     class Answer(val code: Int, val size: Long, val stream: InputStream, val at: String = "")
     /** [size]: 0 if GitHub didn't say. Then there is always a [sum]. */
@@ -60,6 +60,30 @@ class Fetch(private val pause: Long = 1500, private val open: (String) -> Answer
         if (n.size > 0 && got != n.size || n.sum != null && n.sum != sum.digest().joinToString("") { "%02x".format(it) }) throw Trouble("The download isn't whole. Nothing was kept. Try again")
     }
 
+    /**
+     * The file behind a link on Magic Lantern's page. [agent], [cookies]: of the page that the person has open, because that
+     * site only gives its files to a visitor it has seen. They go to that site alone, and not along if it sends us on.
+     */
+    fun file(link: String, agent: String, cookies: String?, to: File, told: (Long, Long) -> Unit, stop: () -> Boolean) {
+        var at = link; var hops = 0
+        while (true) {
+            if (!fine(at)) throw Trouble("This file isn't on Magic Lantern's own site. Get it with the browser, if you trust it")
+            val c = URL(at).openConnection() as HttpURLConnection
+            try {
+                c.instanceFollowRedirects = false; c.connectTimeout = 15_000; c.readTimeout = 30_000; c.setRequestProperty("User-Agent", agent); c.setRequestProperty("Accept-Encoding", "identity")
+                if (cookies != null && URL(at).host == URL(link).host) c.setRequestProperty("Cookie", cookies)
+                val code = c.responseCode
+                if (code in setOf(301, 302, 303, 307, 308)) { at = URL(URL(at), c.getHeaderField("Location") ?: throw Trouble(NOFILE)).toString(); if (++hops > 6) throw Trouble(NOFILE); continue }
+                if (code != 200 || c.contentType.orEmpty().startsWith("text/html")) throw Trouble(NOFILE)
+                val size = c.contentLengthLong; var got = 0L
+                c.inputStream.use { s -> to.outputStream().use { o -> val b = ByteArray(1 shl 16)
+                    while (true) { if (stop()) throw Trouble(""); val k = s.read(b); if (k < 0) break; got += k; if (got > 3 * LARGEST) throw Trouble("This file is too large to be Magic Lantern"); try { o.write(b, 0, k) } catch (_: IOException) { throw Trouble("The phone has no room left for the download") }; told(got, size) } } }
+                if (size in (got + 1)..Long.MAX_VALUE) throw Trouble("The connection was lost. Try again")
+                return
+            } catch (e: Trouble) { throw e } catch (e: IOException) { throw Trouble("The connection was lost. Try again", e) } finally { c.disconnect() }
+        }
+    }
+
     /** A phone's connection drops now and then: [TRIES] times before anybody hears of it. */
     private fun <T> ask(link: String, stop: () -> Boolean = { false }, what: (Answer) -> T): T {
         var n = 1
@@ -80,6 +104,9 @@ class Fetch(private val pause: Long = 1500, private val open: (String) -> Answer
 
     companion object {
         private const val STRANGE = "GitHub's answer makes no sense to this app. Use the browser instead"
+        private const val NOFILE = "The page didn't give the file. Open it in the browser, download the zip there, and add it here"
+        /** Magic Lantern's own site. */
+        fun fine(link: String) = try { URL(link).let { it.protocol == "https" && (it.host == "magiclantern.fm" || it.host.endsWith(".magiclantern.fm")) } } catch (_: java.net.MalformedURLException) { false }
         const val TRIES = 3
         private const val LARGEST = 100_000_000L
         private fun web(link: String): Answer {

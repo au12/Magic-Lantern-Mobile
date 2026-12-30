@@ -11,7 +11,7 @@ class ReleaseTest {
     private val quiet = Wish(restore = false, phone = false, install = false, flags = false)
     private val shipped by lazy { File(Rig.root, "filmlab/lab/films/shipped.txt").takeIf { it.exists() }?.readText() ?: "" }
     private val dir = Disk.createTempDirectory("release").toFile()
-    private fun lib() = Library(dir, listOf(Library.Built("eosr-ml", "kits/eosr.zip", "Magic Lantern", "R", "5.130"), Library.Built("eosr", "core/src/test/kits/eosr.zip", "Magic Lantern", "R", "5.130"), Library.Built("5d", "core/src/test/kits/5d.zip", "Filmback", "5D", "0.6.0")), { shipped }) { File(Rig.root, it).inputStream() }
+    private fun lib() = Library(dir, listOf(Library.Built("eosr-ml", "core/src/test/kits/eosr-ml.zip", "Magic Lantern", "R", "5.130"), Library.Built("eosr", "core/src/test/kits/eosr.zip", "Magic Lantern", "R", "5.130"), Library.Built("5d", "core/src/test/kits/5d.zip", "Filmback", "5D", "0.6.0")), { shipped }) { File(Rig.root, it).inputStream() }
     private fun vol(c: Blocks) = Opening(Overlay(c)).volume!!
     private fun change(card: MemoryBlocks, what: (Volume) -> Unit) { val up = Checkup(card, null as Kit?, quiet, change = what); assertTrue(up.changed, up.findings.map { it.id }.toString()); Rig.apply(up.overlay, card); assertEquals("", Rig.fsck(card)) }
     private fun raw(card: MemoryBlocks, what: (Volume) -> Unit) { val o = Overlay(card); val v = Opening(o).volume!!; what(v); v.finish(); Rig.apply(o, card) }

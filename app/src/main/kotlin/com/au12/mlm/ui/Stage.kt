@@ -42,7 +42,7 @@ enum class Show { ALONE, PLUG, INSERT, CARD, BYE }
 enum class Act(val light: Float) { IDLE(.35f), LOOK(.8f), PLUS(.75f), DONE(1f), CARE(.9f), STOP(.45f), WRITE(1f), SIGN(1f) }
 
 internal fun act(s: UiState) = when (s.mood) {
-    Mood.UNKNOWN -> Act.IDLE; Mood.CHECKING -> Act.LOOK; Mood.WRITING -> Act.WRITE; Mood.PROBLEMS -> Act.CARE; Mood.UNREADABLE -> Act.STOP; Mood.VERIFIED -> Act.DONE
+    Mood.UNKNOWN -> Act.IDLE; Mood.CHECKING -> Act.LOOK; Mood.WRITING -> Act.WRITE; Mood.PROBLEMS -> Act.CARE; Mood.UNREADABLE -> if (s.card?.empty == true || s.card?.adopted == true) Act.IDLE else Act.STOP; Mood.VERIFIED -> Act.DONE
     Mood.READY -> if (s.card?.lantern != true) Act.PLUS else if (s.card.off || s.card.installed == null) Act.CARE else Act.DONE
 }
 

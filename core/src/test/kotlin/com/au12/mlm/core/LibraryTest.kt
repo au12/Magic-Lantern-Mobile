@@ -15,7 +15,7 @@ class LibraryTest {
     private fun t(s: String) = s.toByteArray()
     private fun six(tag: String = "a") = zip("autoexec.bin" to ByteArray(300_000) { (it + tag[0].code).toByte() }, "ML-SETUP.FIR" to ByteArray(1000) { 5 }, "ML/modules/6D_116.sym" to t("00001000 printf\n"),
         "ML/modules/mlv_lite.mo" to module(1), "ML/modules/dual_iso.mo" to module(2), "ML/modules/lua.mo" to module(3), "ML/fonts/argnor23.rbf" to ByteArray(5000) { 3 }, "ML/scripts/hello.lua" to t("print($tag)"))
-    private fun lib(d: File = dir) = Library(d, listOf(Library.Built("eosr-ml", "kits/eosr.zip", "Magic Lantern", "R", "5.130"), Library.Built("eosr", "core/src/test/kits/eosr.zip", "Magic Lantern", "R", "5.130"), Library.Built("5d", "core/src/test/kits/5d.zip", "Filmback", "5D", "0.6.0"))) { File(Rig.root, it).inputStream() }
+    private fun lib(d: File = dir) = Library(d, listOf(Library.Built("eosr-ml", "core/src/test/kits/eosr-ml.zip", "Magic Lantern", "R", "5.130"), Library.Built("eosr", "core/src/test/kits/eosr.zip", "Magic Lantern", "R", "5.130"), Library.Built("5d", "core/src/test/kits/5d.zip", "Filmback", "5D", "0.6.0"))) { File(Rig.root, it).inputStream() }
     private fun add(l: Library, f: File, n: String) = l.add(f, l.inspect(f, n) as Incoming.Build)
 
     @Test fun cameras() {
@@ -181,8 +181,8 @@ class LibraryTest {
     @Test fun bundlesFromBefore() {
         val d = Files.createTempDirectory("before").toFile(); val old = Library(d, listOf(Library.Built("eosr", "core/src/test/kits/eosr.zip", "Magic Lantern", "R", "5.130"), Library.Built("5d", "core/src/test/kits/5d.zip", "Filmback", "5D", "0.6.0"))) { File(Rig.root, it).inputStream() }
         val r = old.copy("eosr", "Mine").id; old.switch(r, "lua", true); val f = old.copy("5d", "Five").id
-        val new = Library(d, listOf(Library.Built("eosr-ml", "kits/eosr.zip", "Magic Lantern", "R", "5.130"))) { File(Rig.root, it).inputStream() }
-        assertEquals("eosr-ml", new.find(r)!!.base); assertEquals(setOf("lua"), new.find(r)!!.on); assertNull(new.find(f)); assertTrue(new.kit(r).files.isNotEmpty())
+        val new = Library(d); assertNull(new.find(f)); assertNull(new.find(r)); assertEquals(setOf("Mine" to "R", "Five" to "5D"), new.waiting().toSet())
+        val m = add(new, File(Rig.root, "core/src/test/kits/eosr-ml.zip"), "ml.zip"); assertEquals(m.id, new.find(r)!!.base); assertEquals(setOf("lua"), new.find(r)!!.on); assertTrue(new.kit(r).files.isNotEmpty())
         val e = add(new, File(Rig.root, "core/src/test/kits/eosr.zip"), "a.zip"); val g = add(new, File(Rig.root, "core/src/test/kits/5d.zip"), "b.zip")
         assertEquals(e.id, new.find(r)!!.base); assertEquals(setOf("filmback", "lua"), new.find(r)!!.on); assertEquals(g.id, new.find(f)!!.base); assertTrue(new.kit(f).hasFilmback)
     }
@@ -213,16 +213,6 @@ class LibraryTest {
     }
 
     companion object {
-        /** A module that asks for [wants] and has [has], as a compiler makes it, but without any program in it. */
-        fun module(vararg wants: String, has: String? = null): ByteArray {
-            val names = StringBuilder("\u0000"); val at = (wants.toList() + listOfNotNull(has)).map { n -> names.length.also { names.append(n).append('\u0000') } }
-            val b = ByteArray(52 + 3 * 40 + (at.size + 1) * 16 + names.length)
-            b.p8(0, 0x7F); b.putText(1, "ELF"); b.p8(4, 1); b.p8(5, 1); b.p16(16, 1); b.p16(18, 40); b.p32(32, 52); b.p16(46, 40); b.p16(48, 3)
-            val syms = 52 + 120; val text = syms + (at.size + 1) * 16
-            b.p32(92 + 4, 2); b.p32(92 + 16, syms.toLong()); b.p32(92 + 20, (at.size + 1) * 16L); b.p32(92 + 24, 2)
-            b.p32(132 + 4, 3); b.p32(132 + 16, text.toLong()); b.p32(132 + 20, names.length.toLong())
-            at.forEachIndexed { i, n -> val o = syms + (i + 1) * 16; b.p32(o, n.toLong()); b.p8(o + 12, 0x10); b.p16(o + 14, if (i < wants.size) 0 else 1) }
-            b.putText(text, names.toString()); return b
-        }
+        fun module(vararg wants: String, has: String? = null) = Practice.module(*wants, has = has)
     }
 }

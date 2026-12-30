@@ -35,9 +35,8 @@ class Lab(private val context: Context, private val bench: Bench) {
         val g = going.remove(id) ?: return false
         return try {
             g.out.close(); if (g.got != g.size) throw IOException("${g.got} of ${g.size} bytes")
-            val sum = java.util.zip.CRC32()
-            val shown = Gallery.save(context, g.name, System.currentTimeMillis(), Gallery.PRINTS, sum) { o -> sum.reset(); g.file.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val k = i.read(b); if (k < 0) break; o.write(b, 0, k); sum.update(b, 0, k) } } }
-            prints++; bench.say((if (prints == 1) "Saved" else "$prints prints saved") + if (shown) ". In the gallery, album “${Gallery.PRINTS}”" else ". In the downloads, folder “${Gallery.PRINTS}”"); true
+            val shown = GalleryPhone(context).save(g.name, System.currentTimeMillis(), GalleryPhone.PRINTS) { o -> g.file.inputStream().use { it.copyTo(o, 1 shl 16) } }
+            prints++; bench.say((if (prints == 1) "Saved" else "$prints prints saved") + if (shown) ". In the gallery, album “${GalleryPhone.PRINTS}”" else ". In the downloads, folder “${GalleryPhone.PRINTS}”"); true
         } catch (_: IOException) { false } finally { g.file.delete() }
     }
     @JavascriptInterface fun failed(name: String, why: String) = bench.say("$name wasn't saved: $why".take(200))

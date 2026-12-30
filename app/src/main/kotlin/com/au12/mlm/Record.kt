@@ -80,18 +80,27 @@ class Record(private val context: Context) {
         b.append("Reader: ${s.reader}${s.readerName.let { if (it.isEmpty()) "" else ", $it" }}${if (s.practice) ", PRACTICE CARD" else ""}\n")
         if (s.busy != null) b.append("Right now: ${s.busy.title}\n")
         val c = s.card
-        if (c == null) b.append("Card: ${s.disk?.let { "${it.sectors} sectors, not checked" } ?: "none"}\n") else {
+        if (c == null) b.append("Card: ${s.disk?.let { "${it.sectors} sectors, not looked at" } ?: "none"}\n") else {
             b.append("Card: ${c.sectors} sectors, ${c.kind}, clusters of ${c.clusterBytes / 1024} KB, ${c.free / 1_000_000} MB free${if (c.locked) ", LOCKED" else ""}\n")
             b.append("Photos: ${c.photos}, other files: ${c.files - c.photos}, camera: ${c.model ?: "unknown"}\n")
-            b.append("Boot flag set: ${c.starts}\n")
-            if (c.strange) b.append("NOTHING RECOGNIZED: much is in use, but no photo and no folder was found\n")
-            else if (c.incomplete) b.append("CHECK INCOMPLETE: a part of the lists can't be read\n")
-            if (c.needsSearch) b.append("The map of used space is wrong. A search is needed first\n")
-            if (c.unseen > 0) b.append("Belongs to no file, not searched: ${c.unseen / 1_000_000} MB\n")
-            if (c.spare > 0) b.append("Marked as used, nothing found there: ${c.spare / 1_000_000} MB\n")
-            b.append(if (c.findings.isEmpty()) "No problems found.\n" else "Found:\n")
-            for (f in c.findings) b.append("  [${f.weight}] ${f.id}: ${f.what} (${f.tech})${if (f.fixed) "" else " NOT FIXABLE"}\n")
         }
+        // only if somebody has asked for a check or a plan
+        val k = s.check
+        if (k == null) { if (c != null) b.append("Only looked at, not checked\n"); for (f in c?.findings.orEmpty()) b.append("  [${f.weight}] ${f.id}: ${f.what} (${f.tech})\n") } else {
+            b.append(if (s.planning) "Planned: ${s.pack?.name}\n" else "Checked:\n")
+            if (k.strange) b.append("NOTHING RECOGNIZED: much is in use, but no photo and no folder was found\n")
+            else if (k.incomplete) b.append("CHECK INCOMPLETE: a part of the lists can't be read\n")
+            if (k.needsSearch) b.append("The map of used space is wrong. A search is needed first\n")
+            if (k.unseen > 0) b.append("Belongs to no file, not searched: ${k.unseen / 1_000_000} MB\n")
+            if (k.spare > 0) b.append("Marked as used, nothing found there: ${k.spare / 1_000_000} MB\n")
+            b.append(if (k.findings.isEmpty()) "No problems found.\n" else "Found:\n")
+            for (f in k.findings) b.append("  [${f.weight}] ${f.id}: ${f.what} (${f.tech})${if (f.fixed) "" else " NOT FIXABLE"}\n")
+        }
+        if (c != null) {
+            b.append("Bootable: ${c.starts}, Magic Lantern: ${if (!c.lantern) "none" else c.installed?.let { "${it.name}${if (it.id == null) ", not from this app" else ""}, ${it.on} of ${it.modules} modules on" } ?: "not whole"}\n")
+            s.photos?.let { p -> b.append("On this phone: ${p.count { it.copied }} of ${p.size}, read twice: ${p.count { it.sure }}, not whole: ${p.count { it.hurt != null }}\n") }
+        }
+        s.guide?.let { b.append("Setting up: ${it.camera ?: "no camera"}, step ${it.number} of ${it.stops.size}, ${it.at.name.lowercase()}\n") }
         if (s.trouble != null) b.append("Trouble: ${s.trouble}\n")
         b.append("\nWHAT HAPPENED (times in UTC)\n").append(all()).append("\n")
         if (last.isNotEmpty()) b.append("\nLAST COMMANDS TO THE READER\n").append(last.joinToString("\n")).append("\n")

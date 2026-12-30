@@ -37,10 +37,15 @@ internal fun <T> groups(all: List<T>, name: (T) -> String): List<Pair<String, Li
     return (Learn.modules.map { it.group }.distinct() + "Others").mapNotNull { g -> by[g]?.let { l -> g to l.sortedBy { plain(name(it)).lowercase() } } }
 }
 
-/** A way from a word that needs explaining to its page. */
-@Composable internal fun What(text: String, topic: String, way: Way, modifier: Modifier = Modifier) = Row(
-    modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { way.open(Page.TOPIC, topic) }.heightIn(min = 44.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically,
-) { SignIcon(Sign.HELP, amber(), 17); Text(text, Modifier.padding(start = 8.dp), color = amber(), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold) }
+@Composable internal fun Asking(text: String, open: Boolean, press: () -> Unit) = Row(
+    Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = if (open) "Close" else "Explain", onClick = press).heightIn(min = 48.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically,
+) { SignIcon(Sign.HELP, amber(), 17); Text(text, Modifier.weight(1f, false).padding(horizontal = 8.dp), color = amber(), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold); SignIcon(if (open) Sign.UP else Sign.DOWN, amber(), 13) }
+
+/** A word that may need explaining: the short answer opens in place, and leads to the whole page. */
+@Composable internal fun What(text: String, topic: String, way: Way, modifier: Modifier = Modifier) {
+    val t = Learn.topic(topic) ?: return
+    Explain(text, t.text.takeWhile { !it.startsWith("#") }.filter { it.first().isLetter() || it.startsWith("- ") }.take(3).joinToString("\n") { it.removePrefix("- ") }, modifier) { Quiet("Read more", color = amber()) { way.open(Page.TOPIC, topic) } }
+}
 
 @Composable internal fun SearchField(text: String, hint: String, label: String, ground: Color = paint.raised, change: (String) -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ground).padding(horizontal = 16.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
     SignIcon(Sign.SEARCH, paint.quiet, 20)
@@ -58,21 +63,26 @@ private val signs = listOf(Sign.LAMP, Sign.CAMERA, Sign.PHOTOS, Sign.DOCTOR)
 @Composable internal fun LearnPage(way: Way) = Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
     var text by rememberSaveable { mutableStateOf("") }
     Column(Modifier.widthIn(max = 620.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-        Title("Learn", Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() }, 28)
-        Body("What Magic Lantern is, and how to use it. Works without a connection.", Modifier.padding(bottom = 14.dp))
-        SearchField(text, "Focus, raw video, freeze", "Search in Learn") { text = it }
+        Headline("Help", way)
+        Body("What Magic Lantern is, how to use it, and what to do if something goes wrong.", Modifier.padding(bottom = 14.dp))
+        SearchField(text, "Focus, raw video, freeze", "Search in Help") { text = it }
         if (text.isNotBlank()) {
             val (topics, mods) = remember(text) { Learn.search(text) }
             if (topics.isEmpty() && mods.isEmpty()) Body("Nothing about that. Try another word.", Modifier.padding(4.dp, 16.dp))
             if (topics.isNotEmpty()) { Group("Pages"); Sheet { topics.forEachIndexed { i, t -> if (i > 0) Divider(); TopicRow(t, way) } } }
             if (mods.isNotEmpty()) { Group("Modules"); Sheet { mods.forEachIndexed { i, m -> if (i > 0) Divider(); ModuleRow(m, way) } } }
         } else {
+            Group("If something goes wrong")
+            Sheet {
+                RowItem(Sign.DOCTOR, "It doesn't start", "The app looks for the reason") { way.open(Page.START) }; Divider()
+                RowItem(Sign.CARD, "The camera doesn't see the card", "What to try, in order") { way.open(Page.HELP) }; Divider()
+                RowItem(Sign.CAMERA, "Step by step in the camera", "Start it for the first time, format, turn it off again") { way.open(Page.COMPANION, "") }
+            }
             for (shelf in Learn.shelves) {
                 Group(shelf)
                 Sheet {
-                    Learn.topics.filter { it.shelf == shelf && it.id !in Learn.aside }.forEachIndexed { i, t -> if (i > 0) Divider(); TopicRow(t, way) }
+                    Learn.topics.filter { it.shelf == shelf && it.id !in Learn.aside }.forEachIndexed { i, t -> if (i > 0) Divider(); TopicRow(t, way); if (t.id == "what") { Divider(); RowItem(Sign.HELP, "Is it safe?", "What changes in the camera, and the way back") { way.open(Page.SAFE) } } }
                     if (shelf == Learn.topic("peaking")?.shelf) { Divider(); RowItem(Sign.MODULES, "All modules", "${Learn.modules.size} extras, and what each one is good for") { way.open(Page.ALL) } }
-                    if (shelf == Learn.topic("nostart")?.shelf) { Divider(); RowItem(Sign.SEARCH, "Let the app look", "Goes through everything that a card needs to start") { way.open(Page.START) } }
                 }
             }
         }
@@ -109,7 +119,7 @@ private val signs = listOf(Sign.LAMP, Sign.CAMERA, Sign.PHOTOS, Sign.DOCTOR)
 }
 @Composable private fun Reading(text: String, modifier: Modifier = Modifier) = Text(text, modifier, color = paint.ink, fontSize = 17.sp, lineHeight = 25.sp)
 
-/** One module: what it does, and its switch. [about]: its file, and after an @ where it lies: [CARD], or a bundle. */
+/** One module: what it does, and its switch. [about]: its file, and after an @ where it lies: [CARD], or a setup. */
 @Composable internal fun ModulePage(s: UiState, a: Actions, way: Way, about: String) {
     val file = about.substringBefore('@'); val place = about.substringAfter('@', "")
     val m = Learn.module(file)
@@ -132,7 +142,7 @@ private val signs = listOf(Sign.LAMP, Sign.CAMERA, Sign.PHOTOS, Sign.DOCTOR)
             if (here?.fits == false || !lacks.isNullOrEmpty()) Care("It won't load", "This module asks for things that this Magic Lantern doesn't have. It was made for another build." + if (lacks.isNullOrEmpty()) "" else " Missing: ${lacks.take(4).joinToString()}${if (lacks.size > 4) " and ${lacks.size - 4} more" else ""}.")
             Sheet {
                 if (here != null) Option("On this card", if (here.on) "Loads when the camera is switched on" else "Off. It takes none of the camera's memory", here.on, busy == null) { a.switchModule(file, it) }
-                else if (pack != null && pack.bundle) Option("In “${pack.name}”", if (file in pack.on) "Switched on in this bundle" else "In the bundle, but off", file in pack.on, s.shelving == null) { a.moduleIn(pack.id, file, it) }
+                else if (pack != null && pack.bundle) Option("In “${pack.name}”", if (file in pack.on) "Switched on in this setup" else "In the setup, but off", file in pack.on, s.shelving == null) { a.moduleIn(pack.id, file, it) }
                 else if (pack != null) Line("In this build", if (file in pack.on) "On" else "Off")
             }
             if (busy != null) Small(busy.title + if (busy.writing) ". Leave the card in" else "", Modifier.padding(4.dp, 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
@@ -142,14 +152,14 @@ private val signs = listOf(Sign.LAMP, Sign.CAMERA, Sign.PHOTOS, Sign.DOCTOR)
         if (could) {
             val p = s.packs.orEmpty().filter { !it.bundle && s.updates(it) }.maxWithOrNull { x, y -> com.au12.mlm.core.Release.compare(x.release, y.release) }
             Spacer(Modifier.height(16.dp))
-            if (p != null) { Sheet { RowItem(Sign.FILM, "Put it on the card", "${p.name} is in the library. You see what changes first") { way.open(Page.BUILD, p.id) } }; Spacer(Modifier.height(16.dp)) }
+            if (p != null) { Sheet { RowItem(Sign.FILM, "Put it on the card", "${p.name} is on this phone. You see what changes first") { way.open(Page.BUILD, p.id) } }; Spacer(Modifier.height(16.dp)) }
             FetchFilmback(s, a, s.camera!!.id, "Not on this card. It can be added to its Magic Lantern")
         }
         Group("Details")
         Sheet { Line("File", "ML/modules/$file.mo"); here?.let { Line("Size", size(it.size)) }; m?.let { Line("Kind", it.group) } }
         if (here != null) {
             Spacer(Modifier.height(16.dp))
-            Sheet { if (sure) Sure("Take $file.mo off the card? The build in the library keeps it.", "Remove", press = { sure = false; a.removeModule(file) }) { sure = false } else RowItem(Sign.REMOVE, "Take it off the card", "Switching it off is enough in most cases", danger = true, end = Sign.DOWN) { sure = true } }
+            Sheet { if (sure) Sure("Take $file.mo off the card? The build on this phone keeps it.", "Remove", press = { sure = false; a.removeModule(file) }) { sure = false } else RowItem(Sign.REMOVE, "Take it off the card", "Switching it off is enough in most cases", danger = true, end = Sign.DOWN) { sure = true } }
         }
         val kept = s.kept.filter { it.module == file }
         if (place == CARD && (here != null && s.card?.sound == true || kept.isNotEmpty())) {

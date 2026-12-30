@@ -63,6 +63,8 @@ internal fun count(n: Int, one: String, many: String = one + "s") = if (n == 1) 
 
 @Composable internal fun Top(title: String, back: () -> Unit, wide: Int = 640, /** Only says where one is; the page has a title of its own. */ calm: Boolean = false, more: @Composable RowScope.() -> Unit = {}) =
     Row(Modifier.widthIn(max = wide.dp).fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // the phone's own Back does the same as the arrow
+        androidx.activity.compose.BackHandler(onBack = back)
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = back).semantics { contentDescription = "Back" }, Alignment.Center) { SignIcon(Sign.BACK, paint.ink) }
         if (calm) Text(title, Modifier.weight(1f).padding(start = 4.dp), color = paint.quiet, fontWeight = FontWeight.SemiBold) else Title(title, Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }, 28)
         more()
@@ -103,7 +105,7 @@ private fun Modifier.rotated() = graphicsLayer { rotationZ = 180f } // the i of 
 }
 
 /** Scrolls there when it opens, so that no question is asked below the edge. */
-@Composable private fun Modifier.inSight(): Modifier {
+@Composable internal fun Modifier.inSight(): Modifier {
     val r = remember { BringIntoViewRequester() }
     LaunchedEffect(Unit) { withFrameNanos {}; r.bringIntoView() }
     return bringIntoViewRequester(r)
@@ -126,7 +128,7 @@ private fun Modifier.rotated() = graphicsLayer { rotationZ = 180f } // the i of 
 }
 
 /** Asks once more, in the place where it was tapped. */
-@Composable internal fun Sure(text: String, yes: String, no: String = "Keep", press: () -> Unit, cancel: () -> Unit) = Column(Modifier.fillMaxWidth().inSight().padding(16.dp)) {
+@Composable internal fun Sure(text: String, yes: String, no: String = "Cancel", press: () -> Unit, cancel: () -> Unit) = Column(Modifier.fillMaxWidth().inSight().padding(16.dp)) {
     Body(text, color = paint.ink)
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(8.dp)) { Outline(no, Modifier.weight(1f), cancel); Big(yes, Modifier.weight(1f), paint.stop, if (paint.dark) Color(0xFF14171A) else Color.White, onClick = press) }
 }
@@ -139,9 +141,8 @@ internal fun modules(p: Pack) = if (p.modules.isEmpty()) "" else "${p.on.size} o
 
 /** What somebody has to know before this is written. A stop: it can't run there. */
 internal class Warning(val title: String, val text: String, val stop: Boolean = false)
-internal fun warnings(s: UiState): List<Warning> {
-    val c = s.card ?: return emptyList(); val p = s.pack
-    c.refused?.let { return listOf(Warning("Not for this camera", it.trimEnd('.') + ". It won't be installed.", true)) }
+internal fun warnings(s: UiState, c: CardInfo): List<Warning> {
+    val p = s.pack
     if (p == null || !s.wish.install || c.findings.any { it.id == "ml-own" }) return emptyList()
     c.otherCamera?.let { return listOf(Warning("Is this the right camera?", "The newest photo was taken with a $it. This build is for ${if (p.camera == Cameras.OTHER.id) "a camera that isn't on the list" else "the ${name(p.camera)}"}, and runs in no other.")) }
     val has = c.firmware?.let { Regex("\\d+\\.\\d+\\.\\d+").find(it)?.value }

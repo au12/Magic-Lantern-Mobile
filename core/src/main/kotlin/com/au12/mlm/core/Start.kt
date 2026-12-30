@@ -53,15 +53,15 @@ object Start {
 
         val list = "One missing or damaged file can be enough to stop it."
         val bad = if (had != null) broken(v, had) else if (whose == OnCard.Whose.THIS) state!!.missing.filter { !Kit.personal(it) } + state.other else null
-        if (bad == null) step("whole", null, "The app can't compare the files, because it didn't put them there", list, "If nothing else helps, replace it with a build from the library.")
+        if (bad == null) step("whole", null, "The app can't compare the files, because it didn't put them there", list, "If nothing else helps, replace it with another build.")
         else if (bad.isEmpty()) step("whole", true, "All files are there and undamaged", list)
         else step("whole", false, "${if (bad.size == 1) "One file is" else "${bad.size} files are"} missing or damaged: " + some(bad.map { p -> p.substringAfterLast('/') }), list, REPLACE, bad.all { p -> gives { it.equals(p, true) } })
 
         val flag = "A few letters at the beginning of the card tell the camera to start from it. Formatting removes them."
         val set = Flags.read(v)
-        if (set == Flags.State.START && starter) step("flag", true, "The card's boot flag is set", flag)
-        else if (set == Flags.State.START) step("flag", false, "The boot flag is set, but there is nothing to start", "A camera can hang at the start with such a card. It works again without the card.", "Put $it on the card again, or remove it completely with this app.", brings)
-        else step("flag", false, if (set == Flags.State.SCRIPT) "The card is marked for a script, not for $it" else "The card's boot flag isn't set", flag, "The app can set it.", starter || brings)
+        if (set == Flags.State.START && starter) step("flag", true, "The card is bootable", flag)
+        else if (set == Flags.State.START) step("flag", false, "The card is bootable, but there is nothing to start", "A camera can hang at the start with such a card. It works again without the card.", "Put $it on the card again, or remove it completely with this app.", brings)
+        else step("flag", false, if (set == Flags.State.SCRIPT) "The card is marked for a script, not for $it" else "The card isn't bootable", flag, "The app can put that right.", starter || brings)
 
         // what this build is made for
         val all = dir("ML/modules").filter { !it.dir && !it.name.startsWith("._") }
@@ -74,7 +74,7 @@ object Start {
             if (syms.isEmpty()) { if (all.any { it.name.endsWith(".mo", true) }) step("build", false, "The .sym file is missing, so no module can load", sym, REPLACE, gives { it.endsWith(".sym", true) }) }
             else if (camera == null) step("build", null, if (other.isEmpty()) "The app can't tell which camera this build is for" else "This build is for ${other.joinToString(" or ")}", sym, "Compare it with the name on your camera.")
             else if (fits != null) step("build", true, "This build is for the $name", sym)
-            else if (other.size == syms.size) step("build", false, "This build is for ${other.joinToString(" or ")}, not for the $name", sym, "Choose a build for the $name in the library, and replace this one.")
+            else if (other.size == syms.size) step("build", false, "This build is for ${other.joinToString(" or ")}, not for the $name", sym, "Choose a build for the $name on the Builds page, in place of this one.")
             else step("build", null, "The app doesn't know what ${syms[0].first} is for", sym, "Look on the page where you got the build.")
         }
 
@@ -88,7 +88,7 @@ object Start {
             else if (now !in wants) step("firmware", false, "The card says that the camera has firmware $now, but $need is needed", fw, "Check it. $look If it has another version, you need a build for that one, or the right firmware from Canon.")
             else if ((made?.first ?: camera)?.id == "R" && camera !== Cameras.PRACTICE && "build 7.3.9" !in firmware) {
                 if ("build" in firmware) step("firmware", false, "This camera has another build of firmware 1.8.0 than 7.3.9", fw, "Canon made two builds of 1.8.0, and Magic Lantern only runs on 7.3.9.")
-                else step("firmware", null, "The camera has firmware 1.8.0. Its build has to be 7.3.9", fw, "Canon made two builds of 1.8.0, and the menu doesn't show which one it is. The app can make a card that finds out: Settings, Let it start from a card.")
+                else step("firmware", null, "The camera has firmware 1.8.0. Its build has to be 7.3.9", fw, "Canon made two builds of 1.8.0, and the menu doesn't show which one it is. The app can write a script that finds out: Help, Step by step in the camera.")
             } else step("firmware", true, "The camera's firmware is $now, which is right", fw)
         }
 
@@ -114,17 +114,17 @@ object Start {
             val films = "Filmback reads its films from the folder FILMBACK/FILMS."
             if (dir("FILMBACK/FILMS").any { !it.dir && it.size > 0 }) step("films", true, "The films are there", films)
             else step("films", false, "The films are missing", films, REPLACE, gives { it.startsWith("FILMBACK/FILMS/", true) })
-            if (v.list(v.root).nodes.any { !it.dir && it.name.endsWith(".fir", true) && !it.name.startsWith("._") }) step("fir", null, "The installer is still on the card", "Running it a second time turns the camera's switch off again.", "Once Filmback starts, delete the file that ends in .fir.")
+            if (v.list(v.root).nodes.any { !it.dir && it.name.endsWith(".fir", true) && !it.name.startsWith("._") }) step("fir", null, "The installer is still on the card", "Running it a second time turns the camera's boot flag off again.", "Once Filmback starts, take it off on the card's page.")
         }
 
         val free = v.freeClusters().toLong() * v.clusterBytes; val mb = free / 1_000_000
         val room = "Settings and photos need space, and some cameras save a copy of their firmware at the first start."
         step("space", if (mb < 10) false else if (mb < 100) null else true, if (mb < 100) "Only $mb MB are free on the card" else "There is enough free space", room, "Copy photos to the phone or a computer, then delete them in the camera.")
 
-        step("switch", null, "The switch inside the camera has to be on", "It tells the camera to look for a boot flag on the card. It is set once for each camera, and no card can show it.", when (camera?.id) {
+        step("switch", null, "The camera's boot flag has to be on", "It tells the camera to look at the card when it starts. It is turned on once for each camera, and no card can show it.", when (camera?.id) {
             "5D" -> "If $it has started in this camera before, it is on. If not, run Magic Lantern's installer once. Not twice: that turns it off again."
-            "R" -> "If Magic Lantern has started in this camera before, it is on. If not, go to Settings, Let it start from a card."
-            else -> "If Magic Lantern has started in this camera before, it is on. If not, do the first installation as the page of your build says."
+            "R" -> "If Magic Lantern has started in this camera before, it is on. If not, go to Help, Step by step in the camera."
+            else -> "If Magic Lantern has started in this camera before, it is on. If not, go to Help, Step by step in the camera."
         })
         return out
     }
