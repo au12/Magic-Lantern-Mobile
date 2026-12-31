@@ -142,6 +142,8 @@ class Cache(private val base: Blocks, private val piece: Int = 64, private val k
 /** A card in memory, holding only the sectors that aren't zero. For the practice card and the tests. */
 class MemoryBlocks(override val sectors: Long, override var locked: Boolean = false) : Blocks {
     private val map = HashMap<Long, ByteArray>()
+    /** Where anything was ever written, in pieces of 256 sectors. Most of a large card is empty, and is read at once. */
+    private val some = HashSet<Long>()
     /** Sectors that can't be read, as on a worn card. */
     val bad = HashSet<Long>()
     var reads = 0L; var writes = 0L
@@ -150,6 +152,7 @@ class MemoryBlocks(override val sectors: Long, override var locked: Boolean = fa
 
     override fun read(lba: Long, count: Int, into: ByteArray, at: Int) {
         if (lba < 0 || lba + count > sectors) throw CardError("Sector $lba is outside of the card", lba)
+        if (bad.isEmpty() && ((lba shr 8)..((lba + count - 1) shr 8)).none { it in some }) { java.util.Arrays.fill(into, at, at + count * SECTOR, 0); reads += count; return }
         for (i in 0 until count) {
             if (lba + i in bad) throw BadPlace("Sector ${lba + i} can't be read", lba + i)
             val d = map[lba + i]
@@ -166,13 +169,13 @@ class MemoryBlocks(override val sectors: Long, override var locked: Boolean = fa
             if (pullAfter == 0L) throw CardGone()
             if (pullAfter > 0) pullAfter--
             val d = from.copyOfRange(at + i * SECTOR, at + (i + 1) * SECTOR)
-            if (d.all { it == 0.toByte() }) map.remove(lba + i) else map[lba + i] = d
+            if (d.all { it == 0.toByte() }) map.remove(lba + i) else { map[lba + i] = d; some += (lba + i) shr 8 }
             writes++
         }
     }
 
     override fun flush() {}
-    fun copy() = MemoryBlocks(sectors, locked).also { c -> map.forEach { (k, v) -> c.map[k] = v.copyOf() }; c.bad += bad }
+    fun copy() = MemoryBlocks(sectors, locked).also { c -> map.forEach { (k, v) -> c.map[k] = v.copyOf() }; c.some += some; c.bad += bad }
     val used: Set<Long> get() = map.keys
 }
 

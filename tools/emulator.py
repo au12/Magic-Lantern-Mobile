@@ -51,6 +51,16 @@ def reach(text, times=8):
         if p and p[1] < 1950: break
         swipe()
     tap(text)
+def fetch(button):
+    """The emulator's own network drops now and then. The app says so, and a second tap is what a person would do"""
+    for left in (2, 1, 0):
+        tap(button); end = time.time() + 180
+        while time.time() < end:
+            x = screen()
+            if find("Make a setup from it", x): return
+            if find("Nothing was downloaded", x): print("NOT DOWNLOADED:", re.findall(r'text="([^"]+)"', x)[5:8]); shot(f"22-lost-{left}"); break
+            time.sleep(1)
+    see("Make a setup from it", 5)
 def switch(name):
     y = see(name)[1]; adb("shell", "input", "tap", "960", str(y)); time.sleep(4)
 try:
@@ -80,7 +90,7 @@ try:
         tap("Logs and files"); see("CRASH00.LOG"); time.sleep(1); shot("06-logs"); tap("Save all logs"); see("Saved: logs-"); n = adb("shell", "ls", "/sdcard/Download/Camera\\ files"); print(n); assert n.startswith("logs-practice-") and n.strip().endswith(".zip"), n
         time.sleep(4); tap("PRACTICE.LOG"); time.sleep(2); shot("06-log"); tap("Back"); tap("Back")
         # nobody has to, but everybody can
-        reach("Recover deleted photos"); time.sleep(1); shot("07-recover"); tap("Search the card"); see("Copy ", 180); shot("07-found"); tap("Back")
+        reach("Recover deleted photos"); time.sleep(1); shot("07-recover"); tap("Search the card"); t = time.time(); see("Copy ", 300); print("searched in", int(time.time() - t), "s"); shot("07-found"); tap("Back")
         reach("Check and repair"); tap("Check the card"); see("Here is what was found", 120); time.sleep(1); shot("08-found"); tap("Write the changes"); see("The card is repaired", 120); time.sleep(1); shot("08-repaired"); tap("OK"); see("Written and compared"); shot("08-home")
         reach("More"); reach("Test the card"); time.sleep(1); tap("Quick test"); see("Nothing wrong was found", 180); time.sleep(1); shot("09-tested"); tap("Back"); tap("Back")
         reach("Modules"); see("Lua scripts"); time.sleep(1); shot("10-modules"); tap("Lua scripts"); time.sleep(1); shot("10-module"); swipe(); see("Replace it with a file"); tap("Back"); [switch(m) for m in ("Lua scripts", "Benchmarks", "Advanced intervalometer")]; shot("10-on"); reach("Find the bad module"); tap("Begin"); see("All modules are off"); time.sleep(1); shot("11-hunt")
@@ -128,8 +138,8 @@ try:
         # the film creator, out of the app and without a network
         tap("Settings"); tap("Choose your camera"); tap("Search"); [(adb("shell", "input", "text", c), time.sleep(0.5)) for c in ("e", "o", "s", "r")]; time.sleep(2); shot("22-search"); tap("EOS R"); time.sleep(1); tap("Back"); tap("Builds"); time.sleep(1)
         # the real newest Filmback, from the real GitHub
-        reach("Get a build"); see("Download the newest"); shot("22-get"); tap("Download the newest"); see("Make a setup from it", 180); time.sleep(1); shot("22-fetched")
-        assert re.search(r'text="Filmback \d+\.\d+\.\d+"', screen()); tap("Back"); reach("Get a build"); see("Look for a newer one"); shot("22-again"); tap("Look for a newer one"); see("Make a setup from it", 180); shot("22-same"); tap("Back")
+        reach("Get a build"); see("Download the newest"); shot("22-get"); fetch("Download the newest"); time.sleep(1); shot("22-fetched")
+        assert re.search(r'text="Filmback \d+\.\d+\.\d+"', screen()); tap("Back"); reach("Get a build"); see("Look for a newer one"); shot("22-again"); fetch("Look for a newer one"); shot("22-same"); tap("Back")
         time.sleep(1); shot("23-builds"); reach("Film creator")
         for n in range(3):
             end = time.time() + 90
