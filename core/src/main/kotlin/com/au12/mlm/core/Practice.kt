@@ -68,6 +68,7 @@ object Practice {
             fun put(p: String, b: ByteArray) { z.putNextEntry(java.util.zip.ZipEntry(p)); z.write(b); z.closeEntry() }
             put("autoexec.bin", "This is for the practice card of Magic Lantern Mobile. It isn't Magic Lantern, and no camera can run it.\n".toByteArray() + ByteArray(180_000).also { r.nextBytes(it) })
             put("ML/README", "The files on the practice card are only there to try the app with.\n".toByteArray())
+            put("ML/fonts/practice.rbf", ByteArray(4_000) { 7 })
             put("ML/modules/practice.sym", "00001000 printf\n00001010 msleep\n".toByteArray())
             for (m in listOf("adv_int", "arkanoid", "bench", "deflick", "doom", "dual_iso", "ettr", "file_man", "lua", "mlv_lite", "mlv_play", "mlv_snd", "silent")) put("ML/modules/$m.mo", module("printf", has = if (m == "mlv_lite") "mlv_start" else null) + ByteArray(20_000 + r.nextInt(60_000)))
             for (i in 1..40) put("ML/data/PART%02d.BIN".format(i), ByteArray(4000 + r.nextInt(9000)).also { r.nextBytes(it) })

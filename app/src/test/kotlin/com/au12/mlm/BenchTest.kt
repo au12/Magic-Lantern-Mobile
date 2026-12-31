@@ -470,6 +470,8 @@ class BenchTest {
         val b = Bench(app, app.record, Socket()); wait(b, "the library") { it.packs?.size == 1 }; b.practice(true); seen(b); b.openModules(); wait(b, "the modules") { it.modules != null && it.busy == null }
         b.switchModule("bench", true); wait(b, "the switch") { it.busy == null && it.modules!!.any { m -> m.name == "bench" && m.on } }
         b.uninstall(true); wait(b, "it gone") { it.busy == null && it.card?.lantern == false }; install(b, b.ui.value.packs!!.first().id); assertTrue(b.ui.value.card!!.lantern); assertTrue(b.ui.value.changed.any { it.startsWith("On it now") })
+        // what is on it now is whole, and only the camera can say the rest
+        b.diagnose(); wait(b, "the steps") { it.busy == null && it.start != null }; assertEquals(emptyList<String>(), b.ui.value.start!!.filter { it.ok == false }.map { it.what + ": " + it.why })
         // a check still has something to show
         b.uninstall(true); wait(b, "it gone again") { it.busy == null && it.card?.lantern == false }; assertTrue(checked(b).findings.isNotEmpty())
     }
