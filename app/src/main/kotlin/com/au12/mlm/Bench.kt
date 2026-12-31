@@ -495,18 +495,13 @@ class Bench(private val context: Context, private val record: Record, private va
             }
             commit(up.overlay, up.volume, label, true)
             if (plan) prefs.edit().apply { putString("pack ${p!!.camera}", p.id); putString("backs", (listOfNotNull(kept?.let { listOf(whose, it.id, p.id) }) + backs().filter { it[0] != whose }).take(CARDS).joinToString("\n") { it.joinToString(" ") }) }.apply()
-<<<<<<< Updated upstream
-            if (plan) fresh(fresh().filter { it[1] != p!!.id })
-            verify(if (plan) "$what is on the card" else "The card is repaired")
-=======
             // an undo gives it back, see there
             if (plan) { val l = fresh().filter { it[1] == p!!.id }; prefs.edit().putString("used", l.joinToString("\n") { it.joinToString(" ") }).apply(); fresh(fresh() - l.toSet()) }
             verify(if (plan) "$what is on the card" else "The card is repaired", plan)
->>>>>>> Stashed changes
             if (plan) state.update { it.copy(justSet = it.done != null, unkept = null, changed = listOfNotNull(
                 "On it now: ${p!!.name}",
                 if (!before.lantern) null else if (kept != null) "What was on it before is kept on the phone, under Builds" else "What was on it before couldn't be kept",
-                if (!before.lantern) null else if (s.wish.settings) "Your settings stayed as they were" else "Settings started fresh. The old ones are kept with it",
+                if (!before.lantern) null else if (s.wish.settings) "Your settings stayed as they were" else "Settings started fresh" + if (kept != null) ". The old ones are kept with it" else "",
                 if (before.clash.isEmpty()) null else "Switched off: ${before.clash.joinToString { "$it.mo" }}")) }
         }
     }
@@ -576,6 +571,8 @@ class Bench(private val context: Context, private val record: Record, private va
         if (j.match(c) != Journal.Match.ALL_NEW) throw CardError("The camera has written to the card since then, so the last change can't be undone any more")
         trace.step("Putting the old content back", "${j.bytes / 512} sectors")
         writes { j.undo(c, { c.drop() }, ::progress) }
+        // the setup is on no card again, so it waits again
+        val back = prefs.getString("used", "").orEmpty().lines().map { it.split(' ') }.filter { it.size == 2 }; fresh(back + (fresh() - back.toSet())); prefs.edit().remove("used").apply()
         state.update { it.copy(written = true) }; glance()
         state.update { it.copy(message = "The card is as it was before") }
     }

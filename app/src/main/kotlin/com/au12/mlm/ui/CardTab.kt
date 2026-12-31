@@ -58,7 +58,7 @@ private fun words(s: UiState, a: Actions, way: Way): Words? {
         c == null -> Words("This card can't be read right now", s.trouble!!.trimEnd('.') + ". This can be the reader, dirty contacts, or the card itself. Nothing was changed.", "Try again", { a.look() }, "Recover photos from it", recover, "Send a report", { way.open(Page.REPORT) })
         c.findings.any { it.id == "other" } -> c.findings.first { it.id == "other" }.let { Words("Not a camera's card", it.what.trimEnd('.') + ". " + it.fix.trimEnd('.') + ". Nothing was changed.", "Recover photos from it", recover, "How to format it", { way.open(Page.COMPANION, "FORMAT") }) }
         c.adopted -> Words("A phone has formatted this card", "It is encrypted storage of that phone now. The app can't read it, and neither can a camera. Format it in the camera to use it again.", "Look for photos from before", recover, "How to format it", { way.open(Page.COMPANION, "FORMAT") }, care = "Formatting erases the card.")
-        !c.readable -> Words(if (c.empty) "This card isn't formatted" else "The list of photos can't be read", if (c.empty) "There is no list of files on it, as on a new card. Format it in the camera. If there were photos on it, look for them before that." else "The app doesn't find the lists of files that a camera keeps on a card. The photos may still be there. Nothing was changed.",
+        !c.readable -> Words(if (c.empty) "This card isn't formatted" else "The list of photos can't be read", if (c.empty) "There is no list of files on it. Is it a new card? Then tap “How to format it”. If there were photos on it, look for them before that." else "The app doesn't find the lists of files that a camera keeps on a card. The photos may still be there. Nothing was changed.",
             if (c.empty) "Look for photos on it" else "Recover photos", recover, if (c.empty) "How to format it" else "Look at a repair", if (c.empty) ({ way.open(Page.COMPANION, "FORMAT") }) else ({ way.open(Page.FIX) }))
         else -> null
     }
@@ -332,7 +332,7 @@ internal fun build(s: UiState): String { val c = s.card ?: return ""; val i = c.
             Option("Keep Magic Lantern's settings", "They stay in ML/SETTINGS, for the next time", keep) { keep = it }
             Sure("Magic Lantern's files go, and the card isn't bootable any more. Photos stay.", "Remove", "Don't remove", press = { sure = false; way.tab(Tab.CARD); a.uninstall(keep) }) { sure = false }
         } else RowItem(Sign.REMOVE, "Remove from this card", "The camera starts from it as Canon made it", danger = true, end = Sign.DOWN) { if (idle) sure = true }
-        Divider(); RowItem(Sign.CAMERA, "Turn off the camera's boot flag", "Rarely needed. If you want it, do it before you remove this") { if (s.camera?.id == "R") way.open(Page.SWITCH) else way.open(Page.COMPANION, "OFF") }
+        Divider(); RowItem(Sign.CAMERA, "Turn off the camera's boot flag", if (s.camera?.id == "R") "Rarely needed. Remove Magic Lantern first, or use another card" else "Rarely needed. If you want it, do it before you remove this") { if (s.camera?.id == "R") way.open(Page.SWITCH) else way.open(Page.COMPANION, "OFF") }
     }
 }
 

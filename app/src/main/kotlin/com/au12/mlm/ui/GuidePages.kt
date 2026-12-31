@@ -149,7 +149,7 @@ private fun Guide.back() = copy(at = stops.getOrElse(stops.indexOf(at) - 1) { at
         Top("Get the build", { if (web?.canGoBack() == true) web?.goBack() else way.back() }, 900, true) { Quiet("Browser", color = amber()) { a.link(link) } }
         Column(Modifier.widthIn(max = 620.dp).padding(horizontal = 20.dp)) {
             Loading(s, a)
-            if (s.fetching == null) Small("Tap the newest build. The app takes the file and looks at it." + if (where.isNotEmpty()) " You are on $where." else "", Modifier.padding(bottom = 10.dp))
+            if (s.fetching == null) Small((Cameras.byId(id)?.firmware.orEmpty().let { f -> if (f.isEmpty()) "Tap the newest build." else "Tap the newest build with ${f.joinToString(" or ") { "$id.${it.filter(Char::isDigit)}" }} in its name." } + " The app takes the file and looks at it.") + if (where.isNotEmpty()) " You are on $where." else "", Modifier.padding(bottom = 10.dp))
         }
         key(life) { AndroidView(factory = { c -> WebView(c).apply {
             settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false; allowContentAccess = false; setSupportMultipleWindows(false); builtInZoomControls = true; displayZoomControls = false }
@@ -246,7 +246,7 @@ private fun Guide.back() = copy(at = stops.getOrElse(stops.indexOf(at) - 1) { at
         val wait = first && c?.id == "5D" && s.card != null && !s.card.installer
         if (none) Uninstalled(a, c, true)
         else if (!wait) Steps(InCamera.steps(part, c, film), end)
-        if (wait) return@Stop
+        if (wait) { Quiet("It has run in this camera before", Modifier.fillMaxWidth(), paint.quiet) { a.guide(g.copy(ran = Guide.Ran.YES)) }; return@Stop }
         if (!end.value) { Quiet(if (none) "It is turned on" else "I have done all of this", Modifier.fillMaxWidth(), paint.quiet) { end.value = true }; return@Stop }
         Group("Do you see ${if (film) "Filmback" else "Magic Lantern's menu"}?")
         Big("Yes, it is there", Modifier.fillMaxWidth()) { c?.let { a.ran(it, true) }; a.guide(null); a.seen(); way.tab(Tab.LEARN, Page.TOPIC, if (film) "film" else "first") }
@@ -314,10 +314,13 @@ private fun installs(c: CameraModel?, p: Pack?) = p?.fir ?: (c?.installs == true
         if (c == null) { CameraField(null, start = true) { a.camera(it) }; Spacer(Modifier.height(14.dp)) }
         else Body("For ${the(c)}. Keep the phone beside the camera.", Modifier.padding(bottom = 14.dp))
         if ((part == InCamera.Part.FIRST || part == InCamera.Part.OFF) && c?.id == "5D") FirstFive(s, a)
-        if (part == InCamera.Part.FORMAT) Care("Formatting erases this whole card", if (s.card == null) "Look first if its photos are on this phone: put it in the reader." else if (s.card.hidden) "A part of its folders can't be read, so there may be more photos on it than the app can see." else if (s.roll == null || !s.card.readable) "The app can't see if there are photos on it. Look for them first: More, Recover deleted photos." else if (s.roll!!.safe) (if (s.roll!!.shots.isEmpty()) "There are no photos in its folders." else "Its ${s.roll!!.shots.size} photos are on this phone, compared. That is one copy.") else if (s.roll!!.new.isEmpty()) "Its photos are on this phone, but ${count(s.roll!!.shots.count { !it.sure }, "clip")} ${if (s.roll!!.shots.count { !it.sure } == 1) "was" else "were"} read only once." else "${Roll.count(s.roll!!.new)} on it ${if (s.roll!!.new.size == 1) "isn't" else "aren't"} on this phone yet.")
+        if (part == InCamera.Part.FORMAT) Care("Formatting erases this whole card", if (s.card == null) "Look first if its photos are on this phone: put it in the reader." else if (s.card.hidden) "A part of its folders can't be read, so there may be more photos on it than the app can see." else if (s.roll == null || !s.card.readable) "The app can't see if there are photos on it. Look for them first: More, Recover deleted photos." else if (s.roll!!.safe) (if (s.roll!!.shots.isEmpty()) "There are no photos in its folders." else "Its ${s.roll!!.shots.size} photos are on this phone, compared. That is one copy." + s.rescued.orEmpty().count { !it.copied }.let { n -> if (n == 0) "" else " ${count(n, "photo")} that the search found ${if (n == 1) "isn't" else "aren't"}, and will be lost." }) else if (s.roll!!.new.isEmpty()) "Its photos are on this phone, but ${count(s.roll!!.shots.count { !it.sure }, "clip")} ${if (s.roll!!.shots.count { !it.sure } == 1) "was" else "were"} read only once." else "${Roll.count(s.roll!!.new)} on it ${if (s.roll!!.new.size == 1) "isn't" else "aren't"} on this phone yet.")
         if ((part == InCamera.Part.FIRST || part == InCamera.Part.OFF) && c != null && c.id != "5D" && c.id != "R" && !installs(c, s.pack?.takeIf { it.camera == c.id })) Uninstalled(a, c)
         else Steps(InCamera.steps(part, c, film))
-        if (part == InCamera.Part.FORMAT && s.card != null && s.roll?.safe != true) Quiet("Look for photos on it first", Modifier.fillMaxWidth(), amber()) { way.open(Page.RECOVER) }
+        if (part == InCamera.Part.FORMAT && s.card != null) { val r = s.roll
+            if (r != null && !s.card.hidden && s.card.readable && !r.safe) Quiet(if (r.new.isEmpty()) "Read ${if (r.shots.count { !it.sure } == 1) "the clip" else "them"} again first" else "Copy them first", Modifier.fillMaxWidth(), amber()) { if (s.busy == null) { a.twice(true); way.open(Page.COPY); if (r.new.isEmpty()) a.sure() else a.copy(r.new.map { it.path }) } }
+            else if (r?.safe != true || s.card.hidden) Quiet("Look for photos on it first", Modifier.fillMaxWidth(), amber()) { way.open(Page.RECOVER) }
+        }
         if (part == InCamera.Part.OFF && c != null) { Spacer(Modifier.height(12.dp)); Sheet { RowItem(Sign.CHECK, "The boot flag is off now", "So that the next setup knows that it has to be turned on") { a.ran(c, false); way.back() } } }
         if ((part == InCamera.Part.FIRST || part == InCamera.Part.NEXT) && c != null) {
             Group("Do you see ${if (film) "Filmback" else "Magic Lantern's menu"}?")
@@ -339,7 +342,7 @@ private fun installs(c: CameraModel?, p: Pack?) = p?.fir ?: (c?.installs == true
     Group("The honest part")
     Sheet { Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
         Body("Many thousands of people have used it since 2009, and broken cameras are very rare. It is free software that anybody can read. But it isn't from Canon, and nobody gives a guarantee. If something breaks, Canon may refuse to repair it.", color = paint.ink)
-        Body("The usual trouble is a camera that freezes. Taking the battery out for ten seconds ends that. The photo or clip that was being written can be lost.", color = paint.ink)
+        Body("The usual trouble is a camera that freezes. Taking the battery out for ten seconds almost always ends that. The photo or clip that was being written can be lost.", color = paint.ink)
         Body("Don't try it for the first time on the day of an important job.", color = paint.ink)
     } }
     What("What helps against trouble?", "risk", way)
@@ -369,6 +372,9 @@ private fun installs(c: CameraModel?, p: Pack?) = p?.fir ?: (c?.installs == true
         Formatting(say, cam, put != null)
     }
     // it comes back from the camera, empty
+    if (out && ready != null && put != null && c.lantern && c.readable && !c.hidden && r?.shots?.isEmpty() == true) return Sub("Fresh start", way::back, foot = {
+        Big("Compare with your setup", Modifier.fillMaxWidth(), enabled = s.busy == null) { a.pick(put!!); way.turn(Page.PLAN) }; Quiet("Done", Modifier.fillMaxWidth(), paint.quiet) { way.tab(Tab.CARD) }
+    }) { Title("The card is clean, and Magic Lantern kept itself", Modifier.padding(bottom = 6.dp), 28); Body("That is fine. Your setup is on this phone, too: it may hold modules, scripts or settings that the camera didn't keep. The plan shows it before anything is written.") }
     if (out && ready != null && put != null && !c.lantern && c.readable && r?.shots?.isEmpty() == true) { val p = s.packs?.firstOrNull { it.id == put }
         if (p != null) return Sub("Fresh start", way::back, foot = { Big("Put it back on", Modifier.fillMaxWidth(), enabled = s.busy == null) { a.pick(p.id); way.turn(Page.PLAN) } }) { Title("The card is clean", Modifier.padding(bottom = 6.dp), 28); Body("Now your setup goes back on: “${p.name}”. You see the plan first.") }
     }

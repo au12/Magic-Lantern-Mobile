@@ -99,7 +99,7 @@ internal val thumbs = LruCache<String, Bitmap>(240)
     var where by remember { mutableStateOf(false) }
     val left = h.total - h.done
     val done = { a.copied(); way.tab(Tab.CARD) }
-    val may = erase(s, h); val others = if (h.found) emptyList() else s.roll?.new.orEmpty()
+    val may = erase(s, h); val others = s.roll?.new.orEmpty().map { it.path }.ifEmpty { s.rescued.orEmpty().filter { !it.copied }.map { it.path } }
     Sub("Copy", done, calm = true, foot = {
         val more = left > 0 && !h.lost && h.halt == null; val torn = h.hurt.isNotEmpty() && s.card != null; val again = if (h.hurt.size == 1) "Try that one again" else "Try those again"
         val once = h.once > 0 && s.card != null && !h.found && s.roll?.shots.orEmpty().any { it.copied && !it.sure }
@@ -122,7 +122,7 @@ internal val thumbs = LruCache<String, Bitmap>(240)
         // whoever stops at the check mark must not think that the whole card is safe
         if (h.whole && h.once == 0 && !may.startsWith("Yes")) {
             Text(may.substringAfter(". "), Modifier.fillMaxWidth().padding(bottom = 14.dp), color = paint.care, textAlign = TextAlign.Center, fontSize = 16.sp)
-            if (others.isNotEmpty() && s.card != null) Outline("Copy ${if (others.size == 1) "that one" else "those"}, too", Modifier.fillMaxWidth().padding(bottom = 14.dp)) { if (s.busy == null) a.copy(others.map { it.path }) }
+            if (others.isNotEmpty() && s.card != null) Outline("Copy ${if (others.size == 1) "that one" else "those"}, too", Modifier.fillMaxWidth().padding(bottom = 14.dp)) { if (s.busy == null) a.copy(others) }
         }
         if (h.hurt.isNotEmpty()) {
             Group("Not whole")
@@ -138,20 +138,21 @@ internal val thumbs = LruCache<String, Bitmap>(240)
             if (h.whole && !h.found && s.roll?.let { it.new.isEmpty() && it.shots.size > h.total } == true) { Divider(16); Line("On this card", "${s.roll!!.shots.size}, all on this phone", true) }
         }
         Explain("Can I erase the card now?", may)
-        if (s.roll?.safe == true && s.card != null && !s.card.hidden && s.guide == null) { Spacer(Modifier.height(10.dp)); Sheet { RowItem(Sign.KEEP, "Fresh start for this card", "Format it in the camera, and get your setup back") { a.copied(); way.tab(Tab.CARD, Page.FRESH) } } }
+        if (s.roll?.safe == true && s.card != null && !s.card.hidden && s.guide == null && may.startsWith("Yes")) { Spacer(Modifier.height(10.dp)); Sheet { RowItem(Sign.KEEP, "Fresh start for this card", "Format it in the camera, and get your setup back") { a.copied(); way.tab(Tab.CARD, Page.FRESH) } } }
     }
 }
 
 /** Begins with yes or no, and looks at the whole card and not only at what was just copied. */
 private fun erase(s: UiState, h: Haul): String {
     val r = s.roll; val new = r?.new.orEmpty(); val once = r?.shots.orEmpty().count { it.copied && !it.sure }
+    val lost = s.rescued.orEmpty().count { !it.copied }
     return when {
-        h.found && s.rescued.orEmpty().any { !it.copied } -> s.rescued!!.count { !it.copied }.let { n -> "Not yet. $n ${if (n == 1) "photo that the search found isn't" else "photos that the search found aren't"} on this phone. Formatting erases ${if (n == 1) "it" else "them"} for good." }
         h.hurt.isNotEmpty() -> "No. ${if (h.hurt.size == 1) "${h.hurt[0].name} isn't" else "${h.hurt.size} photos aren't"} whole on this phone. The card may be the only place where ${if (h.hurt.size == 1) "it is" else "they are"}."
         h.done < h.total -> "No. ${h.total - h.done} ${if (h.total - h.done == 1) "isn't" else "aren't"} on this phone yet."
         s.card == null || r == null -> "Not yet. Put the card back in, and the app looks if all of it is on this phone."
         s.card.hidden -> "No. A part of the card's folders can't be read, so there may be more photos on it than the app can see."
         new.isNotEmpty() -> "No. ${Roll.count(new)} on this card ${if (new.size == 1) "isn't" else "aren't"} on this phone yet."
+        lost > 0 -> "Not yet. $lost ${if (lost == 1) "photo that the search found isn't" else "photos that the search found aren't"} on this phone. Formatting erases ${if (lost == 1) "it" else "them"} for good."
         once > 0 -> "Not yet. ${count(once, "clip")} ${if (once == 1) "was" else "were"} read only once. Read ${if (once == 1) "it" else "them"} again first."
         else -> "Yes. Every photo of this card is on this phone, the same as on the card. That is one copy, though: if the phone is lost, so are the photos. Safest is to wait until they are on a computer or in a cloud, too."
     }

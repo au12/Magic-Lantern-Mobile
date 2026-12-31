@@ -460,6 +460,8 @@ class BenchTest {
         val clean = Practice.blank("fat32-32"); r.swap(clean); wait(b, "a clean card") { it.busy == null && it.card?.lantern == false && it.again != null }
         assertEquals(kept[2], b.ui.value.again!!.id); assertEquals(listOf(kept[1], kept[0]), b.ui.value.others.map { it.id })
         install(b, kept[0]); assertArrayEquals(mine[0], Opening(Overlay(clean)).volume!!.let { it.bytes(it.find("ML/SETTINGS/MAGIC.CFG")!!) }); assertTrue(b.ui.value.changed.any { it.startsWith("On it now: Setup of") })
+        // the wrong one? An undo gives it back
+        b.undo(); wait(b, "the undo") { it.busy == null && it.card?.lantern == false && it.again != null }; assertEquals(kept.toSet(), (listOf(b.ui.value.again!!.id) + b.ui.value.others.map { it.id }).toSet()); install(b, kept[0])
         r.swap(Practice.blank("fat32-32")); wait(b, "the next clean card") { it.busy == null && it.card?.lantern == false && it.again != null }; assertEquals(listOf(kept[2], kept[1]), listOf(b.ui.value.again!!.id) + b.ui.value.others.map { it.id })
     }
 
