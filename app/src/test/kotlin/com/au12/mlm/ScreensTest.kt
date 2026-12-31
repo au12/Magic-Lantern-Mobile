@@ -213,6 +213,8 @@ class ScreensTest(private val look: String) {
         // a card whose folders can't be read is never called safe
         look("46-format-blind", "COMPANION:FORMAT", at.copy(photos = null, card = card.copy(kind = "")), "can't see if there are photos"); look("46-format-safe", "COMPANION:FORMAT", whole, "photos are on this phone, compared"); look("46-format-once", "COMPANION:FORMAT", whole.copy(photos = pics(9, 9).mapIndexed { i, p -> if (i == 0) p.copy(sure = false) else p }), "read only once")
         look("42-changed", "HOME", at.copy(done = "Magic Lantern is on the card", justSet = true, undo = "putting it on the card", undone = 1_798_000_000_000, changed = listOf("On it now: ${six.name}", "What was on it before is kept on the phone, under Builds", "Settings started fresh. The old ones are kept with it", "Switched off: mfnec.mo")), "Switched off: mfnec.mo")
+        // an install outside of an unfinished setup goes on to the camera, and not back to the setup's first question
+        look("42-changed", "HOME", at.copy(done = "Magic Lantern is on the card", justSet = true, guide = Guide("6D", null, Guide.Stop.CAMERA), changed = listOf("On it now: ${six.name}")), "On it now"); tap("Next: in the camera"); see("Put the card into the camera")
         look("40-undo", "HOME", at.copy(undo = "putting crop_mood on the card", undone = 1_798_000_000_000), "Undo the last change"); tap("Undo the last change"); see("as it was before"); shot("40-undo")
         // the plan
         val put = listOf(Finding("ml-missing", Weight.HARMS, "412 files of Magic Lantern are missing", "Put them on the card")); val swap = listOf(Finding("swap", Weight.SMALL, "Raw video makes room for ${six.name}", "Put it on the card"))

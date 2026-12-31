@@ -170,7 +170,7 @@ private const val LOCKED = "The card is locked, so nothing can be written to it.
     Title(s.done!!, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, 26, true)
     Text("Written, read back and compared. You can take the card out." + if (s.card?.lantern == true && s.camera?.id !in s.ran && s.justSet) " One thing is left to do, in ${the(s.named)}." else "", Modifier.padding(top = 2.dp, bottom = 12.dp), color = paint.quiet, textAlign = TextAlign.Center)
     if (s.justSet && s.changed.isNotEmpty()) { Sheet { s.changed.forEachIndexed { i, x -> if (i > 0) Divider(16); Body(x, Modifier.fillMaxWidth().padding(16.dp, 11.dp)) } }; Spacer(Modifier.height(14.dp)) }
-    if (s.justSet) Big("Next: in the camera", Modifier.fillMaxWidth()) { if (s.guide != null) way.open(Page.GUIDE) else way.open(Page.COMPANION, if (s.camera?.id in s.ran || s.camera?.id == "R") "NEXT" else "FIRST") }
+    if (s.justSet) Big("Next: in the camera", Modifier.fillMaxWidth()) { if (s.guide?.at == Guide.Stop.START) way.open(Page.GUIDE) else way.open(Page.COMPANION, if (s.camera?.id in s.ran || s.camera?.id == "R") "NEXT" else "FIRST") }
     else Outline("OK", Modifier.fillMaxWidth()) { a.seen() }
     if (s.undo != null) Quiet("Undo", color = paint.quiet) { a.undo() }
 }

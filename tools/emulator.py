@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Uses the released app on an emulator as a finger would, by what the screen says. emulator.py app.apk out-folder card|film"""
+"""Uses the released app on an emulator as a finger would, by what the screen says. emulator.py app.apk out-folder card|build|film"""
 import os, re, subprocess, sys, time
 apk, out, part = sys.argv[1:]
 os.makedirs(out, exist_ok=True)
@@ -106,8 +106,10 @@ try:
             if find("Done", screen()): break
             tap("It works now"); time.sleep(4); shot(f"11-hunt-{i + 2}")
         see("It is "); time.sleep(1); shot("11-found"); tap("Done"); tap("Back")
+    elif part == "build":
+        tap("Settings"); tap("Practice card"); see("Nothing was changed")
         # off the card, and on it again
-        tap("Card"); reach("Magic Lantern"); see("Change the build"); time.sleep(1); shot("12-lantern"); reach("Remove from this card"); time.sleep(1); shot("12-remove"); tap("Remove"); see("Set up", 90); time.sleep(1); shot("12-off")
+        reach("Magic Lantern"); see("Change the build"); time.sleep(1); shot("12-lantern"); reach("Remove from this card"); time.sleep(1); shot("12-remove"); tap("Remove"); see("Set up Magic Lantern", 90); time.sleep(1); shot("12-off")
         tap("Builds"); time.sleep(1); shot("13-builds"); tap("Magic Lantern"); see("Put on this card"); shot("13-build"); tap("Put on this card"); see("Install Magic Lantern?"); see("Not now"); time.sleep(1); shot("13-plan")
         tap("Install"); time.sleep(0.5); shot("14-writing"); see("Magic Lantern is on the card", 120); time.sleep(2); shot("14-installed"); tap("Next: in the camera"); time.sleep(1); shot("14-camera"); tap("Back")
         # a fresh start: photos and setup first
