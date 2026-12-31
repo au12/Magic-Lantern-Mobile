@@ -1,6 +1,6 @@
 # Changes
 
-## v2.0.0
+## v2.0.0 — 2026-12-30
 
 A new app around the same engine. Plug a card in, see what is on it, and decide, also to do nothing. Copying photos, setting up a card and changing a build each have a path of their own, and repairing is there only when you ask for it.
 
@@ -30,6 +30,7 @@ A new app around the same engine. Plug a card in, see what is on it, and decide,
 - **A photo that was deleted on the phone** still counted as copied.
 - **Your Magic Lantern isn't called damaged** any more when it came from somewhere else than this app.
 - **A card that was pulled out while a build was written** could start a half-written Magic Lantern. Now the card is made bootable last.
+- **An install on a card with lost or deleted photos** ended with a hint to repair the card. Now it ends as an install, with the next step in the camera.
 - A module of your own that doesn't fit a new build is switched off and named before you install, because it could keep all others from loading.
 
 ## v1.3.1 — 2026-12-30
