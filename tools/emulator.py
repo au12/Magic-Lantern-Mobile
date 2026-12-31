@@ -51,6 +51,12 @@ def reach(text, times=8):
         if p and p[1] < 1950: break
         swipe()
     tap(text)
+def down(text):
+    """Only brings it onto the screen, first further down, then further up"""
+    for i in range(16):
+        p = find(text, screen())
+        if p and 400 < p[1] < 1950: return
+        adb("shell", "input", "swipe", *(("500", "1500", "500", "800") if i < 7 else ("500", "800", "500", "1500")), "400"); time.sleep(1)
 def fetch(button):
     """The emulator's own network drops now and then. The app says so, and a second tap is what a person would do"""
     for left in (2, 1, 0):
@@ -93,7 +99,9 @@ try:
         reach("Recover deleted photos"); time.sleep(1); shot("07-recover"); tap("Search the card"); t = time.time(); see("Copy ", 300); print("searched in", int(time.time() - t), "s"); shot("07-found"); tap("Back")
         reach("Check and repair"); tap("Check the card"); see("Here is what was found", 120); time.sleep(1); shot("08-found"); tap("Write the changes"); see("The card is repaired", 120); time.sleep(1); shot("08-repaired"); tap("OK"); see("Written and compared"); shot("08-home")
         reach("More"); reach("Test the card"); time.sleep(1); tap("Quick test"); see("Nothing wrong was found", 180); time.sleep(1); shot("09-tested"); tap("Back"); tap("Back")
-        reach("Modules"); see("Lua scripts"); time.sleep(1); shot("10-modules"); tap("Lua scripts"); time.sleep(1); shot("10-module"); swipe(); see("Replace it with a file"); tap("Back"); [switch(m) for m in ("Lua scripts", "Benchmarks", "Advanced intervalometer")]; shot("10-on"); reach("Find the bad module"); tap("Begin"); see("All modules are off"); time.sleep(1); shot("11-hunt")
+        reach("Modules"); see("Advanced intervalometer"); time.sleep(1); shot("10-modules"); switch("Advanced intervalometer")
+        for m in ("Lua scripts", "Benchmarks"): down(m); switch(m)
+        shot("10-on"); down("Lua scripts"); tap("Lua scripts"); time.sleep(1); shot("10-module"); swipe(); see("Replace it with a file"); tap("Back"); reach("Find the bad module"); tap("Begin"); see("All modules are off"); time.sleep(1); shot("11-hunt")
         for i in range(6):
             if find("Done", screen()): break
             tap("It works now"); time.sleep(4); shot(f"11-hunt-{i + 2}")

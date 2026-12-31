@@ -61,6 +61,8 @@ class Bench(private val context: Context, private val record: Record, private va
     /** The beginning of the card that was looked at. Nothing is written if it is another one now. */
     private var face = 0
     private var watched: Watched? = null
+    /** The practice card, and nothing if a real one is in. */
+    private var pretend: MemoryBlocks? = null
     private var checkup: Checkup? = null
     /** What was seen on this card where no file is. */
     private var seen = Searched()
@@ -172,7 +174,7 @@ class Bench(private val context: Context, private val record: Record, private va
 
     /** No card, whatever there was. */
     private fun nothing(to: ReaderState) {
-        card = null; disk = null; watched = null; checkup = null; now = null; view = null; seen = Searched()
+        card = null; disk = null; watched = null; pretend = null; checkup = null; now = null; view = null; seen = Searched()
         state.update { it.copy(reader = to, disk = null, card = null, busy = null, photos = null, modules = null, rescued = null, trouble = null, done = null, unfinished = false, undo = null, check = null, written = false, ownFilms = emptyMap(), again = null, before = null,
             pick = null, pack = null, camera = null, start = null, resting = emptySet(), justSet = false, wish = Wish(phone = false), unkept = null, torn = false, known = 0, hunt = null, test = null, shelf = it.shelf?.let { x -> Shelf(null, emptyList(), x.own, x.shipped, x.most, x.known) }) }
     }
@@ -206,7 +208,7 @@ class Bench(private val context: Context, private val record: Record, private va
     /** A card is there. First: was a job of the app's own cut off on it? */
     private fun insert(c: Blocks, locked: Boolean) {
         val w = Watched(c, trace); val k = Cache(w)
-        watched = w; card = k; seen = Searched(); checkup = null; now = null; view = null
+        watched = w; card = k; pretend = c as? MemoryBlocks; seen = Searched(); checkup = null; now = null; view = null
         synchronized(lines) { lines.clear() }
         val cut = heads().filter { it.state == Journal.State.WRITING && it.sectors == c.sectors }.mapNotNull { Journal.read(it.file)?.match(k) }
         val open = cut.any { it != Journal.Match.OTHER && it != Journal.Match.TOUCHED }
@@ -764,7 +766,7 @@ class Bench(private val context: Context, private val record: Record, private va
             else out += PhotoItem("@${h.at}/FOUND_%04d.${h.ending}".format(out.size + 1), h.size, 0)
             trace.say("FOUND", "A photo, ${h.ending}, ${Trace.size(h.size)}", "lba ${h.at}")
             state.update { it.copy(rescued = out.toList(), busy = it.busy?.copy(step = if (out.size == 1) "1 photo found" else "${out.size} photos found")) }
-        }, progress = { p -> bar(p); if (!trace.stopping) trace.beat((p * c.sectors).toLong(), c.sectors, { "$it, ${out.size} found" }) }, stop = { trace.stopping })
+        }, progress = { p -> bar(p); if (!trace.stopping) trace.beat((p * c.sectors).toLong(), c.sectors, { "$it, ${out.size} found" }) }, stop = { trace.stopping }, next = { pretend?.next(it) ?: it })
         trace.say("OK", "${out.size} photos found", "$known more are in the card's folders")
         keepFound()
     }

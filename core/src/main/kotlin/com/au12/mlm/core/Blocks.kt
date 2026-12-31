@@ -143,7 +143,7 @@ class Cache(private val base: Blocks, private val piece: Int = 64, private val k
 class MemoryBlocks(override val sectors: Long, override var locked: Boolean = false) : Blocks {
     private val map = HashMap<Long, ByteArray>()
     /** Where anything was ever written, in pieces of 256 sectors. Most of a large card is empty, and is read at once. */
-    private val some = HashSet<Long>()
+    private val some = java.util.TreeSet<Long>()
     /** Sectors that can't be read, as on a worn card. */
     val bad = HashSet<Long>()
     var reads = 0L; var writes = 0L
@@ -177,6 +177,8 @@ class MemoryBlocks(override val sectors: Long, override var locked: Boolean = fa
     override fun flush() {}
     fun copy() = MemoryBlocks(sectors, locked).also { c -> map.forEach { (k, v) -> c.map[k] = v.copyOf() }; c.some += some; c.bad += bad }
     val used: Set<Long> get() = map.keys
+    /** The next place from [lba] on where anything is, or the end. */
+    fun next(lba: Long): Long = some.ceiling(lba shr 8)?.let { maxOf(lba, it shl 8) } ?: sectors
 }
 
 // ---- little numbers, lowest byte first

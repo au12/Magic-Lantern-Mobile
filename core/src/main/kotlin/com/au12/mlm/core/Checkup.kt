@@ -240,11 +240,12 @@ class Rescue(private val card: Blocks) {
     class Hit(val ending: String, val at: Long, val size: Long)
 
     /** Goes through the card. [found] is called for every photo; when [stop] says so, it ends. */
-    fun search(from: Long = 0, found: (Hit) -> Unit, progress: (Float) -> Unit = {}, stop: () -> Boolean = { false }) {
+    fun search(from: Long = 0, found: (Hit) -> Unit, progress: (Float) -> Unit = {}, stop: () -> Boolean = { false }, /** For the practice card, which knows where it is empty. */ next: (Long) -> Long = { it }) {
         val n = 256
         val b = ByteArray(n * SECTOR)
         var s = from
         while (s < card.sectors && !stop()) {
+            s = next(s); if (s >= card.sectors) break
             val k = minOf(n.toLong(), card.sectors - s).toInt()
             try { card.read(s, k, b) } catch (e: CardError) { s += k; continue }
             var skip = 0L
