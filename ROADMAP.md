@@ -1,5 +1,12 @@
 # Roadmap
 
+## Shipped in 2.0
+
+- A quiet page for the card, setting up step by step, and the steps in the camera.
+- Copies that are compared with a second reading, and a clear answer to *Can I erase the card now?*
+- No builds inside the app: they come from Magic Lantern's own page and from GitHub.
+- A safe change of builds with a way back, a fresh start for a card, and *Is it safe?*
+
 ## Shipped in 1.3
 
 - 1.3.1: a reader that stops answering is brought back, and the job goes on.
@@ -15,10 +22,11 @@
 ## Ideas
 
 - Magic Lantern's settings, kept as named sets and put back.
-- Going on with a search after the reader was unplugged.
+- Going on with a search after the reader was unplugged. What it had found by then stays already.
 - Picking which lost photos are put back.
 - A list of cameras, phones and readers that work, from people's reports.
-- A newer Magic Lantern without a new app.
+- A tap on any word of the trade for its meaning, on every page.
+- Sharing photos straight from the card.
 - Two builds on one card, chosen at the start.
 - Saying which module needs which other one.
 - Reports from people with each camera, on the page about it.

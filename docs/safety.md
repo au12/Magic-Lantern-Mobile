@@ -2,19 +2,23 @@
 
 **Photos**
 
-Checking only reads. Nothing is written before you have seen the plan and tapped *Write the changes*.
+Looking and checking only read. Nothing is written before you have seen the plan and tapped a button.
 
 1. All changes are made in the phone's memory first.
 2. That new state is checked again from the start. It has to be free of trouble, and every photo has to lie on the same sectors as before, with none of them about to be written. If not, nothing is written at all.
 3. The old and the new content of every sector that will change is saved on the phone.
-4. The card is written: files first, then the lists that lead to them. Everything is read back past the reader's own memory. A card that doesn't keep what is written gets its old state back, and the app says that it is worn out.
+4. The card is written: files first, then the lists that lead to them. When a build is installed, changed or repaired, the mark that lets the camera start from the card is taken off before anything else, and comes back last. Everything is read back past the reader's own memory. A card that doesn't keep what is written gets its old state back, and the app says that it is worn out.
 5. If the card or the cable goes away in the middle, the app knows the card again, and finishes the job or takes it back.
 
 The last twelve changes can be told apart by the card they belong to; the newest one can be undone.
 
-**The camera.** The app never talks to it. The one lasting thing a camera can be asked to do is turning its start-up switch on or off, under *Settings*, *Let it start from a card*, and only for cameras that need it that way. Canon's own firmware does that, from a script of two lines, as Magic Lantern's installers have done it for years.
+**Copies.** A copy on the phone is written, read back, and compared with a second reading of the card. Only then it counts. The second reading of large clips can be switched off; the receipt says so then, and they don't count as safe to erase. A file with a place that can't be read never counts as copied, and is kept apart from the others. "On this phone" is looked up on the phone each time, and not remembered.
 
-**Privacy.** The app goes to the internet for one thing: when you tap *Download the newest* or *Look for a newer one*, it asks GitHub for the newest Filmback. It sends nothing about you, your phone or your card; GitHub sees the address of your connection, as with any page you open. What comes has to match the size and the SHA-256 sum that GitHub names, or it isn't kept. Photos go to your gallery, and reports go where you send them.
+**Formatting.** The app can't do it. *Fresh start* shows the steps for the camera only when every photo is on the phone after two readings, the setup is kept, and other files are named. A folder that can't be read counts as photos that may still be there.
+
+**The camera.** The app never talks to it. The one lasting thing a camera can be asked to do is turning its boot flag on or off. On most cameras Magic Lantern's own installer does that, started from the camera's firmware menu; on the EOS R Canon's own firmware does it, from a script of two lines. The app only puts the files on the card and shows the steps.
+
+**Privacy.** The app goes to the internet for one thing, getting a build, and only when you tap. *Download the newest* asks GitHub for the newest Filmback; what comes has to match the size and the SHA-256 sum that GitHub names, or it isn't kept. *Magic Lantern's own page* opens that page in the app, as a browser would, and nothing but that site; it keeps the site's cookies, as a browser does. The app itself sends nothing about you, your phone or your card. Both sites see the address of your connection, as with any page you open. Magic Lantern's page shows a sum beside each build, which the app doesn't compare: it sees that a zip is complete and made for the camera. Photos go to your gallery, and reports go where you send them.
 
 **Tested**
 

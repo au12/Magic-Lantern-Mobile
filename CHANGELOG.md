@@ -1,5 +1,37 @@
 # Changes
 
+## v2.0.0
+
+A new app around the same engine. Plug a card in, see what is on it, and decide, also to do nothing. Copying photos, setting up a card and changing a build each have a path of their own, and repairing is there only when you ask for it.
+
+**What has been tried:** everything runs in tests with pretend card readers, phones and cards that fail in every way we could think of, and on Android in an emulator. Magic Lantern's own page couldn't be tried in a test, because it asks if you are a person. No card has been set up for a real camera with 2.0 yet, and the steps in the camera are written from Magic Lantern's own instructions, not tried on each camera.
+
+### Added
+
+- **Set up a card, step by step.** Camera, firmware, build, card, plan, and then what to do in the camera, to tick off with the camera in your hand. It ends when Magic Lantern's menu is on its screen, and it remembers where you were.
+- **Builds straight from their makers.** Magic Lantern's own page opens in the app, and what you tap there is checked and kept. Filmback comes from GitHub, as before. If the page doesn't work in the app, the browser and a zip you have downloaded are the other ways.
+- **Fresh start for a card.** Photos and setup go to the phone first, other files are named, and only then come the steps for formatting in the camera. After it, your setup goes back on.
+- **Is it safe?** What changes in the camera, what can go wrong, and the way back.
+- **Go back to the build from before.** What is on a card is kept on the phone, with its settings, before another build takes its place. The app remembers it for each card.
+- **What changed,** in a few lines after an install, and *Undo the last change* with its date on the card's page.
+- **Can I erase the card now?** After copying, with a yes or a no that looks at the whole card.
+
+### Changed
+
+- **The card's page is quiet.** The app looks at a card by itself, which only reads, and says what is on it. Lost and deleted photos, checks and repairs are under *More*, for when you want them.
+- **Copies are compared with a second reading of the card.** A photo that can't be read whole goes into an album of its own and never counts as copied. "On this phone" is looked up on the phone each time. A copy goes on where it stopped, and the parts of a raw clip stay together.
+- **No build is inside the app any more,** also not Magic Lantern for the EOS R. What you have on a card or in the app stays.
+- **Settings stay for an update of the same kind of build,** and start fresh for another kind, with a switch to keep them. Your own modules and films are named and stay.
+- Three pages, *Card*, *Builds* and *Help*, and the settings behind the sliders. The log is behind *Details* while something runs, and stays open if you like it that way.
+
+### Fixed
+
+- **Photos with unreadable parts** counted as copied. They don't any more.
+- **A photo that was deleted on the phone** still counted as copied.
+- **Your Magic Lantern isn't called damaged** any more when it came from somewhere else than this app.
+- **A card that was pulled out while a build was written** could start a half-written Magic Lantern. Now the card is made bootable last.
+- A module of your own that doesn't fit a new build is switched off and named before you install, because it could keep all others from loading.
+
 ## v1.3.1 — 2026-12-30
 
 A card reader that stops in the middle of a job is brought back, and the job goes on.

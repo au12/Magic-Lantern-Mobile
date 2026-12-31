@@ -2,12 +2,11 @@
 
 | | | License |
 |---|---|---|
-| Magic Lantern 5.130 for the EOS R, by riz and the Magic Lantern team | [source](https://github.com/rizmarino/magiclantern-eosr), commit `07e85fc67fb59e63071d04d144c12ffe4fa06000`, unchanged | GPL 2 or later |
 | The Film Lab with 35 films, and the engines of both cameras in it | [source](https://github.com/au12/Filmback), commit `3039ded` (0.5.0). `lab/cameras.json` there says which engines | GPL 2 or later, films CC BY-SA 4.0 |
 | Barlow, the letters | [source](https://github.com/jpt/barlow) | [OFL 1.1](OFL-Barlow.txt) |
 | Jetpack Compose and Kotlin | | Apache 2.0 |
 
-`kits/eosr.zip` is Magic Lantern as it was built for [Filmback for the EOS R 0.1.0](https://github.com/au12/Filmback-EOSR/releases), taken out of that zip by `tools/kit.py`, with its license in it. Filmback itself isn't in the app: it is downloaded from its releases ([EOS R](https://github.com/au12/Filmback-EOSR), [EOS 5D](https://github.com/au12/Filmback-5DC); GPL 2 or later, films CC BY-SA 4.0). `core/src/test/kits` has both for the tests.
+**No build of Magic Lantern is inside the app, and no Filmback.** They come from their makers when you tap: [Magic Lantern](https://www.magiclantern.fm), Filmback for the [EOS R](https://github.com/au12/Filmback-EOSR) and the [EOS 5D](https://github.com/au12/Filmback-5DC). The Filmback for the EOS R has Magic Lantern with it, an [unofficial port by riz](https://github.com/rizmarino/magiclantern-eosr). `core/src/test/kits` has releases of Filmback for the tests only (GPL 2 or later, films CC BY-SA 4.0). The practice card holds a Magic Lantern that is made of nothing but names.
 
 Where Magic Lantern's mark lies on a card comes from its own card scripts, by its team and by kitor.
 

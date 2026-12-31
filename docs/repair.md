@@ -1,6 +1,6 @@
 # How it repairs
 
-It knows FAT32 and exFAT, which cameras use for cards up to 32 GB and above. Everything below is first done in the phone's memory. The card is written once, at the end.
+Under *More*, *Check and repair*, and only when you ask for it. It knows FAT32 and exFAT, which cameras use for cards up to 32 GB and above. Everything below is first done in the phone's memory. The card is written once, at the end.
 
 | Trouble | What it does |
 |---|---|

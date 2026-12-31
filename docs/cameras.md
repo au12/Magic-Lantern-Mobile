@@ -4,7 +4,7 @@ Each build of Magic Lantern is made for one camera and one version of Canon's fi
 
 ## With builds
 
-*Get a build* opens the team's download page in your browser. For the EOS R and the first EOS 5D it isn't needed: their files are inside the app, and show once you have chosen that camera.
+*Get a build* opens the Magic Lantern team's page for your camera, in the app. For the EOS R and the first EOS 5D it fetches the newest Filmback from GitHub: the one for the EOS R has Magic Lantern with it, in an unofficial port. No build is inside the app.
 
 | Camera | Also called | Firmware | Card |
 |---|---|---|---|
