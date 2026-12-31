@@ -139,7 +139,7 @@ try:
             adb("shell", "input", "keyevent", "4"); adb("shell", "am", "start", "-n", f"{APP}/com.au12.mlm.MainActivity"); tap("Builds"); reach("Add a file"); time.sleep(4); shot("files")
             if not find("magiclantern", screen()): tap("Show roots"); tap("Downloads"); time.sleep(2); shot("files-2")
             tap("magiclantern")
-        see("Keep it on this phone"); see("EOS 6D"); shot("18-arrived"); tap("Keep it on this phone"); time.sleep(3); shot("19-kept"); tap("Builds"); time.sleep(1); shot("20-builds")
+        see("Keep it on this phone"); see("EOS 6D"); shot("18-arrived"); tap("Keep it on this phone"); see("Make a setup from it"); shot("19-kept"); tap("Back"); tap("Builds"); time.sleep(1); shot("20-builds")
         tap("Settings"); time.sleep(1); shot("21-settings"); reach("Send a report"); tap("Share the report"); time.sleep(4); shot("22-share")
         adb("shell", "input", "keyevent", "4"); time.sleep(1)
         adb("shell", "am", "start", "-n", f"{APP}/com.au12.mlm.MainActivity"); tap("Back"); tap("Back"); tap("Card"); tap("Practice card. Tap"); see("Magic Lantern for your camera"); shot("23-end")
