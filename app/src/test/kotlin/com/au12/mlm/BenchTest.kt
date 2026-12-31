@@ -463,6 +463,15 @@ class BenchTest {
         r.swap(Practice.blank("fat32-32")); wait(b, "the next clean card") { it.busy == null && it.card?.lantern == false && it.again != null }; assertEquals(listOf(kept[2], kept[1]), listOf(b.ui.value.again!!.id) + b.ui.value.others.map { it.id })
     }
 
+    /** Whoever practices can do everything at once, without a repair before it. */
+    @Test fun practiceAtOnce() {
+        val b = Bench(app, app.record, Socket()); wait(b, "the library") { it.packs?.size == 1 }; b.practice(true); seen(b); b.openModules(); wait(b, "the modules") { it.modules != null && it.busy == null }
+        b.switchModule("bench", true); wait(b, "the switch") { it.busy == null && it.modules!!.any { m -> m.name == "bench" && m.on } }
+        b.uninstall(true); wait(b, "it gone") { it.busy == null && it.card?.lantern == false }; install(b, b.ui.value.packs!!.first().id); assertTrue(b.ui.value.card!!.lantern); assertTrue(b.ui.value.changed.any { it.startsWith("On it now") })
+        // a check still has something to show
+        b.uninstall(true); wait(b, "it gone again") { it.busy == null && it.card?.lantern == false }; assertTrue(checked(b).findings.isNotEmpty())
+    }
+
     /** Copies that somebody deletes in the gallery stop counting when the app is in front again, without the card being read. */
     @Test fun recounted() {
         val s = Socket(); val g = FolderPhone(java.io.File(app.cacheDir, "gallery9")); val b = Bench(app, app.record, s, gallery = g); val card = Practice.blank("exfat-8"); Practice.fill(card, 12, 9, 90_000)

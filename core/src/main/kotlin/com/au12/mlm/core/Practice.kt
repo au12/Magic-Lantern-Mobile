@@ -116,8 +116,8 @@ object Practice {
             val dir = v.find("DCIM/100CANON")!!
             val lost = v.list(dir).nodes.takeLast(3)
             for (n in lost) v.drop(n, free = false)
-            // the sum over the first sectors is wrong, and the card was never put away
-            val b = v.dev.read(v.start, 12); b.p8(11 * SECTOR + 40, 1); b.p16(106, 2); v.dev.write(v.start, 12, b)
+            // the card was never put away. For the tests the sum over the first sectors is wrong, too: with that the app changes nothing before a repair, and whoever practices would meet it at the first switch
+            val b = v.dev.read(v.start, 12); if (model == "Canon EOS R") b.p8(11 * SECTOR + 40, 1); b.p16(106, 2); v.dev.write(v.start, 12, b)
         }
         for (c in o.changes()) card.write(c.lba, c.count, c.data)
         return card

@@ -495,8 +495,14 @@ class Bench(private val context: Context, private val record: Record, private va
             }
             commit(up.overlay, up.volume, label, true)
             if (plan) prefs.edit().apply { putString("pack ${p!!.camera}", p.id); putString("backs", (listOfNotNull(kept?.let { listOf(whose, it.id, p.id) }) + backs().filter { it[0] != whose }).take(CARDS).joinToString("\n") { it.joinToString(" ") }) }.apply()
+<<<<<<< Updated upstream
             if (plan) fresh(fresh().filter { it[1] != p!!.id })
             verify(if (plan) "$what is on the card" else "The card is repaired")
+=======
+            // an undo gives it back, see there
+            if (plan) { val l = fresh().filter { it[1] == p!!.id }; prefs.edit().putString("used", l.joinToString("\n") { it.joinToString(" ") }).apply(); fresh(fresh() - l.toSet()) }
+            verify(if (plan) "$what is on the card" else "The card is repaired", plan)
+>>>>>>> Stashed changes
             if (plan) state.update { it.copy(justSet = it.done != null, unkept = null, changed = listOfNotNull(
                 "On it now: ${p!!.name}",
                 if (!before.lantern) null else if (kept != null) "What was on it before is kept on the phone, under Builds" else "What was on it before couldn't be kept",
@@ -505,14 +511,19 @@ class Bench(private val context: Context, private val record: Record, private va
         }
     }
 
-    /** Goes through the whole card once more. [done]: what to say if all is right. If not, the plan for a repair stays. */
-    private fun verify(done: String) {
-        state.update { it.copy(wish = Wish(phone = false), pick = null, busy = it.busy?.copy(title = "Checking the result", writing = false)) }
+    /**
+     * Goes through the whole card once more. [done]: what to say if all is right. If not, the plan for a repair stays. After an
+     * install only that counts: photos that are in no folder, or a folder that can't be read, are no reason to call it unfinished.
+     */
+    private fun verify(done: String, plan: Boolean) {
+        state.update { it.copy(wish = Wish(restore = !plan, phone = false), pick = null, busy = it.busy?.copy(title = "Checking the result", writing = false)) }
         trace.say("JOB", "Checking the card once more")
         examine()
         val found = state.value.check
         glance()
-        if (found?.good == true) state.update { it.copy(done = done) } else state.update { it.copy(message = "Written. The card still has something to look at, under Check and repair") }
+        val fine = found != null && (found.good || plan && found.readable && found.issues.none { it.fixed || it.weight == Weight.STOPS })
+        state.update { it.copy(wish = Wish(phone = false)) }
+        if (fine) state.update { it.copy(done = done) } else state.update { it.copy(message = "Written. The card still has something to look at, under Check and repair") }
     }
 
     private fun day() = java.text.SimpleDateFormat("d MMM yyyy, HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
@@ -546,15 +557,16 @@ class Bench(private val context: Context, private val record: Record, private va
     override fun installerDone() = change("Taking the installer off the card", "taking the installer off the card", { glance() }) { OnCard.done(it) }
 
     override fun finish(rest: Boolean) = job(if (rest) "Finishing the interrupted write" else "Rolling the interrupted write back", writing = true) {
-        val c = card ?: throw CardGone()
+        val c = card ?: throw CardGone(); var plan = false
         for (h in heads().filter { it.state == Journal.State.WRITING && it.sectors == c.sectors }) {
             val j = Journal.read(h.file) ?: continue
             if (j.match(c).let { it == Journal.Match.OTHER || it == Journal.Match.TOUCHED }) continue
+            plan = "|putting " in h.label // an install, and not a repair
             trace.step(if (rest) "Writing the rest" else "Putting the old content back", "${j.bytes / 512} sectors")
             writes { if (rest) j.write(c, { c.drop() }, ::progress) else j.undo(c, { c.drop() }, ::progress) }
         }
         state.update { it.copy(unfinished = false, written = true) }
-        verify(if (rest) "The interrupted write is finished" else "The interrupted write is taken back")
+        verify(if (rest) "The interrupted write is finished" else "The interrupted write is taken back", plan)
     }
 
     override fun undo() = job("Undoing the last change", writing = true) {
